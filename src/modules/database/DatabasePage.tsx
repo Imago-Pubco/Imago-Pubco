@@ -7,7 +7,8 @@ import { useI18n } from '@/i18n';
 import { Page } from '@/components/Page';
 import { Empty, Modal, PageHeader, useToast } from '@/components/ui';
 import { estClients, estItems, materials, projectTypes } from '../estimating/stores';
-import { ClientForm, Field, blankClient } from '../estimating/components/ClientForm';
+import { ClientForm, blankClient } from '../estimating/components/ClientForm';
+import { ProjectTypeForm, blankProjectType } from '../estimating/components/ProjectTypeForm';
 import { ensureProjectTypes } from '../estimating/items';
 import { PACKAGING_TYPES } from '../estimating/catalog';
 import type { EstClient, ProjectType } from '../estimating/types';
@@ -180,7 +181,7 @@ function TypesTab() {
       <div className="card-head">
         <span className="muted small">{t('Ce que l’on peut construire : choisi à la création d’un item.', 'What can be built: picked when an item is created.')}</span>
         {manage && (
-          <button className="btn btn-primary" onClick={() => setEdit({ id: uid('pt_'), name: '', family: 'folding', active: true })}>
+          <button className="btn btn-primary" onClick={() => setEdit(blankProjectType(uid('pt_')))}>
             <Plus size={16} /> {t('Nouveau type', 'New type')}
           </button>
         )}
@@ -228,6 +229,7 @@ function TypesTab() {
         open={!!edit}
         onClose={() => setEdit(null)}
         title={t('Type de projet', 'Project type')}
+        wide
         footer={
           <>
             <button className="btn btn-ghost" onClick={() => setEdit(null)}>{t('Annuler', 'Cancel')}</button>
@@ -235,26 +237,7 @@ function TypesTab() {
           </>
         }
       >
-        {edit && (
-          <div className="form-grid">
-            <Field label={t('Nom', 'Name')} span={3}>
-              <input className="input" autoFocus value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} placeholder={t('Ex. : Étui, boîte-cadeau…', 'E.g. Slipcase, gift box…')} />
-            </Field>
-            <Field label={t('Famille de prix', 'Pricing family')} span={2}>
-              <select className="select" value={edit.family} onChange={(e) => setEdit({ ...edit, family: e.target.value as ProjectType['family'] })}>
-                {PACKAGING_TYPES.map((p) => (
-                  <option key={p.key} value={p.key}>{t(p.label)}</option>
-                ))}
-              </select>
-            </Field>
-            <label className="check" style={{ alignSelf: 'end', height: 38 }}>
-              <input type="checkbox" checked={edit.active} onChange={(e) => setEdit({ ...edit, active: e.target.checked })} /> {t('Actif', 'Active')}
-            </label>
-            <Field label={t('Description', 'Description')} span={3}>
-              <input className="input" value={edit.description ?? ''} onChange={(e) => setEdit({ ...edit, description: e.target.value })} />
-            </Field>
-          </div>
-        )}
+        {edit && <ProjectTypeForm value={edit} onChange={setEdit} />}
       </Modal>
     </div>
   );

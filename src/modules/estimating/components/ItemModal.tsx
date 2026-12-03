@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle, BookmarkPlus, Calculator, Camera, Check, FileText, Info, Layers, Package, Palette, Plus, Ruler, Sparkles, UploadCloud, X, type LucideIcon,
 } from 'lucide-react';
-import { API_MODE, useCollection } from '@/data/db';
+import { API_MODE, uid, useCollection } from '@/data/db';
 import { useI18n, type L } from '@/i18n';
 import { Modal, useToast } from '@/components/ui';
 import { estItems, materials, projectTypes } from '../stores';
@@ -15,7 +15,8 @@ import { PriceReport } from '../PriceReport';
 import { analyzeEstimateImage, uploadEstimateFile, type ImageSuggestion } from '../ai';
 import { chosenQty, itemView } from '../items';
 import { EField, Section, SourceFiles } from './bits';
-import type { Estimate, EstimateItem, Material, PackagingSpec, PackagingType } from '../types';
+import { ProjectTypeForm, blankProjectType } from './ProjectTypeForm';
+import type { Estimate, EstimateItem, Material, PackagingSpec, PackagingType, ProjectType } from '../types';
 
 const MATERIAL_FOR: Record<PackagingType, Material['category'][]> = {
   folding: ['carton'],
@@ -94,6 +95,7 @@ export function ItemModal({ est, item, isNew, editable, seeCosts, onSave, onClos
   const [draft, setDraft] = useState<EstimateItem>(item);
   const [tab, setTab] = useState<TabId>('base');
   const [newQty, setNewQty] = useState('');
+  const [newType, setNewType] = useState<ProjectType | null>(null);
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const [pendingFile, setPendingFile] = useState<File | null>(null);
   const [analysis, setAnalysis] = useState<Analysis | null>(null);
@@ -112,7 +114,12 @@ export function ItemModal({ est, item, isNew, editable, seeCosts, onSave, onClos
   const spec = draft.spec;
   const view = useMemo(() => itemView(est, draft), [est, draft]);
   const material = mats.find((m) => m.id === spec.materialId);
-  const typeMats = mats.filter((m) => MATERIAL_FOR[spec.type].includes(m.category));
+  const projectType = types.find((p) => p.id === draft.projectTypeId);
+  const needs = projectType?.needs;
+  const typeMats = mats.filter((m) => MATERIAL_FOR[spec.type].includes(m.category) && (!needs?.materials.length || needs.materials.includes(m.category) || m.id === spec.materialId));
+  const finishList = FINISHES.filter((f) => !needs?.finishes.length || needs.finishes.includes(f.key) || spec.finishes.includes(f.key));
+  const optionList = OPTIONS.filter((o) => !needs?.options.length || needs.options.includes(o.key) || spec.options.includes(o.key));
+  const printList = PRINT_PROCESSES.filter((p) => !needs?.printProcesses.length || needs.printProcesses.includes(p.key) || spec.printProcess === p.key);
   const prices = useMemo(() => priceBreaks(spec, draft.quantities, draft.marginPct, material, settings), [spec, draft.quantities, draft.marginPct, material, settings]);
   const isCopacking = spec.type === 'copacking';
   const chosen = chosenQty(draft);
@@ -120,6 +127,23 @@ export function ItemModal({ est, item, isNew, editable, seeCosts, onSave, onClos
   const diffs = analysis ? diffKeys(spec, analysis.suggested) : [];
   const activeTypes = types.filter((p) => p.active);
 
+  /** Dropdown choices: the managed project types, or the five packaging families while none exist. */
+  const typeChoices = activeTypes.length ? activeTypes.map((p) => ({ id: p.id, name: p.name, family: p.family })) : PACKAGING_TYPES.map((p) => ({ id: 'fam:' + p.key, name: t(p.label), family: p.key }));
+  const currentTypeId =
+    typeChoices.find((c) => c.id === draft.projectTypeId)?.id ?? typeChoices.find((c) => c.family === spec.type)?.id ?? typeChoices[0]?.id ?? '';
+  const onPickType = (id: string) => {
+    if (id === '__new') return setNewType(blankProjectType(uid('pt_'), spec.type));
+    const c = typeChoices.find((x) => x.id === id);
+    if (c) pickFamily(c.family, id.startsWith('fam:') ? undefined : id);
+  };
+  const saveNewType = async () => {
+    if (!newType || !newType.name.trim()) return;
+    const created = { ...newType, name: newType.name.trim() };
+    await projectTypes.insert(created);
+    setNewType(null);
+    pickFamily(created.family, created.id);
+    toast(t('Type de projet créé', 'Project type created'));
+  };
   const set = (patch: Partial<EstimateItem>) => setDraft((d) => ({ ...d, ...patch }));
   const setSpec = (patch: Partial<PackagingSpec>) => setDraft((d) => ({ ...d, spec: { ...d.spec, ...patch } }));
   const toggle = (list: string[], key: string) => (list.includes(key) ? list.filter((x) => x !== key) : [...list, key]);
@@ -219,17 +243,22 @@ export function ItemModal({ est, item, isNew, editable, seeCosts, onSave, onClos
   const baseTab = (
     <fieldset disabled={!editable} className="stack est-fieldset">
       <Section id="i-what" title={t('Que construit-on ?', 'What are we building?')} icon={<Package size={16} />}>
-        <div className="type-cards">
-          {(activeTypes.length ? activeTypes : PACKAGING_TYPES.map((p) => ({ id: undefined as string | undefined, name: t(p.label), family: p.key, description: t(p.hint) }))).map((p) => {
-            const on = activeTypes.length ? draft.projectTypeId === p.id || (!draft.projectTypeId && spec.type === p.family && p === activeTypes.find((x) => x.family === spec.type)) : spec.type === p.family;
-            return (
-              <button key={p.id ?? p.family} type="button" className={`type-card ${on ? 'on' : ''}`} onClick={() => pickFamily(p.family, p.id)}>
-                <strong>{p.name}</strong>
-                <span>{p.description}</span>
-              </button>
-            );
-          })}
+        <div className="form-grid">
+          <EField label={t('Type de projet', 'Project type')} span2>
+            <select className="select" value={currentTypeId} onChange={(e) => onPickType(e.target.value)}>
+              {typeChoices.map((c) => (
+                <option key={c.id} value={c.id}>{c.name}</option>
+              ))}
+              <option value="__new">{t('+ Créer un nouveau type…', '+ Create a new type…')}</option>
+            </select>
+          </EField>
         </div>
+        {(projectType?.description || needs?.components.length) && (
+          <p className="small muted" style={{ marginBottom: 0 }}>
+            {projectType?.description}
+            {needs?.components.length ? ` — ${t('Composantes', 'Components')} : ${needs.components.join(', ')}` : ''}
+          </p>
+        )}
       </Section>
       <Section id="i-base" title={t('Informations de base', 'Basic information')} icon={<Ruler size={16} />}>
         <div className="form-grid">
@@ -293,7 +322,7 @@ export function ItemModal({ est, item, isNew, editable, seeCosts, onSave, onClos
         <div className="form-grid">
           <EField label={t('Procédé d’impression', 'Print process')}>
             <select className="select" value={spec.printProcess} onChange={(e) => setSpec({ printProcess: e.target.value as PackagingSpec['printProcess'] })}>
-              {PRINT_PROCESSES.map((p) => (
+              {printList.map((p) => (
                 <option key={p.key} value={p.key}>{t(p.label)}</option>
               ))}
             </select>
@@ -307,7 +336,7 @@ export function ItemModal({ est, item, isNew, editable, seeCosts, onSave, onClos
         </div>
         <div className="label" style={{ margin: '16px 0 8px' }}>{t('Finitions', 'Finishes')}</div>
         <div className="chips">
-          {FINISHES.map((f) => (
+          {finishList.map((f) => (
             <button key={f.key} type="button" className={`chip ${spec.finishes.includes(f.key) ? 'on' : ''}`} onClick={() => setSpec({ finishes: toggle(spec.finishes, f.key) })}>
               {t(f.label)}
             </button>
@@ -315,7 +344,7 @@ export function ItemModal({ est, item, isNew, editable, seeCosts, onSave, onClos
         </div>
         <div className="label" style={{ margin: '16px 0 8px' }}>{t('Options de transformation', 'Converting options')}</div>
         <div className="chips">
-          {OPTIONS.map((o) => (
+          {optionList.map((o) => (
             <button key={o.key} type="button" className={`chip ${spec.options.includes(o.key) ? 'on' : ''}`} onClick={() => setSpec({ options: toggle(spec.options, o.key) })}>
               {t(o.label)}
             </button>
@@ -581,6 +610,7 @@ export function ItemModal({ est, item, isNew, editable, seeCosts, onSave, onClos
   );
 
   return (
+    <>
     <Modal
       open
       wide
@@ -653,5 +683,20 @@ export function ItemModal({ est, item, isNew, editable, seeCosts, onSave, onClos
         </aside>
       </div>
     </Modal>
+    <Modal
+      open={!!newType}
+      wide
+      onClose={() => setNewType(null)}
+      title={t('Nouveau type de projet', 'New project type')}
+      footer={
+        <>
+          <button className="btn btn-ghost" onClick={() => setNewType(null)}>{t('Annuler', 'Cancel')}</button>
+          <button className="btn btn-primary" disabled={!newType?.name.trim()} onClick={saveNewType}>{t('Créer le type', 'Create type')}</button>
+        </>
+      }
+    >
+      {newType && <ProjectTypeForm value={newType} onChange={setNewType} />}
+    </Modal>
+    </>
   );
 }

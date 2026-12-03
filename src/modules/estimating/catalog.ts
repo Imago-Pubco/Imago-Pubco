@@ -111,3 +111,68 @@ export const FAMILY_LABEL: Record<StyleFamily, L> = {
   display: { fr: 'Présentoir (plan de découpe)', en: 'Display (cutting plan)' },
   generic: { fr: 'Gabarit générique — à valider', en: 'Generic blank — to validate' },
 };
+
+/** Measurements an item type can ask for. */
+export const DIMENSION_FIELDS: { key: string; label: L }[] = [
+  { key: 'length', label: { fr: 'Longueur', en: 'Length' } },
+  { key: 'width', label: { fr: 'Largeur', en: 'Width' } },
+  { key: 'height', label: { fr: 'Hauteur / profondeur', en: 'Height / depth' } },
+  { key: 'flat', label: { fr: 'Format ouvert (à plat)', en: 'Flat (open) size' } },
+  { key: 'spine', label: { fr: 'Dos / épaisseur', en: 'Spine / thickness' } },
+  { key: 'lidDepth', label: { fr: 'Profondeur du couvercle', en: 'Lid depth' } },
+  { key: 'weight', label: { fr: 'Poids du contenu', en: 'Content weight' } },
+];
+
+/** Typical parts of a package or display (suggestions: the list is free text). */
+export const COMPONENT_SUGGESTIONS: L[] = [
+  { fr: 'Couvercle', en: 'Lid' },
+  { fr: 'Fond / base', en: 'Base' },
+  { fr: 'Manchon', en: 'Sleeve' },
+  { fr: 'Insert / calage', en: 'Insert' },
+  { fr: 'Plateau', en: 'Tray' },
+  { fr: 'Carte d’en-tête', en: 'Header card' },
+  { fr: 'Fenêtre', en: 'Window' },
+  { fr: 'Aimant / fermoir', en: 'Magnet / closure' },
+  { fr: 'Ruban / poignée', en: 'Ribbon / handle' },
+  { fr: 'Support de présentation', en: 'Display stand' },
+];
+
+/** Shop operations an item can go through. */
+export const OPERATIONS: { key: string; label: L }[] = [
+  { key: 'prepress', label: { fr: 'Prépresse', en: 'Prepress' } },
+  { key: 'print', label: { fr: 'Impression', en: 'Printing' } },
+  { key: 'lamination', label: { fr: 'Laminage / vernis', en: 'Lamination / coating' } },
+  { key: 'diecut', label: { fr: 'Découpe', en: 'Die cutting' } },
+  { key: 'foil', label: { fr: 'Dorure / gaufrage', en: 'Foil / embossing' } },
+  { key: 'glue', label: { fr: 'Collage', en: 'Gluing' } },
+  { key: 'wrap', label: { fr: 'Recouvrement (rigide)', en: 'Wrapping (rigid)' } },
+  { key: 'assembly', label: { fr: 'Assemblage manuel', en: 'Hand assembly' } },
+  { key: 'kitting', label: { fr: 'Kitting / remplissage', en: 'Kitting / filling' } },
+  { key: 'pack', label: { fr: 'Emballage / palettisation', en: 'Packing / palletizing' } },
+];
+
+/** Files to collect from the client for a new item. */
+export const FILE_REQUESTS: L[] = [
+  { fr: 'Fichier d’art (PDF)', en: 'Artwork (PDF)' },
+  { fr: 'Gabarit / dieline', en: 'Dieline' },
+  { fr: 'Photo ou croquis', en: 'Photo or sketch' },
+  { fr: 'Échantillon physique', en: 'Physical sample' },
+  { fr: 'Couleurs Pantone', en: 'Pantone colours' },
+];
+
+/** Starting point of the needs of a new project type, by packaging family. */
+export function defaultNeeds(family: PackagingType): import('./types').ProjectTypeSpec {
+  const base = { dimensions: ['length', 'width', 'height'], components: [] as string[], styles: [] as string[], files: ['Fichier d’art (PDF)'] };
+  switch (family) {
+    case 'folding':
+      return { ...base, dimensions: [...base.dimensions, 'flat'], materials: ['carton'], printProcesses: ['offset', 'digital', 'none'], finishes: FINISHES.map((f) => f.key), options: ['window', 'insert', 'glue'], operations: ['prepress', 'print', 'lamination', 'diecut', 'glue', 'pack'] };
+    case 'corrugated':
+      return { ...base, materials: ['corrugated'], printProcesses: ['flexo', 'digital', 'none'], finishes: ['aqueous'], options: ['glue', 'insert', 'handle'], operations: ['prepress', 'print', 'diecut', 'glue', 'pack'] };
+    case 'rigid':
+      return { ...base, dimensions: [...base.dimensions, 'lidDepth'], components: ['Couvercle', 'Fond / base'], materials: ['rigid'], printProcesses: ['offset', 'digital', 'none'], finishes: FINISHES.map((f) => f.key), options: ['insert', 'handle', 'assembly'], operations: ['prepress', 'print', 'lamination', 'foil', 'diecut', 'wrap', 'assembly', 'pack'] };
+    case 'display':
+      return { ...base, dimensions: [...base.dimensions, 'weight'], components: ['Support de présentation', 'Plateau'], materials: ['corrugated', 'carton'], printProcesses: ['offset', 'flexo', 'digital'], finishes: ['aqueous', 'uv', 'matte', 'gloss'], options: ['glue', 'assembly', 'insert'], operations: ['prepress', 'print', 'diecut', 'glue', 'assembly', 'pack'] };
+    default:
+      return { ...base, dimensions: ['length', 'width', 'height', 'weight'], materials: ['carton', 'corrugated', 'plastic'], printProcesses: ['none'], finishes: [], options: ['assembly'], operations: ['kitting', 'assembly', 'pack'], files: ['Photo ou croquis'] };
+  }
+}

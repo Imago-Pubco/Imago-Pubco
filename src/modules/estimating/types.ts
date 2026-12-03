@@ -66,6 +66,27 @@ export interface EstClient {
   createdAt: string;
 }
 
+/** What an item of this project type needs: the first draft of its definition (refined later with the team). */
+export interface ProjectTypeSpec {
+  /** Measurements asked for (keys of DIMENSION_FIELDS in catalog.ts). */
+  dimensions: string[];
+  /** Parts the item is made of (lid, base, insert…). Free text, with suggestions. */
+  components: string[];
+  /** Material categories that can be used. */
+  materials: Material['category'][];
+  /** Print processes allowed. */
+  printProcesses: ('offset' | 'flexo' | 'digital' | 'none')[];
+  /** Finishes and converting options offered (keys of FINISHES / OPTIONS). */
+  finishes: string[];
+  options: string[];
+  /** Shop operations the item goes through (keys of OPERATIONS in catalog.ts). */
+  operations: string[];
+  /** Style codes offered (empty = all styles of the family). */
+  styles: string[];
+  /** Artwork / files to collect from the client. */
+  files: string[];
+}
+
 /** A kind of project the shop builds (folding box, slipcase…). Managed in the Database page; drives the item chooser. */
 export interface ProjectType {
   id: string;
@@ -73,6 +94,8 @@ export interface ProjectType {
   /** Packaging family used for the spec and the pricing model. */
   family: PackagingType;
   description?: string;
+  /** What this type needs; absent = everything of its family. */
+  needs?: ProjectTypeSpec;
   active: boolean;
 }
 
