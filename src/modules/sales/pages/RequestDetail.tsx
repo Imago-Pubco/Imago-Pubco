@@ -1,6 +1,6 @@
 import { useEffect, useState, type ChangeEvent, type ReactNode } from 'react';
-import { Link, Navigate, useParams } from 'react-router-dom';
-import { Ban, ArrowLeft, AlarmClock, Check, Copy, ExternalLink, FileText, Link2, MessageSquare, Paperclip, Scissors, Sparkles, TriangleAlert, Upload, X } from 'lucide-react';
+import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
+import { Ban, ArrowLeft, AlarmClock, Check, Copy, ExternalLink, FileText, Link2, MessageSquare, Paperclip, Scissors, Sparkles, Trash2, TriangleAlert, Upload, X } from 'lucide-react';
 import { useAuth } from '@/auth/AuthContext';
 import { useCollection } from '@/data/db';
 import { useUserName } from '@/data/hooks';
@@ -107,6 +107,7 @@ export function RequestDetail({ id }: { id: string }) {
   const { t, fmtDate } = useI18n();
   const { can, user } = useAuth();
   const toast = useToast();
+  const nav = useNavigate();
   const userName = useUserName();
   const { rows, loading, reload } = useCollection(salesRequests);
   const { rows: quotes, reload: reloadQuotes } = useCollection(salesQuotes);
@@ -163,6 +164,23 @@ export function RequestDetail({ id }: { id: string }) {
     }
   };
 
+  const remove = async () => {
+    if (r.workOrderId) return toast(t('Impossible : un bon de travail est lié à cette demande.', 'Cannot delete: a work order is linked to this request.'), 'err');
+    const label = `${r.no} ${r.customer || r.project || ''}`.trim();
+    if (!window.confirm(t(`Supprimer la demande « ${label} » ? Cette action est irréversible.`, `Delete the request "${label}"? This cannot be undone.`))) return;
+    const withEst = !!estimate && window.confirm(t(`Supprimer aussi l’estimation liée ${estimate.no} ?`, `Also delete the linked estimate ${estimate.no}?`));
+    setBusy(true);
+    try {
+      await salesRequests.remove(r.id);
+      if (withEst && estimate) await salesEstimates.remove(estimate.id);
+      toast(t('Demande supprimée', 'Request deleted'));
+      nav('/sales/requests', { replace: true });
+    } catch (e) {
+      toast(e instanceof Error ? e.message : String(e), 'err');
+      setBusy(false);
+    }
+  };
+
   const onAction = (a: StageAction) => {
     if (a.mode === 'send') setDialog({ kind: 'send' });
     else if (a.mode === 'note') setDialog({ kind: 'note', action: a });
@@ -189,6 +207,11 @@ export function RequestDetail({ id }: { id: string }) {
           <SalesStageBadge stage={r.stage} />
           {r.revision > 1 && <span className="badge badge-warn">{t(`Révision ${r.revision}`, `Revision ${r.revision}`)}</span>}
           <span className="badge">{t(SOURCE_LABEL[r.source])}</span>
+          {canEdit && !r.workOrderId && (
+            <button type="button" className="btn btn-sm" disabled={busy} onClick={() => void remove()}>
+              <Trash2 size={14} /> {t('Supprimer', 'Delete')}
+            </button>
+          )}
         </div>
       </div>
 
