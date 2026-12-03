@@ -538,3 +538,19 @@
   .wiz-mat-row { grid-template-columns: 1fr 1fr; }
   .group-status-row { grid-template-columns: 1fr; }
 }
+
+/* ---- Client form and database page ---- */
+.client-contact-row { display: grid; grid-template-columns: 1.2fr 1.4fr 1fr 1fr auto; gap: 8px; margin-bottom: 8px; align-items: center; }
+@media (max-width: 900px) { .client-contact-row { grid-template-columns: 1fr 1fr; } }
+.client-menu { position: absolute; left: 0; right: 0; top: 100%; margin-top: 4px; z-index: 30; background: var(--bg-elev); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-lg); max-height: 320px; overflow: auto; }
+.client-opt { display: flex; justify-content: space-between; gap: 12px; width: 100%; text-align: left; padding: 9px 12px; background: none; border: 0; color: inherit; cursor: pointer; }
+.client-opt:hover, .client-opt[aria-selected='true'] { background: var(--bg-hover, rgba(127,127,127,.12)); }
+.client-new { padding: 10px 12px; border-top: 1px solid var(--border); }
+
+/* ---- Item window (large, responsive) ---- */
+.item-tabs { margin-bottom: 16px; overflow-x: auto; flex-wrap: nowrap; position: sticky; top: -20px; z-index: 5; background: var(--bg-elev); padding-top: 4px; }
+.item-tabs .tab { white-space: nowrap; }
+.item-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; align-items: start; }
+.item-summary { position: sticky; top: 0; }
+@media (max-width: 1100px) { .item-layout { grid-template-columns: minmax(0, 1fr); } .item-summary { position: static; order: -1; } }
+.items-table td, .items-table th { vertical-align: middle; }

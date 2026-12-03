@@ -1,5 +1,5 @@
 import { collection } from '@/data/db';
-import type { Estimate, EstimatingSettings, Material } from './types';
+import type { EstClient, Estimate, EstimateItem, EstimatingSettings, Material, ProjectType } from './types';
 import { DEFAULT_EST_SETTINGS, resolveSettings } from './defaults';
 import { validationStatus } from './setup/validation';
 import { seedEstimates, seedMaterials } from './seed';
@@ -8,6 +8,12 @@ import type { ValidationState } from './types';
 export { DEFAULT_EST_SETTINGS };
 
 export const estimates = collection<Estimate>('est.estimates');
+/** Clients saved from the estimating tool (name, contacts, address, Dynamics sync request). */
+export const estClients = collection<EstClient>('est.clients');
+/** Items saved to the library, to reuse in other estimates. */
+export const estItems = collection<EstimateItem>('est.items');
+/** Kinds of project (folding box, slipcase…), managed in the Database page. */
+export const projectTypes = collection<ProjectType>('est.projectTypes');
 export const materials = collection<Material>('est.materials');
 export const estSettings = collection<EstimatingSettings>('est.settings');
 

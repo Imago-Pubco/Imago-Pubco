@@ -37,6 +37,7 @@ export function Modal({
   children,
   footer,
   large,
+  wide,
 }: {
   open: boolean;
   onClose: () => void;
@@ -44,6 +45,8 @@ export function Modal({
   children: ReactNode;
   footer?: ReactNode;
   large?: boolean;
+  /** Near full-screen window for big editors (tabs, plans, price tables). */
+  wide?: boolean;
 }) {
   useEffect(() => {
     if (!open) return;
@@ -65,7 +68,7 @@ export function Modal({
           onMouseDown={(e) => e.target === e.currentTarget && onClose()}
         >
           <motion.div
-            className={`modal ${large ? 'modal-lg' : ''}`}
+            className={`modal ${large ? 'modal-lg' : ''} ${wide ? 'modal-xl' : ''}`}
             role="dialog"
             aria-modal="true"
             aria-label={title}

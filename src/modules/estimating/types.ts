@@ -38,20 +38,83 @@ export interface EstimateHistory {
   note?: string;
 }
 
+/** A person at a client company. */
+export interface EstContact {
+  id: string;
+  name: string;
+  email?: string;
+  phone?: string;
+  role?: string;
+}
+
+/** A client saved for estimating. Everything but the name is optional. */
+export interface EstClient {
+  id: string;
+  name: string;
+  contacts: EstContact[];
+  street?: string;
+  city?: string;
+  province?: string;
+  postalCode?: string;
+  country?: string;
+  /** Business / tax number. */
+  businessNo?: string;
+  /** 'pending' = the user asked to create this client in Dynamics 365 / O365; the connector has not pushed it yet. */
+  syncDynamics: 'none' | 'pending' | 'synced';
+  /** Dynamics 365 customer number once synced. */
+  dynamicsNo?: string;
+  createdAt: string;
+}
+
+/** A kind of project the shop builds (folding box, slipcase…). Managed in the Database page; drives the item chooser. */
+export interface ProjectType {
+  id: string;
+  name: string;
+  /** Packaging family used for the spec and the pricing model. */
+  family: PackagingType;
+  description?: string;
+  active: boolean;
+}
+
+/** One thing to build in an estimate (a box, a display…), with its own spec, quantities and price. */
+export interface EstimateItem {
+  id: string;
+  /** Item number inside the estimate, e.g. EST-26-0004.1 (set when the estimate gets its number). */
+  no?: string;
+  name: string;
+  /** Project type this item was created from. */
+  projectTypeId?: string;
+  spec: PackagingSpec;
+  /** The quantity chosen for this item (the one that counts in the estimate total). */
+  quantity?: number;
+  /** Quantity breaks shown for comparison, to give an idea of the price curve. Always includes the chosen quantity. */
+  quantities: number[];
+  marginPct: number;
+  photo?: PhotoAnalysis;
+  notes?: string;
+  dielineFileIds?: string[];
+  studioNotes?: string;
+}
+
 export interface Estimate {
   id: string;
   no: string;
   status: EstimateStatus;
   customer: string;
+  /** Saved client this estimate is for (absent for a one-time client typed in by hand). */
+  clientId?: string;
   contact: string;
   email: string;
   project: string;
   dueDate: string;
   ownerId: string;
+  /** Mirror of the first item (the list, the server and the sales module read these). */
   spec: PackagingSpec;
   quantities: number[];
   marginPct: number;
   photo?: PhotoAnalysis;
+  /** The things to build. Estimates saved before items existed have none: the editor builds one from `spec`. */
+  items?: EstimateItem[];
   internalNotes: string;
   createdAt: string;
   updatedAt: string;

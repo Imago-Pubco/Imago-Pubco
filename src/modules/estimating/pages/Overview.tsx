@@ -9,15 +9,19 @@ import { Butterfly } from '@/components/Butterfly';
 import { estimates, materials } from '../stores';
 import { AutoBadge, EST_STAGES, EstStatusBadge, useEstSettings } from '../ui';
 import { priceBreaks } from '../pricing';
+import { chosenQty, itemsOf } from '../items';
 import { PACKAGING_TYPES } from '../catalog';
 import type { Estimate } from '../types';
 
-/** Headline value of an estimate = price at its first quantity break (provisional model). */
+/** Headline value of an estimate = sum of its items at their chosen quantity (provisional model). */
 export function useEstimateValue() {
   const { rows: mats } = useCollection(materials);
   const settings = useEstSettings();
   return (e: Estimate) =>
-    priceBreaks(e.spec, e.quantities.slice(0, 1), e.marginPct, mats.find((m) => m.id === e.spec.materialId), settings)[0]?.price ?? 0;
+    itemsOf(e).reduce(
+      (sum, it) => sum + (priceBreaks(it.spec, [chosenQty(it)], it.marginPct, mats.find((m) => m.id === it.spec.materialId), settings)[0]?.price ?? 0),
+      0,
+    );
 }
 
 /** Estimating manager's main queue: review first, then what is still being costed. */

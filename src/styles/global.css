@@ -393,6 +393,20 @@ textarea {
 .modal-lg {
   width: min(960px, 100%);
 }
+.modal-xl {
+  width: min(1320px, 100%);
+  height: calc(100vh - 40px);
+  max-height: calc(100vh - 40px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.modal-xl > .card-pad { flex: 1; min-height: 0; overflow: auto; }
+.modal-xl > .card-head, .modal-xl > .modal-foot { flex: none; }
+@media (max-width: 720px) {
+  .modal-backdrop:has(.modal-xl) { padding: 0; }
+  .modal-xl { height: 100vh; max-height: 100vh; border-radius: 0; }
+}
 .modal-foot {
   display: flex;
   justify-content: flex-end;

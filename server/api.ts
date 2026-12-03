@@ -87,6 +87,9 @@ const RULES: Record<string, Rule> = {
   'cmp.documents': { read: any('compliance.access'), write: any('compliance.documents') },
 
   'est.estimates': { read: any('estimating.access'), write: any('estimating.edit', 'estimating.approve') },
+  'est.clients': { read: any('estimating.access'), write: any('estimating.edit', 'estimating.approve') },
+  'est.items': { read: any('estimating.access'), write: any('estimating.edit', 'estimating.approve') },
+  'est.projectTypes': { read: any('estimating.access'), write: any('estimating.catalog') },
   'est.materials': { read: any('estimating.access'), write: any('estimating.catalog') },
   'est.settings': { read: any('estimating.access'), write: any('estimating.settings') },
 
