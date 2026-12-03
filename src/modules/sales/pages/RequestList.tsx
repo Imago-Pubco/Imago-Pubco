@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowDown, ArrowUp, Plus, Search, UserPlus } from 'lucide-react';
+import { ArrowDown, ArrowUp, Plus, Search, Trash2, UserPlus } from 'lucide-react';
 import { useAuth } from '@/auth/AuthContext';
 import { useCollection } from '@/data/db';
 import { useUserName } from '@/data/hooks';
@@ -80,6 +80,21 @@ export function RequestList() {
     }
   };
 
+  const remove = async (r: SalesRequest) => {
+    if (r.workOrderId) return toast(t('Impossible : un bon de travail est lié à cette demande.', 'Cannot delete: a work order is linked to this request.'), 'err');
+    const label = `${r.no} ${r.customer || r.project || ''}`.trim();
+    if (!window.confirm(t(`Supprimer la demande « ${label} » ? Cette action est irréversible.`, `Delete the request "${label}"? This cannot be undone.`))) return;
+    const est = r.estimateId ? estimates.find((e) => e.id === r.estimateId) : undefined;
+    const withEst = !!est && window.confirm(t(`Supprimer aussi l’estimation liée ${est.no} ?`, `Also delete the linked estimate ${est.no}?`));
+    try {
+      await salesRequests.remove(r.id);
+      if (withEst && est) await salesEstimates.remove(est.id);
+      toast(t('Demande supprimée', 'Request deleted'));
+    } catch (e) {
+      toast(e instanceof Error ? e.message : String(e), 'err');
+    }
+  };
+
   const stageOptions: (['all' | 'open' | SalesStage, string])[] = [
     ['open', t('Ouvertes', 'Open')],
     ['all', t('Toutes', 'All')],
@@ -136,6 +151,7 @@ export function RequestList() {
                   {th('dueDate', t('Échéance', 'Due'))}
                   <th>{t('Estimation', 'Estimate')}</th>
                   {th('updatedAt', t('Mise à jour', 'Updated'))}
+                  <th />
                 </tr>
               </thead>
               <tbody>
@@ -205,6 +221,13 @@ export function RequestList() {
                         )}
                       </td>
                       <td className="muted small">{fmtDate(r.updatedAt, true)}</td>
+                      <td onClick={(e) => e.stopPropagation()}>
+                        {can('sales.edit') && !r.workOrderId && (
+                          <button type="button" className="btn btn-ghost btn-icon btn-sm" aria-label={t('Supprimer', 'Delete')} title={t('Supprimer', 'Delete')} onClick={() => void remove(r)}>
+                            <Trash2 size={15} />
+                          </button>
+                        )}
+                      </td>
                     </tr>
                   );
                 })}
