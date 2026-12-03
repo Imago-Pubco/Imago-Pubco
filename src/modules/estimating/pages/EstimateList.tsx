@@ -44,7 +44,7 @@ export function EstimateList() {
   }, [rows, filter, q]);
 
   const remove = async (e: Estimate) => {
-    if (!window.confirm(t(`Supprimer l’estimation « ${e.project || e.no} » ? Cette action est irréversible.`, `Delete the estimate "${e.project || e.no}"? This cannot be undone.`))) return;
+    if (!window.confirm(t(`Supprimer l’estimation « ${e.project || e.no} » ? Cette action est irréversible.`, `Delete the estimate "${e.project || e.no}"? This cannot be undone.`) + (e.requestId ? t('\n\nElle est liée à une demande de vente.', '\n\nIt is linked to a sales request.') : ''))) return;
     try {
       await estimates.remove(e.id);
       if (user) await logAudit(user.id, 'estimating.delete', `${e.no} ${e.customer}`);
@@ -138,13 +138,11 @@ export function EstimateList() {
                     </td>
                     <td className="num">{fmtMoney(value(e))}</td>
                     <td onClick={(ev) => ev.stopPropagation()}>
-                      {!e.requestId && (
-                        <Can permission="estimating.edit">
-                          <button className="btn btn-ghost btn-icon btn-sm" aria-label={t('Supprimer', 'Delete')} title={t('Supprimer', 'Delete')} onClick={() => remove(e)}>
-                            <Trash2 size={15} />
-                          </button>
-                        </Can>
-                      )}
+                      <Can permission="estimating.edit">
+                        <button className="btn btn-ghost btn-icon btn-sm" aria-label={t('Supprimer', 'Delete')} title={t('Supprimer', 'Delete')} onClick={() => remove(e)}>
+                          <Trash2 size={15} />
+                        </button>
+                      </Can>
                     </td>
                   </tr>
                 ))}

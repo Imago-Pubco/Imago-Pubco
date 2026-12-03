@@ -267,7 +267,7 @@ function EstimateEditor() {
   };
 
   const remove = async () => {
-    if (!window.confirm(t(`Supprimer l’estimation « ${est.project || est.no} » ? Cette action est irréversible.`, `Delete the estimate "${est.project || est.no}"? This cannot be undone.`))) return;
+    if (!window.confirm(t(`Supprimer l’estimation « ${est.project || est.no} » ? Cette action est irréversible.`, `Delete the estimate "${est.project || est.no}"? This cannot be undone.`) + (est.requestId ? t('\n\nElle est liée à une demande de vente.', '\n\nIt is linked to a sales request.') : ''))) return;
     setBusy(true);
     try {
       await estimates.remove(est.id);
@@ -371,7 +371,7 @@ function EstimateEditor() {
           </button>
         </Can>
       )}
-      {est.no && !est.requestId && (
+      {est.no && (
         <Can permission="estimating.edit">
           <button className="btn" disabled={busy} onClick={remove}>
             <Trash2 size={16} /> {t('Supprimer', 'Delete')}
