@@ -1,17 +1,19 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { Plus, Search, Calculator } from 'lucide-react';
+import { Plus, Search, Calculator, Trash2 } from 'lucide-react';
+import { useAuth } from '@/auth/AuthContext';
 import { useCollection } from '@/data/db';
+import { logAudit } from '@/data/stores';
 import { useUserName } from '@/data/hooks';
 import { useI18n } from '@/i18n';
 import { Page } from '@/components/Page';
-import { Can, Empty, PageHeader } from '@/components/ui';
+import { Can, Empty, PageHeader, useToast } from '@/components/ui';
 import { Stages } from '@/components/Stages';
 import { estimates } from '../stores';
 import { AutoBadge, EST_STAGES, EST_STATUS, EstStatusBadge, estStageIndex } from '../ui';
 import { PACKAGING_TYPES } from '../catalog';
 import { useEstimateValue } from './Overview';
-import type { EstimateStatus } from '../types';
+import type { Estimate, EstimateStatus } from '../types';
 
 type Filter = EstimateStatus | 'all' | 'open';
 const FILTERS: Filter[] = ['all', 'open', 'review', 'approved', 'sent', 'won', 'lost'];
@@ -30,6 +32,8 @@ export function EstimateList() {
   const filter: Filter = raw && FILTERS.includes(raw) ? raw : 'all';
   const [q, setQ] = useState('');
   const { rows } = useCollection(estimates);
+  const { user } = useAuth();
+  const toast = useToast();
 
   const filtered = useMemo(() => {
     const s = q.toLowerCase();
@@ -38,6 +42,17 @@ export function EstimateList() {
       .filter((r) => !s || [r.no, r.customer, r.project, r.contact].some((v) => v.toLowerCase().includes(s)))
       .sort((a, b) => RANK[a.status] - RANK[b.status] || b.updatedAt.localeCompare(a.updatedAt));
   }, [rows, filter, q]);
+
+  const remove = async (e: Estimate) => {
+    if (!window.confirm(t(`Supprimer l’estimation « ${e.project || e.no} » ? Cette action est irréversible.`, `Delete the estimate "${e.project || e.no}"? This cannot be undone.`))) return;
+    try {
+      await estimates.remove(e.id);
+      if (user) await logAudit(user.id, 'estimating.delete', `${e.no} ${e.customer}`);
+      toast(t('Estimation supprimée', 'Estimate deleted'));
+    } catch {
+      toast(t('Suppression impossible.', 'Could not delete.'), 'err');
+    }
+  };
 
   const label = (f: Filter) => (f === 'all' ? t('Toutes', 'All') : f === 'open' ? t('À chiffrer', 'To estimate') : t(EST_STATUS[f][0]));
 
@@ -92,6 +107,7 @@ export function EstimateList() {
                   <th>{t('Responsable', 'Owner')}</th>
                   <th>{t('Statut', 'Status')}</th>
                   <th className="num">{t('Valeur', 'Value')}</th>
+                  <th />
                 </tr>
               </thead>
               <tbody>
@@ -121,6 +137,15 @@ export function EstimateList() {
                       <EstStatusBadge status={e.status} />
                     </td>
                     <td className="num">{fmtMoney(value(e))}</td>
+                    <td onClick={(ev) => ev.stopPropagation()}>
+                      {!e.requestId && (
+                        <Can permission="estimating.edit">
+                          <button className="btn btn-ghost btn-icon btn-sm" aria-label={t('Supprimer', 'Delete')} title={t('Supprimer', 'Delete')} onClick={() => remove(e)}>
+                            <Trash2 size={15} />
+                          </button>
+                        </Can>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>
