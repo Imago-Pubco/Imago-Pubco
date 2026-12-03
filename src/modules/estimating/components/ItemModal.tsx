@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertTriangle, BookmarkPlus, Calculator, Camera, Check, FileText, Info, Layers, Package, Palette, Plus, Ruler, Sparkles, UploadCloud, X, type LucideIcon,
+  AlertTriangle, BookmarkPlus, Factory, Calculator, Camera, Check, FileText, Info, Layers, Package, Palette, Plus, Ruler, Sparkles, UploadCloud, X, type LucideIcon,
 } from 'lucide-react';
 import { API_MODE, uid, useCollection } from '@/data/db';
 import { useI18n, type L } from '@/i18n';
@@ -9,7 +9,8 @@ import { estItems, materials, projectTypes } from '../stores';
 import { FAMILY_LABEL, FINISHES, OPTIONS, PACKAGING_TYPES, PRINT_PROCESSES, STYLES, styleFamily } from '../catalog';
 import { ValidationBanner } from '../setup/SetupWizard';
 import { BoxPreview, useEstSettings } from '../ui';
-import { priceBreaks } from '../pricing';
+import { itemPriceBreaks } from '../extras';
+import { ProductionPanels } from './ProductionPanels';
 import { Dieline, BoxViews } from '../Dieline';
 import { PriceReport } from '../PriceReport';
 import { analyzeEstimateImage, uploadEstimateFile, type ImageSuggestion } from '../ai';
@@ -26,9 +27,10 @@ const MATERIAL_FOR: Record<PackagingType, Material['category'][]> = {
   copacking: ['carton', 'corrugated', 'plastic'],
 };
 
-type TabId = 'base' | 'config' | 'plan' | 'blueprint' | 'price' | 'report';
+type TabId = 'base' | 'production' | 'config' | 'plan' | 'blueprint' | 'price' | 'report';
 const TABS: { id: TabId; label: L; icon: LucideIcon }[] = [
   { id: 'base', label: { fr: 'Informations de base', en: 'Basic information' }, icon: Package },
+  { id: 'production', label: { fr: 'Composantes & opérations', en: 'Components & operations' }, icon: Factory },
   { id: 'config', label: { fr: 'Configuration', en: 'Configuration' }, icon: Layers },
   { id: 'plan', label: { fr: 'Plan', en: 'Plan' }, icon: Ruler },
   { id: 'blueprint', label: { fr: 'Blueprint 3D', en: '3D blueprint' }, icon: Palette },
@@ -120,7 +122,7 @@ export function ItemModal({ est, item, isNew, editable, seeCosts, onSave, onClos
   const finishList = FINISHES.filter((f) => !needs?.finishes.length || needs.finishes.includes(f.key) || spec.finishes.includes(f.key));
   const optionList = OPTIONS.filter((o) => !needs?.options.length || needs.options.includes(o.key) || spec.options.includes(o.key));
   const printList = PRINT_PROCESSES.filter((p) => !needs?.printProcesses.length || needs.printProcesses.includes(p.key) || spec.printProcess === p.key);
-  const prices = useMemo(() => priceBreaks(spec, draft.quantities, draft.marginPct, material, settings), [spec, draft.quantities, draft.marginPct, material, settings]);
+  const prices = useMemo(() => itemPriceBreaks(draft, material, settings), [draft, material, settings]);
   const isCopacking = spec.type === 'copacking';
   const chosen = chosenQty(draft);
   const chosenPrice = prices.find((p) => p.quantity === chosen);
@@ -313,6 +315,16 @@ export function ItemModal({ est, item, isNew, editable, seeCosts, onSave, onClos
           </p>
         )}
       </Section>
+    </fieldset>
+  );
+
+  const productionTab = (
+    <fieldset disabled={!editable} className="stack est-fieldset">
+      <Section id="i-desc" title={t('Description additionnelle', 'Additional description')} icon={<FileText size={16} />}>
+        <textarea className="textarea" value={draft.description ?? ''} onChange={(e) => set({ description: e.target.value })} placeholder={t('Ce qui accompagne l’item sur la soumission…', 'What goes with the item on the quote…')} />
+      </Section>
+      <p className="small muted" style={{ margin: 0 }}>{t('Les coûts sont calculés pour la quantité choisie', 'Costs are for the chosen quantity')} ({fmtNum(chosen)}).</p>
+      <ProductionPanels item={draft} onChange={set} qty={chosen} editable={editable} />
     </fieldset>
   );
 
@@ -575,6 +587,13 @@ export function ItemModal({ est, item, isNew, editable, seeCosts, onSave, onClos
                     {prices.map((p) => <td key={p.quantity} className="num">{fmtMoney(p.lines.find((l) => l.key === k)!.amount)}</td>)}
                   </tr>
                 ))}
+              {seeCosts &&
+                (['operations', 'packaging', 'shipping'] as const).map((k) => (
+                  <tr key={k}>
+                    <td className="muted">{k === 'operations' ? t('Opérations', 'Operations') : k === 'packaging' ? t('Emballages', 'Packaging') : t('Transport & livraison', 'Transport & delivery')}</td>
+                    {prices.map((p) => <td key={p.quantity} className="num">{fmtMoney(p.extras[k])}</td>)}
+                  </tr>
+                ))}
               {seeCosts && (
                 <>
                   <tr className="subtotal">
@@ -645,6 +664,7 @@ export function ItemModal({ est, item, isNew, editable, seeCosts, onSave, onClos
       <div className="item-layout">
         <div className="stack item-main" role="tabpanel">
           {tab === 'base' && baseTab}
+          {tab === 'production' && productionTab}
           {tab === 'config' && configTab}
           {tab === 'plan' && planTab}
           {tab === 'blueprint' && blueprintTab}

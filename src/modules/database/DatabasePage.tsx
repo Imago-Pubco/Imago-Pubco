@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Boxes, Layers, Package, Pencil, Plus, Trash2, Users } from 'lucide-react';
+import { Boxes, Factory, Layers, MapPin, Package, Printer, Truck, Pencil, Plus, Trash2, Users } from 'lucide-react';
 import { useAuth } from '@/auth/AuthContext';
 import { uid, useCollection } from '@/data/db';
 import { useI18n } from '@/i18n';
@@ -11,9 +11,10 @@ import { ClientForm, blankClient } from '../estimating/components/ClientForm';
 import { ProjectTypeForm, blankProjectType } from '../estimating/components/ProjectTypeForm';
 import { ensureProjectTypes } from '../estimating/items';
 import { PACKAGING_TYPES } from '../estimating/catalog';
+import { DestinationsTab, OperationsTab, PressesTab, ProductsTab } from './CatalogTabs';
 import type { EstClient, ProjectType } from '../estimating/types';
 
-type TabId = 'clients' | 'types' | 'items' | 'materials';
+type TabId = 'clients' | 'types' | 'items' | 'materials' | 'operations' | 'products' | 'destinations' | 'presses';
 
 /** Temporary home of every list the estimating tool uses: clients, project types, saved items, materials. */
 export function DatabasePage() {
@@ -25,6 +26,10 @@ export function DatabasePage() {
     { id: 'types', label: t('Types de projets', 'Project types'), icon: <Boxes size={15} /> },
     { id: 'items', label: t('Items sauvegardés', 'Saved items'), icon: <Package size={15} /> },
     { id: 'materials', label: t('Matériaux', 'Materials'), icon: <Layers size={15} /> },
+    { id: 'operations', label: t('Opérations', 'Operations'), icon: <Factory size={15} /> },
+    { id: 'products', label: t('Produits d’emballage', 'Packaging products'), icon: <Truck size={15} /> },
+    { id: 'destinations', label: t('Destinations', 'Destinations'), icon: <MapPin size={15} /> },
+    { id: 'presses', label: t('Presses', 'Presses'), icon: <Printer size={15} /> },
   ];
   return (
     <Page wide>
@@ -47,6 +52,10 @@ export function DatabasePage() {
       {tab === 'types' && <TypesTab />}
       {tab === 'items' && <ItemsTab />}
       {tab === 'materials' && <MaterialsTab />}
+      {tab === 'operations' && <OperationsTab />}
+      {tab === 'products' && <ProductsTab />}
+      {tab === 'destinations' && <DestinationsTab />}
+      {tab === 'presses' && <PressesTab />}
     </Page>
   );
 }

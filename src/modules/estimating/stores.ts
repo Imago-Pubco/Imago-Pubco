@@ -1,5 +1,5 @@
 import { collection } from '@/data/db';
-import type { EstClient, Estimate, EstimateItem, EstimatingSettings, Material, ProjectType } from './types';
+import type { Destination, EstClient, Estimate, EstimateItem, EstimatingSettings, Material, OperationDef, Press, ProductDef, ProjectType } from './types';
 import { DEFAULT_EST_SETTINGS, resolveSettings } from './defaults';
 import { validationStatus } from './setup/validation';
 import { seedEstimates, seedMaterials } from './seed';
@@ -14,6 +14,11 @@ export const estClients = collection<EstClient>('est.clients');
 export const estItems = collection<EstimateItem>('est.items');
 /** Kinds of project (folding box, slipcase…), managed in the Database page. */
 export const projectTypes = collection<ProjectType>('est.projectTypes');
+/** Production catalogs, managed in the Database page. */
+export const estOperations = collection<OperationDef>('est.operations');
+export const estProducts = collection<ProductDef>('est.products');
+export const estDestinations = collection<Destination>('est.destinations');
+export const estPresses = collection<Press>('est.presses');
 export const materials = collection<Material>('est.materials');
 export const estSettings = collection<EstimatingSettings>('est.settings');
 

@@ -99,6 +99,136 @@ export interface ProjectType {
   active: boolean;
 }
 
+/* ---------- Production catalogs and what an item is made of ---------- */
+
+export type OpKind = 'internal' | 'external';
+/** hour: amount = hours; unit: amount = times per piece; thousand: amount = times per 1 000 pieces; flat: amount = count. */
+export type OpUnit = 'hour' | 'unit' | 'thousand' | 'flat';
+
+/** An operation of the catalog: done in the shop (internal) or by a supplier (external). */
+export interface OperationDef {
+  id: string;
+  name: string;
+  /** Operation family (CARTE, Collage, Découpage, SUB Finition…). */
+  family: string;
+  kind: OpKind;
+  unit: OpUnit;
+  /** Rate per unit ($ / hour, $ / piece, $ / 1 000 or $ per flat charge). */
+  rate: number;
+  /** One-time set-up cost. */
+  setup: number;
+  supplier?: string;
+}
+
+/** An operation used by an item, attached to a component or global to the item. Values are copied from the catalog and can be changed. */
+export interface ItemOperation {
+  id: string;
+  defId?: string;
+  name: string;
+  family: string;
+  kind: OpKind;
+  unit: OpUnit;
+  rate: number;
+  setup: number;
+  supplier?: string;
+  /** Hours, or times per piece / per 1 000 pieces, or count — see OpUnit. */
+  amount: number;
+  notes?: string;
+}
+
+/** A product of the catalog used to pack or ship the item (box, envelope, pallet…). */
+export interface ProductDef {
+  id: string;
+  code: string;
+  category: string;
+  description: string;
+  /** Cost of one package. */
+  unitCost: number;
+  supplier?: string;
+}
+
+/** A packaging line of an item: what the product is shipped in. */
+export interface ItemPackaging {
+  id: string;
+  productId?: string;
+  code: string;
+  category: string;
+  description: string;
+  unitCost: number;
+  /** Finished pieces per package: the number of packages is the quantity divided by this, rounded up. */
+  perPackage: number;
+}
+
+/** A place to ship to (customer, carrier account, warehouse…). */
+export interface Destination {
+  id: string;
+  name: string;
+  address?: string;
+  /** Usual cost of a shipment there (optional). */
+  defaultCost?: number;
+}
+
+export interface ItemShipment {
+  id: string;
+  destinationId?: string;
+  name: string;
+  address?: string;
+  method?: string;
+  cost: number;
+}
+
+export interface ItemShipping {
+  /** The customer picks the order up: no shipment. */
+  pickup: boolean;
+  shipments: ItemShipment[];
+}
+
+/** A press of the shop (for the Press dropdown of a component). */
+export interface Press {
+  id: string;
+  name: string;
+  process: 'offset' | 'flexo' | 'digital';
+  /** Largest sheet, inches. */
+  maxWidthIn?: number;
+  maxHeightIn?: number;
+}
+
+export interface PrepressInfo {
+  proof: 'none' | 'digital' | 'physical';
+  artworkReady: boolean;
+  hours: number;
+  notes: string;
+}
+
+/** One part of an item (lid, base, insert, booklet…): its sizes, print setup, operations and packaging. Sizes are in inches. */
+export interface ItemComponent {
+  id: string;
+  name: string;
+  finished: { h: number; w: number; d: number };
+  open: { h: number; w: number };
+  printProcess: 'offset' | 'flexo' | 'digital' | 'none';
+  /** Lost margins (bleed) used for the layout. */
+  bleed: boolean;
+  bleedIn: number;
+  forms: number;
+  pagesPerForm: number;
+  booklet: boolean;
+  cover: boolean;
+  lots: number;
+  sets: number;
+  materialId?: string;
+  printSize: { h: number; w: number };
+  /** Pieces per sheet. */
+  ups: number;
+  pressId?: string;
+  difficulty: 'easy' | 'medium' | 'hard';
+  inksFront: number;
+  inksBack: number;
+  prepress: PrepressInfo;
+  operations: ItemOperation[];
+  packaging: ItemPackaging[];
+}
+
 /** One thing to build in an estimate (a box, a display…), with its own spec, quantities and price. */
 export interface EstimateItem {
   id: string;
@@ -117,6 +247,15 @@ export interface EstimateItem {
   notes?: string;
   dielineFileIds?: string[];
   studioNotes?: string;
+  /** Extra description shown with the item. */
+  description?: string;
+  /** Parts of the item. Each has its own sizes, print setup and operations. */
+  components?: ItemComponent[];
+  /** Operations that apply to the whole item. */
+  operations?: ItemOperation[];
+  /** What the finished item is shipped in. */
+  packaging?: ItemPackaging[];
+  shipping?: ItemShipping;
 }
 
 export interface Estimate {

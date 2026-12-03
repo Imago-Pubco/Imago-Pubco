@@ -559,3 +559,20 @@
 .pt-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 28px; }
 .pt-group .label { margin-bottom: 6px; }
 @media (max-width: 900px) { .pt-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* ---- Pickers and production panels ---- */
+.pick-list { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; max-height: 55vh; overflow-y: auto; }
+.pick-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; background: none; border: 0; border-bottom: 1px solid var(--border); color: inherit; text-align: left; cursor: pointer; }
+.pick-row:last-child { border-bottom: 0; }
+.pick-row:hover { background: var(--bg-hover, rgba(127,127,127,.12)); }
+.seg { display: flex; gap: 8px; }
+.prod-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 1000px) { .prod-grid { grid-template-columns: minmax(0, 1fr); } }
+.prod-card .card-head { gap: 8px; flex-wrap: wrap; }
+.prod-card .prod-body { min-height: 120px; }
+.prod-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 10px; align-items: center; padding: 9px 4px; border-bottom: 1px solid var(--border); }
+.prod-row:last-child { border-bottom: 0; }
+.prod-row.clickable { cursor: pointer; }
+.prod-row.clickable:hover { background: var(--bg-hover, rgba(127,127,127,.08)); }
+.prod-row input.input-sm { width: 84px; }
+.prod-empty { color: var(--text-3); font-size: 13px; padding: 28px 8px; text-align: center; }

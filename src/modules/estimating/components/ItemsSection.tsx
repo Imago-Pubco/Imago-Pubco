@@ -5,7 +5,7 @@ import { useI18n } from '@/i18n';
 import { Empty, Modal } from '@/components/ui';
 import { estItems, materials, projectTypes } from '../stores';
 import { PACKAGING_TYPES } from '../catalog';
-import { priceBreaks } from '../pricing';
+import { itemChosenPrice } from '../extras';
 import { chosenQty, ensureProjectTypes, newItem } from '../items';
 import { useEstSettings } from '../ui';
 import { Section } from './bits';
@@ -63,7 +63,7 @@ export function ItemsSection({ est, items, onItems, editable, seeCosts, ensureSa
 
   const priceOf = (it: EstimateItem) => {
     const material = mats.find((m) => m.id === it.spec.materialId);
-    return priceBreaks(it.spec, [chosenQty(it)], it.marginPct, material, settings)[0];
+    return itemChosenPrice(it, material, settings);
   };
   const total = items.reduce((s, it) => s + (priceOf(it)?.price ?? 0), 0);
   const typeName = (it: EstimateItem) => types.find((p) => p.id === it.projectTypeId)?.name ?? t(PACKAGING_TYPES.find((p) => p.key === it.spec.type)!.label);

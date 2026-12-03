@@ -15,7 +15,7 @@ import { estimates, getEstSettings, materials, nextEstimateNo } from '../stores'
 import { saveStudio, transitionRequest } from '@/modules/sales/stores';
 import { STYLES } from '../catalog';
 import { AutoBadge, EST_STAGES, EST_STATUS, EstStatusBadge, estStageIndex, isEditable, useEstSettings } from '../ui';
-import { priceBreaks } from '../pricing';
+import { itemChosenPrice } from '../extras';
 import { chosenQty, itemsOf, withItems } from '../items';
 import { ClientSection } from '../components/ClientSection';
 import { ItemsSection } from '../components/ItemsSection';
@@ -272,7 +272,7 @@ function EstimateEditor() {
   const items = itemsOf(est);
   const setItems = (list: EstimateItem[]) => set(withItems(est, list));
   const itemTotal = (it: EstimateItem) =>
-    priceBreaks(it.spec, [chosenQty(it)], it.marginPct, mats.find((m) => m.id === it.spec.materialId), settings)[0];
+    itemChosenPrice(it, mats.find((m) => m.id === it.spec.materialId), settings);
   const grandTotal = items.reduce((sum, it) => sum + (itemTotal(it)?.price ?? 0), 0);
 
   const topNotices = (

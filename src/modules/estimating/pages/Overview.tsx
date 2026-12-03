@@ -8,8 +8,8 @@ import { Kpi, KpiGrid } from '@/components/Kpi';
 import { Butterfly } from '@/components/Butterfly';
 import { estimates, materials } from '../stores';
 import { AutoBadge, EST_STAGES, EstStatusBadge, useEstSettings } from '../ui';
-import { priceBreaks } from '../pricing';
-import { chosenQty, itemsOf } from '../items';
+import { itemChosenPrice } from '../extras';
+import { itemsOf } from '../items';
 import { PACKAGING_TYPES } from '../catalog';
 import type { Estimate } from '../types';
 
@@ -19,7 +19,7 @@ export function useEstimateValue() {
   const settings = useEstSettings();
   return (e: Estimate) =>
     itemsOf(e).reduce(
-      (sum, it) => sum + (priceBreaks(it.spec, [chosenQty(it)], it.marginPct, mats.find((m) => m.id === it.spec.materialId), settings)[0]?.price ?? 0),
+      (sum, it) => sum + (itemChosenPrice(it, mats.find((m) => m.id === it.spec.materialId), settings)?.price ?? 0),
       0,
     );
 }

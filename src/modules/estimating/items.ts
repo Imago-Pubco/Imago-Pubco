@@ -1,7 +1,8 @@
 /** Helpers for the items of an estimate. Pure: no React. */
 import { uid } from '@/data/db';
 import { STYLES } from './catalog';
-import { projectTypes } from './stores';
+import { estDestinations, estOperations, estPresses, estProducts, projectTypes } from './stores';
+import { SEED_DESTINATIONS, SEED_OPERATIONS, SEED_PRESSES, SEED_PRODUCTS } from './catalogSeeds';
 import type { Estimate, EstimateItem, PackagingSpec, PackagingType, ProjectType } from './types';
 
 export const DEFAULT_PROJECT_TYPES: ProjectType[] = [
@@ -30,6 +31,10 @@ export function newItem(opts: { type: PackagingType; materialId: string; marginP
     quantities: [1000, 5000, 10000],
     marginPct: opts.marginPct,
     notes: '',
+    components: [],
+    operations: [],
+    packaging: [],
+    shipping: { pickup: false, shipments: [] },
   };
 }
 
@@ -50,8 +55,8 @@ export function itemView(e: Estimate, it: EstimateItem): Estimate {
   };
 }
 
-/** The chosen quantity of an item (falls back to the first break for items saved before the choice existed). */
-export const chosenQty = (it: EstimateItem): number => it.quantity ?? it.quantities[0] ?? 0;
+export { chosenQty } from './extras';
+import { chosenQty } from './extras';
 
 /** Quantity breaks with the chosen one first (the legacy readers price the first break). */
 const chosenFirst = (it: EstimateItem): number[] => [chosenQty(it), ...it.quantities.filter((q) => q !== chosenQty(it))];
@@ -77,4 +82,25 @@ export function ensureProjectTypes(): Promise<void> {
     seeding = null;
   });
   return seeding;
+}
+
+let seedingCatalogs: Promise<void> | null = null;
+/** Fills the production catalogs (operations, products, destinations, presses) the first time; each list is only filled while empty. */
+export function ensureCatalogs(): Promise<void> {
+  seedingCatalogs ??= (async () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const fill = async <T extends { id: string }>(c: { list(): Promise<T[]>; insert(x: any): Promise<unknown>; replaceAll(x: T[]): Promise<unknown> }, seed: T[]) => {
+      const rows = await c.list();
+      const unique = rows.filter((p, i) => rows.findIndex((x) => x.id === p.id) === i);
+      if (unique.length !== rows.length) await c.replaceAll(unique);
+      if (rows.length === 0) for (const s of seed) await c.insert(s);
+    };
+    await fill(estOperations, SEED_OPERATIONS);
+    await fill(estProducts, SEED_PRODUCTS);
+    await fill(estDestinations, SEED_DESTINATIONS);
+    await fill(estPresses, SEED_PRESSES);
+  })().finally(() => {
+    seedingCatalogs = null;
+  });
+  return seedingCatalogs;
 }
