@@ -1,0 +1,394 @@
+<!doctype html>
+<html lang="fr-CA">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Signatures de courriel — guide d’utilisation · AKAB</title>
+<meta name="description" content="Créer des signatures de courriel et les appliquer à des utilisateurs ou à des groupes avec Imago · Pubco Hub. Préparé par AKAB.">
+<link rel="stylesheet" href="signatures-assets/guide.css">
+</head>
+<body>
+
+<header class="bar">
+  <div class="bar-in">
+    <img src="signatures-assets/logo-foot.png" alt="AKAB">
+    <span class="title">Imago · Pubco Hub</span>
+    <span class="sp"></span>
+    <div class="lang" role="group" aria-label="Langue / Language">
+      <button type="button" data-lang="fr" aria-pressed="true">FR</button>
+      <button type="button" data-lang="en" aria-pressed="false">EN</button>
+    </div>
+  </div>
+</header>
+
+<div class="hero">
+  <div class="hero-in">
+    <div class="eyebrow">Gestion O365 · Signatures</div>
+    <h1 data-l="fr">Des signatures de courriel <em>toujours à jour</em>, pour tout le monde.</h1>
+    <h1 data-l="en">E-mail signatures that are <em>always up to date</em>, for everyone.</h1>
+    <p data-l="fr">Créez vos modèles une seule fois, choisissez qui reçoit lesquels, et Outlook les ajoute tout seul, sur le Web, sur l’ordinateur et sur le téléphone.</p>
+    <p data-l="en">Build your templates once, choose who gets which, and Outlook adds them by itself — on the web, on the computer and on the phone.</p>
+  </div>
+</div>
+
+<main>
+  <nav class="toc" aria-label="Sommaire">
+    <strong data-l="fr">Sommaire</strong><strong data-l="en">Contents</strong>
+    <ol>
+      <li><a href="#vue"><span data-l="fr">Comment ça marche</span><span data-l="en">How it works</span></a></li>
+      <li><a href="#modele"><span data-l="fr">Créer un modèle</span><span data-l="en">Create a template</span></a></li>
+      <li><a href="#affecter"><span data-l="fr">Affecter à des personnes ou groupes</span><span data-l="en">Assign to people or groups</span></a></li>
+      <li><a href="#tester"><span data-l="fr">Tester avant d’annoncer</span><span data-l="en">Test before announcing</span></a></li>
+      <li><a href="#utilisateurs"><span data-l="fr">Ce que voient les utilisateurs</span><span data-l="en">What users see</span></a></li>
+      <li><a href="#exemples"><span data-l="fr">Exemples concrets</span><span data-l="en">Real-life examples</span></a></li>
+      <li><a href="#faq"><span data-l="fr">Questions fréquentes</span><span data-l="en">FAQ</span></a></li>
+    </ol>
+  </nav>
+
+  <div>
+
+  <!-- 1 -->
+  <section id="vue">
+    <h2><span class="n">1</span><span data-l="fr">Comment ça marche</span><span data-l="en">How it works</span></h2>
+
+    <div data-l="fr">
+      <p>Trois idées suffisent :</p>
+      <ol class="steps">
+        <li><strong>Un modèle</strong> est le dessin de la signature : nom, titre, téléphones, logo, mention légale… Vous le composez avec des blocs, sans code.</li>
+        <li><strong>Une règle d’affectation</strong> dit qui reçoit quel modèle : tout le monde, un groupe, un département ou une personne — pour les nouveaux messages, les réponses, ou les deux.</li>
+        <li><strong>Le complément Outlook</strong> (installé une seule fois par votre administrateur) demande à Imago la bonne signature chaque fois qu’une personne écrit un message, et la place en bas.</li>
+      </ol>
+      <p>Les informations de chaque personne (nom, titre, téléphone…) viennent de l’annuaire Microsoft 365 : <strong>modifiez une fiche, et la signature suit</strong> — plus de signatures qui traînent avec un ancien numéro.</p>
+    </div>
+    <div data-l="en">
+      <p>Three ideas are enough:</p>
+      <ol class="steps">
+        <li>A <strong>template</strong> is the design of the signature: name, title, phones, logo, legal text… You build it from blocks, no code.</li>
+        <li>An <strong>assignment rule</strong> says who gets which template: everyone, a group, a department or one person — for new messages, replies, or both.</li>
+        <li>The <strong>Outlook add-in</strong> (installed once by your administrator) asks Imago for the right signature whenever someone writes a message, and puts it at the bottom.</li>
+      </ol>
+      <p>Each person’s details (name, title, phone…) come from the Microsoft 365 directory: <strong>update a profile and the signature follows</strong> — no more signatures floating around with an old number.</p>
+    </div>
+
+    <div class="mail" aria-hidden="true">
+      <div class="l"></div><div class="l s"></div>
+      <div class="sig">
+        <div class="logo"><i></i></div>
+        <div>
+          <b class="n">Marie Tremblay</b><br>Directrice des ventes
+          <div class="r"></div>
+          T <a>418 555-0100</a> &nbsp; C <a>418 555-0142</a><br>E <a>marie.tremblay@exemple.ca</a>
+        </div>
+      </div>
+    </div>
+    <p class="cap" data-l="fr">Exemple de signature produite par le modèle « Moderne ».</p>
+    <p class="cap" data-l="en">Sample signature produced by the “Modern” template.</p>
+
+    <div class="note info" data-l="fr"><b>Qui peut faire quoi ?</b> L’onglet « Signatures de courriel » (Gestion O365) est réservé aux personnes qui ont le droit « Gérer les signatures de courriel ». Tout le monde reçoit sa signature, mais seuls ces gestionnaires la modifient.</div>
+    <div class="note info" data-l="en"><b>Who can do what?</b> The “E-mail signatures” section (O365 management) is reserved for people with the “Manage e-mail signatures” right. Everyone receives their signature, but only these managers edit it.</div>
+  </section>
+
+  <!-- 2 -->
+  <section id="modele">
+    <h2><span class="n">2</span><span data-l="fr">Créer un modèle</span><span data-l="en">Create a template</span></h2>
+
+    <div data-l="fr">
+      <ol class="steps">
+        <li>Dans Imago, ouvrez <strong>Gestion O365 → Signatures de courriel → Modèles</strong>. Vérifiez le bon locataire en haut de la page.</li>
+        <li>Cliquez <strong>Nouveau modèle</strong>, donnez-lui un nom parlant (« Ventes », « Direction », « Réponses courtes ») et choisissez un point de départ : <em>Classique</em> (une colonne), <em>Moderne</em> (logo à gauche, infos à droite) ou <em>Réponse courte</em>.</li>
+        <li>Dans l’éditeur, réglez la <strong>police, la taille et les couleurs</strong>, puis la <strong>disposition</strong> (une ou deux colonnes).</li>
+        <li><strong>Construisez la signature avec des éléments</strong> : cliquez un élément sous « Ajouter un élément » (ou glissez-le dans la liste), puis <strong>glissez-déposez</strong> les éléments pour les réordonner ou les passer d’une colonne à l’autre. <strong>Cliquez directement sur un élément dans l’aperçu</strong> pour le modifier dans le panneau de droite. Les boutons ↶ ↷ annulent et rétablissent vos changements.</li>
+        <li>Surveillez l’<strong>aperçu au centre</strong>. Choisissez une vraie personne dans « Aperçu pour » pour voir ses vraies données.</li>
+        <li>Cliquez <strong>Enregistrer</strong>.</li>
+      </ol>
+
+      <h3>Les blocs</h3>
+      <div class="tw"><table>
+        <thead><tr><th>Bloc</th><th>À quoi il sert</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Texte enrichi</strong></td><td>Un vrai éditeur de texte : police, taille, <strong>gras</strong>, <em>italique</em>, souligné, couleurs, listes, liens (<code>https://</code>, <code>mailto:{{mail}}</code>, <code>tel:{{mobilePhone}}</code>) et <strong>images dans le texte</strong>. Le bouton <kbd>{ } Donnée</kbd> insère une donnée de l’annuaire. Un paragraphe qui ne contient que des données vides disparaît.</td></tr>
+          <tr><td><strong>Ligne de contact</strong></td><td>Un téléphone, un courriel, une adresse, avec une petite icône (T, C, E, W, A) et un lien cliquable (appeler, écrire, page web). <em>Si l’information manque dans l’annuaire, la ligne disparaît toute seule.</em></td></tr>
+          <tr><td><strong>Image</strong></td><td>Logo, photo ou bannière publicitaire. Téléversez un PNG, JPEG ou GIF (1,5 Mo maximum), réglez la largeur avec le curseur, les coins arrondis, un lien au clic et un texte alternatif. Les dates « Afficher du / jusqu’au » font apparaître une bannière seulement pendant une campagne.</td></tr>
+          <tr><td><strong>Réseaux sociaux</strong></td><td>Liens LinkedIn, Facebook, Instagram, X, YouTube ou site web.</td></tr>
+          <tr><td><strong>Séparateur</strong> / <strong>Espace</strong></td><td>Un trait de couleur ou un espace vertical pour aérer.</td></tr>
+          <tr><td><strong>Mention légale</strong></td><td>Petit texte gris (confidentialité, avis). Idéal dans le pied de signature.</td></tr>
+        </tbody>
+      </table></div>
+
+      <h3>Les options de chaque élément</h3>
+      <p>Quand un élément est sélectionné, le bas du panneau de droite offre : <strong>alignement</strong> (gauche, centré, droite), <strong>espace autour</strong> et <strong>couleur de fond</strong>. Cliquez dans une zone vide ou sur « Style général » pour régler la police, les couleurs et la disposition de toute la signature.</p>
+
+      <h3>Les variables : les données de chaque personne</h3>
+      <p>Dans un texte ou une ligne, écrivez une variable entre doubles accolades, ou utilisez la liste <kbd>{ }</kbd> à côté du champ pour l’insérer. Elle est remplacée par la valeur de l’annuaire de chaque personne.</p>
+      <div class="tw"><table>
+        <thead><tr><th>Variable</th><th>Donnée</th><th>Variable</th><th>Donnée</th></tr></thead>
+        <tbody>
+          <tr><td><code>{{displayName}}</code></td><td>Nom complet</td><td><code>{{businessPhone}}</code></td><td>Téléphone</td></tr>
+          <tr><td><code>{{givenName}}</code></td><td>Prénom</td><td><code>{{mobilePhone}}</code></td><td>Cellulaire</td></tr>
+          <tr><td><code>{{surname}}</code></td><td>Nom de famille</td><td><code>{{officeLocation}}</code></td><td>Bureau</td></tr>
+          <tr><td><code>{{jobTitle}}</code></td><td>Titre</td><td><code>{{street}}</code></td><td>Adresse</td></tr>
+          <tr><td><code>{{department}}</code></td><td>Département</td><td><code>{{city}}</code> · <code>{{state}}</code> · <code>{{postalCode}}</code></td><td>Ville, province, code postal</td></tr>
+          <tr><td><code>{{companyName}}</code></td><td>Entreprise</td><td><code>{{country}}</code></td><td>Pays</td></tr>
+          <tr><td><code>{{mail}}</code></td><td>Courriel</td><td></td><td></td></tr>
+        </tbody>
+      </table></div>
+      <div class="note tip"><b>Astuce.</b> Une variable vide ne laisse pas de trou. Une ligne « T {{businessPhone}} » disparaît pour quelqu’un qui n’a pas de téléphone au bureau. Pour corriger une donnée, modifiez la fiche de la personne dans <em>Gestion O365 → Utilisateurs</em> (ou demandez à votre administrateur).</div>
+      <div class="note warn"><b>À savoir.</b> Les images doivent être téléversées dans l’éditeur : une adresse d’image externe n’est pas acceptée. Évitez les images très lourdes, qui ralentissent l’affichage chez le destinataire.</div>
+    </div>
+
+    <div data-l="en">
+      <ol class="steps">
+        <li>In Imago, open <strong>O365 management → E-mail signatures → Templates</strong>. Check the right tenant at the top of the page.</li>
+        <li>Click <strong>New template</strong>, give it a clear name (“Sales”, “Management”, “Short replies”) and pick a starting point: <em>Classic</em> (one column), <em>Modern</em> (logo left, details right) or <em>Short reply</em>.</li>
+        <li>In the editor, set the <strong>font, size and colours</strong>, then the <strong>layout</strong> (one or two columns).</li>
+        <li><strong>Build the signature from elements</strong>: click an element under “Add an element” (or drag it into the list), then <strong>drag and drop</strong> elements to reorder them or move them between columns. <strong>Click any element in the preview</strong> to edit it in the right-hand panel. The ↶ ↷ buttons undo and redo your changes.</li>
+        <li>Watch the <strong>preview in the middle</strong>. Pick a real person in “Preview for” to see their real data.</li>
+        <li>Click <strong>Save</strong>.</li>
+      </ol>
+
+      <h3>Blocks</h3>
+      <div class="tw"><table>
+        <thead><tr><th>Block</th><th>What it is for</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Rich text</strong></td><td>A real text editor: font, size, <strong>bold</strong>, <em>italic</em>, underline, colours, lists, links (<code>https://</code>, <code>mailto:{{mail}}</code>, <code>tel:{{mobilePhone}}</code>) and <strong>pictures inside the text</strong>. The <kbd>{ } Field</kbd> button inserts a directory field. A paragraph that contains only empty fields disappears.</td></tr>
+          <tr><td><strong>Contact line</strong></td><td>A phone, an e-mail, an address, with a small icon (T, C, E, W, A) and a clickable link (call, write, web page). <em>If the directory has no value, the line disappears by itself.</em></td></tr>
+          <tr><td><strong>Image</strong></td><td>Logo, photo or banner. Upload a PNG, JPEG or GIF (1.5 MB max), set the width with the slider, rounded corners, a click-through link and alt text. “Show from / until” dates make a banner appear only during a campaign.</td></tr>
+          <tr><td><strong>Social links</strong></td><td>LinkedIn, Facebook, Instagram, X, YouTube or website links.</td></tr>
+          <tr><td><strong>Divider</strong> / <strong>Spacer</strong></td><td>A coloured line or vertical space to let things breathe.</td></tr>
+          <tr><td><strong>Legal text</strong></td><td>Small grey text (confidentiality, notices). Ideal in the footer.</td></tr>
+        </tbody>
+      </table></div>
+
+      <h3>Options for each element</h3>
+      <p>With an element selected, the bottom of the right-hand panel offers: <strong>alignment</strong> (left, centre, right), <strong>space around</strong> and <strong>background colour</strong>. Click an empty area or “General style” to set the font, colours and layout of the whole signature.</p>
+
+      <h3>Variables: each person’s data</h3>
+      <p>In a text or a line, write a variable between double braces, or use the <kbd>{ }</kbd> list next to the field to insert one. It is replaced with the value from each person’s directory entry.</p>
+      <div class="tw"><table>
+        <thead><tr><th>Variable</th><th>Data</th><th>Variable</th><th>Data</th></tr></thead>
+        <tbody>
+          <tr><td><code>{{displayName}}</code></td><td>Full name</td><td><code>{{businessPhone}}</code></td><td>Phone</td></tr>
+          <tr><td><code>{{givenName}}</code></td><td>First name</td><td><code>{{mobilePhone}}</code></td><td>Mobile</td></tr>
+          <tr><td><code>{{surname}}</code></td><td>Last name</td><td><code>{{officeLocation}}</code></td><td>Office</td></tr>
+          <tr><td><code>{{jobTitle}}</code></td><td>Job title</td><td><code>{{street}}</code></td><td>Street</td></tr>
+          <tr><td><code>{{department}}</code></td><td>Department</td><td><code>{{city}}</code> · <code>{{state}}</code> · <code>{{postalCode}}</code></td><td>City, state/province, postal code</td></tr>
+          <tr><td><code>{{companyName}}</code></td><td>Company</td><td><code>{{country}}</code></td><td>Country</td></tr>
+          <tr><td><code>{{mail}}</code></td><td>E-mail</td><td></td><td></td></tr>
+        </tbody>
+      </table></div>
+      <div class="note tip"><b>Tip.</b> An empty variable leaves no hole. A “T {{businessPhone}}” line vanishes for someone with no office phone. To fix a value, edit the person’s profile in <em>O365 management → Users</em> (or ask your administrator).</div>
+      <div class="note warn"><b>Good to know.</b> Images must be uploaded in the editor: an external image address is not accepted. Avoid very heavy images, which slow down display for the recipient.</div>
+    </div>
+  </section>
+
+  <!-- 3 -->
+  <section id="affecter">
+    <h2><span class="n">3</span><span data-l="fr">Affecter à des personnes ou à des groupes</span><span data-l="en">Assign to people or groups</span></h2>
+
+    <div data-l="fr">
+      <ol class="steps">
+        <li>Ouvrez l’onglet <strong>Affectations</strong> et cliquez <strong>Ajouter une règle</strong>.</li>
+        <li>Choisissez la <strong>Signature</strong> (le modèle) à donner.</li>
+        <li>Choisissez <strong>Pour</strong> : <em>nouveaux messages et réponses</em>, <em>nouveaux messages seulement</em>, ou <em>réponses et transferts seulement</em>.</li>
+        <li>Sous <strong>S’applique à</strong>, utilisez « + Ajouter… » : <em>Tout le monde</em>, <em>Un groupe</em>, <em>Un département</em> ou <em>Une personne</em>. Vous pouvez en cumuler plusieurs dans la même règle; retirez-en un avec la croix.</li>
+        <li>Au besoin, <strong>créez d’autres règles</strong>, puis classez-les avec les flèches ↑ ↓.</li>
+      </ol>
+
+      <div class="note warn"><b>L’ordre compte.</b> Les règles sont lues de haut en bas et <strong>la première qui concerne la personne gagne</strong>. Mettez les règles précises (une personne, un groupe) <em>au-dessus</em> des règles générales (« Tout le monde »). Sinon, la règle générale servira toute seule.</div>
+
+      <h3>Qui peut être ciblé ?</h3>
+      <div class="tw"><table>
+        <thead><tr><th>Cible</th><th>Concerne</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Tout le monde</strong></td><td>Tous les comptes du locataire.</td></tr>
+          <tr><td><strong>Un groupe</strong></td><td>Les membres d’un groupe Microsoft 365, d’un groupe de sécurité ou d’une liste de distribution — y compris les membres de groupes imbriqués.</td></tr>
+          <tr><td><strong>Un département</strong></td><td>Les personnes dont le champ « Département » est identique (sans égard aux majuscules).</td></tr>
+          <tr><td><strong>Une personne</strong></td><td>Un compte précis (par exemple la direction).</td></tr>
+        </tbody>
+      </table></div>
+
+      <div class="note tip"><b>Plusieurs types de signature ?</b> Créez un modèle par usage (complet, court, direction, boutique…) puis une règle par modèle. Exemple très courant : une signature complète pour les <em>nouveaux messages</em> et une version courte pour les <em>réponses</em>.</div>
+      <div class="note info"><b>Aucune règle ne correspond ?</b> La personne n’a alors simplement pas de signature ajoutée. Une règle « Tout le monde » placée en dernier sert de filet de sécurité.</div>
+    </div>
+
+    <div data-l="en">
+      <ol class="steps">
+        <li>Open the <strong>Assignments</strong> tab and click <strong>Add a rule</strong>.</li>
+        <li>Pick the <strong>Signature</strong> (the template) to give.</li>
+        <li>Pick <strong>For</strong>: <em>new messages and replies</em>, <em>new messages only</em>, or <em>replies and forwards only</em>.</li>
+        <li>Under <strong>Applies to</strong>, use “+ Add…”: <em>Everyone</em>, <em>A group</em>, <em>A department</em> or <em>A person</em>. You can combine several in the same rule; remove one with its cross.</li>
+        <li>If needed, <strong>create more rules</strong>, then order them with the ↑ ↓ arrows.</li>
+      </ol>
+
+      <div class="note warn"><b>Order matters.</b> Rules are read top to bottom and <strong>the first one that includes the person wins</strong>. Put specific rules (a person, a group) <em>above</em> general ones (“Everyone”). Otherwise the general rule will serve everybody.</div>
+
+      <h3>Who can be targeted?</h3>
+      <div class="tw"><table>
+        <thead><tr><th>Target</th><th>Covers</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Everyone</strong></td><td>All accounts in the tenant.</td></tr>
+          <tr><td><strong>A group</strong></td><td>Members of a Microsoft 365 group, a security group or a distribution list — including members of nested groups.</td></tr>
+          <tr><td><strong>A department</strong></td><td>People whose “Department” field matches (case-insensitive).</td></tr>
+          <tr><td><strong>A person</strong></td><td>One specific account (for example management).</td></tr>
+        </tbody>
+      </table></div>
+
+      <div class="note tip"><b>Several kinds of signature?</b> Create one template per use (full, short, management, shop…) then one rule per template. A very common pattern: a full signature for <em>new messages</em> and a short one for <em>replies</em>.</div>
+      <div class="note info"><b>No rule matches?</b> The person simply gets no signature added. An “Everyone” rule placed last works as a safety net.</div>
+    </div>
+  </section>
+
+  <!-- 4 -->
+  <section id="tester">
+    <h2><span class="n">4</span><span data-l="fr">Tester avant d’annoncer</span><span data-l="en">Test before announcing</span></h2>
+    <div data-l="fr">
+      <ol class="steps">
+        <li>En bas de l’onglet <strong>Affectations</strong>, repérez le bloc <strong>Tester une personne</strong>.</li>
+        <li>Choisissez quelqu’un dans la liste.</li>
+        <li>Imago montre, avec ses vraies données et ses vrais groupes, la signature qu’elle recevrait <strong>pour un nouveau message</strong> et <strong>pour une réponse</strong>, avec le nom du modèle retenu.</li>
+      </ol>
+      <p>Si ce n’est pas la bonne signature, remontez ou descendez les règles. Si un avertissement dit que les groupes n’ont pas pu être lus, prévenez votre administrateur : seules les règles « tout le monde », « personne » et « département » sont alors évaluées.</p>
+    </div>
+    <div data-l="en">
+      <ol class="steps">
+        <li>At the bottom of the <strong>Assignments</strong> tab, find the <strong>Test a person</strong> block.</li>
+        <li>Pick someone from the list.</li>
+        <li>Imago shows, with their real data and real groups, the signature they would get <strong>for a new message</strong> and <strong>for a reply</strong>, with the name of the template chosen.</li>
+      </ol>
+      <p>If it is not the right signature, move rules up or down. If a warning says groups could not be read, tell your administrator: only “everyone”, “person” and “department” rules are then evaluated.</p>
+    </div>
+  </section>
+
+  <!-- 5 -->
+  <section id="utilisateurs">
+    <h2><span class="n">5</span><span data-l="fr">Ce que voient les utilisateurs</span><span data-l="en">What users see</span></h2>
+
+    <div data-l="fr">
+      <p>Rien à faire : la signature apparaît toute seule quelques secondes après l’ouverture d’un nouveau message, d’une réponse ou d’un transfert.</p>
+      <div class="platforms">
+        <div><h4>Outlook sur le Web</h4><p>outlook.office.com et le nouvel Outlook. Pris en charge.</p></div>
+        <div><h4>Outlook de bureau</h4><p>Windows (classique et nouveau) et Mac, avec une version récente de Microsoft 365. Pris en charge.</p></div>
+        <div><h4>Outlook sur téléphone</h4><p>Application Outlook pour Android et iPhone, version 4.2352.0 ou plus récente. Pris en charge.</p></div>
+      </div>
+      <p>Un bouton <strong>Insérer la signature</strong> est aussi ajouté au ruban d’un message en rédaction, pour la remettre si on l’a effacée.</p>
+
+      <div class="note warn"><b>Une seule signature à la fois.</b> Chaque personne doit <strong>retirer sa propre signature Outlook</strong>, sinon deux apparaîtront :
+        <ul>
+          <li><strong>Web</strong> : Paramètres ⚙ → Courrier → Rédiger et répondre → supprimer la signature et décocher l’ajout automatique.</li>
+          <li><strong>Bureau</strong> : Fichier → Options → Courrier → Signatures → mettre « Nouveaux messages » et « Réponses/transferts » à « (aucune) ».</li>
+          <li><strong>Téléphone</strong> : Paramètres → Signature → effacer le texte.</li>
+        </ul>
+      </div>
+      <div class="note info"><b>Sur téléphone</b>, la signature est ajoutée à l’ouverture du message; si vous répondez depuis le bas d’une conversation, elle peut ne pas être visible tant que vous n’avez pas agrandi la fenêtre de rédaction en plein écran. Les applications courrier intégrées au téléphone (Mail d’iPhone, Samsung Mail, Gmail) ne peuvent pas utiliser le complément : utilisez l’application Outlook.</div>
+    </div>
+
+    <div data-l="en">
+      <p>Nothing to do: the signature appears by itself a few seconds after a new message, reply or forward is opened.</p>
+      <div class="platforms">
+        <div><h4>Outlook on the web</h4><p>outlook.office.com and the new Outlook. Supported.</p></div>
+        <div><h4>Desktop Outlook</h4><p>Windows (classic and new) and Mac, with a recent Microsoft 365 version. Supported.</p></div>
+        <div><h4>Outlook on phones</h4><p>The Outlook app for Android and iPhone, version 4.2352.0 or later. Supported.</p></div>
+      </div>
+      <p>An <strong>Insert signature</strong> button is also added to the ribbon of a message being written, to put it back if it was deleted.</p>
+
+      <div class="note warn"><b>One signature at a time.</b> Everyone must <strong>remove their own Outlook signature</strong>, or two will appear:
+        <ul>
+          <li><strong>Web</strong>: Settings ⚙ → Mail → Compose and reply → delete the signature and untick automatic insertion.</li>
+          <li><strong>Desktop</strong>: File → Options → Mail → Signatures → set “New messages” and “Replies/forwards” to “(none)”.</li>
+          <li><strong>Phone</strong>: Settings → Signature → clear the text.</li>
+        </ul>
+      </div>
+      <div class="note info"><b>On phones</b>, the signature is added when the message opens; if you reply from the bottom of a conversation, it may not be visible until you expand the compose window to full screen. The phone’s built-in mail apps (iPhone Mail, Samsung Mail, Gmail) cannot use the add-in: use the Outlook app.</div>
+    </div>
+  </section>
+
+  <!-- 6 -->
+  <section id="exemples">
+    <h2><span class="n">6</span><span data-l="fr">Exemples concrets</span><span data-l="en">Real-life examples</span></h2>
+
+    <div data-l="fr">
+      <h3>Une signature pour toute l’entreprise</h3>
+      <ol class="steps"><li>Modèle « Entreprise » (<em>Moderne</em>, logo téléversé).</li><li>Une règle : <em>Entreprise</em> · Nouveaux messages et réponses · <em>Tout le monde</em>.</li></ol>
+
+      <h3>Une signature différente pour les ventes et la direction, plus une version courte pour les réponses</h3>
+      <div class="tw"><table>
+        <thead><tr><th>#</th><th>Modèle</th><th>Pour</th><th>S’applique à</th></tr></thead>
+        <tbody>
+          <tr><td>1</td><td>Direction</td><td>Nouveaux messages et réponses</td><td>Une personne : la directrice générale</td></tr>
+          <tr><td>2</td><td>Ventes (avec bannière promo)</td><td>Nouveaux messages</td><td>Le groupe « Ventes »</td></tr>
+          <tr><td>3</td><td>Réponse courte</td><td>Réponses et transferts</td><td>Tout le monde</td></tr>
+          <tr><td>4</td><td>Entreprise</td><td>Nouveaux messages</td><td>Tout le monde</td></tr>
+        </tbody>
+      </table></div>
+      <p>La direction a toujours sa signature. Les ventes ont la leur et la bannière pour les nouveaux messages. Tous les autres, y compris les ventes, ont la version courte en réponse.</p>
+      <div class="note warn"><b>Piège classique.</b> La règle 3 est avant la règle 4 mais après la règle 1 : la directrice reçoit sa signature même en réponse, parce que la règle 1 vient d’abord.</div>
+
+      <h3>Une bannière temporaire</h3>
+      <p>Ajoutez un bloc <em>Image</em> dans le pied de signature, téléversez la bannière, et réglez <em>Afficher du</em> et <em>Jusqu’au</em>. Le jour suivant la fin, la bannière disparaît toute seule de toutes les nouvelles signatures.</p>
+    </div>
+
+    <div data-l="en">
+      <h3>One signature for the whole company</h3>
+      <ol class="steps"><li>“Company” template (<em>Modern</em>, logo uploaded).</li><li>One rule: <em>Company</em> · New messages and replies · <em>Everyone</em>.</li></ol>
+
+      <h3>Different signatures for sales and management, plus a short version for replies</h3>
+      <div class="tw"><table>
+        <thead><tr><th>#</th><th>Template</th><th>For</th><th>Applies to</th></tr></thead>
+        <tbody>
+          <tr><td>1</td><td>Management</td><td>New messages and replies</td><td>A person: the general manager</td></tr>
+          <tr><td>2</td><td>Sales (with promo banner)</td><td>New messages</td><td>The “Sales” group</td></tr>
+          <tr><td>3</td><td>Short reply</td><td>Replies and forwards</td><td>Everyone</td></tr>
+          <tr><td>4</td><td>Company</td><td>New messages</td><td>Everyone</td></tr>
+        </tbody>
+      </table></div>
+      <p>Management always has its own signature. Sales get theirs with the banner on new messages. Everyone else, sales included, gets the short version on replies.</p>
+      <div class="note warn"><b>Classic trap.</b> Rule 3 is before rule 4 but after rule 1: the general manager gets their signature even on replies, because rule 1 comes first.</div>
+
+      <h3>A temporary banner</h3>
+      <p>Add an <em>Image</em> block in the footer, upload the banner, and set <em>Show from</em> and <em>Until</em>. The day after the end date, the banner disappears by itself from every new signature.</p>
+    </div>
+  </section>
+
+  <!-- 7 -->
+  <section id="faq" class="faq">
+    <h2><span class="n">7</span><span data-l="fr">Questions fréquentes</span><span data-l="en">FAQ</span></h2>
+
+    <div data-l="fr">
+      <details><summary>La signature n’apparaît pas du tout.</summary>
+        <p>Vérifiez dans l’ordre : (1) l’onglet <strong>Affectations</strong> a bien une règle <em>active</em> qui concerne la personne — utilisez « Tester une personne »; (2) le complément a bien été déployé à cette personne (centre d’administration Microsoft 365, jusqu’à 24 h); (3) elle utilise l’application Outlook et non une application courrier intégrée; (4) fermez puis rouvrez Outlook.</p></details>
+      <details><summary>Deux signatures apparaissent.</summary><p>La personne a encore sa propre signature Outlook : voir la section 5 pour la retirer.</p></details>
+      <details><summary>Le téléphone ou le nom est faux ou manquant.</summary><p>Les données viennent de l’annuaire Microsoft 365. Corrigez la fiche (Gestion O365 → Utilisateurs). Après quelques minutes, la nouvelle valeur apparaît dans les prochains messages.</p></details>
+      <details><summary>Pourquoi la signature d’une réponse est-elle différente ?</summary><p>Une règle « Réponses et transferts seulement » s’applique. Voir la section 3.</p></details>
+      <details><summary>La signature fonctionne sur le Web mais pas sur le téléphone.</summary><p>Vérifiez que l’application Outlook est à jour (4.2352.0 ou plus). Si c’est le cas, demandez à votre administrateur d’activer le « mode simplifié » dans l’onglet Déploiement Outlook : la connexion unique n’est pas garantie sur tous les téléphones.</p></details>
+      <details><summary>L’image du logo ne s’affiche pas chez le destinataire.</summary><p>Certains logiciels bloquent les images par défaut jusqu’à ce que le destinataire les autorise. Gardez le nom en texte à côté du logo, et un texte alternatif sur l’image.</p></details>
+      <details><summary>Puis-je avoir une signature différente pour un alias ou une boîte partagée ?</summary><p>Pas pour l’instant : la signature suit la personne connectée, pas l’adresse d’envoi.</p></details>
+    </div>
+
+    <div data-l="en">
+      <details><summary>The signature does not appear at all.</summary>
+        <p>Check in order: (1) the <strong>Assignments</strong> tab has an <em>active</em> rule that includes the person — use “Test a person”; (2) the add-in has been deployed to that person (Microsoft 365 admin center, up to 24 h); (3) they use the Outlook app and not a built-in mail app; (4) close and reopen Outlook.</p></details>
+      <details><summary>Two signatures appear.</summary><p>The person still has their own Outlook signature: see section 5 to remove it.</p></details>
+      <details><summary>The phone number or name is wrong or missing.</summary><p>The data comes from the Microsoft 365 directory. Fix the profile (O365 management → Users). After a few minutes the new value shows up in the next messages.</p></details>
+      <details><summary>Why is the signature on a reply different?</summary><p>A “Replies and forwards only” rule applies. See section 3.</p></details>
+      <details><summary>It works on the web but not on the phone.</summary><p>Check that the Outlook app is up to date (4.2352.0 or later). If it is, ask your administrator to turn on the “simplified mode” in the Outlook deployment tab: single sign-on is not guaranteed on every phone.</p></details>
+      <details><summary>The logo does not show for the recipient.</summary><p>Some mail programs block images until the recipient allows them. Keep the name as text next to the logo, and alt text on the image.</p></details>
+      <details><summary>Can I have a different signature for an alias or shared mailbox?</summary><p>Not at the moment: the signature follows the signed-in person, not the sending address.</p></details>
+    </div>
+  </section>
+
+  </div>
+</main>
+
+<footer>
+  <div class="in">
+    <img src="signatures-assets/logo-foot.png" alt="AKAB">
+    <span data-l="fr">Préparé par AKAB · Services TI pour PME en Lanaudière · <a href="https://akab.ca" style="color:#ffce1a">akab.ca</a></span>
+    <span data-l="en">Prepared by AKAB · IT services for SMBs in Lanaudière · <a href="https://akab.ca" style="color:#ffce1a">akab.ca</a></span>
+    <span class="sp"></span>
+    <span>Imago · Pubco Hub 2.0</span>
+  </div>
+</footer>
+
+<script src="signatures-assets/guide.js"></script>
+</body>
+</html>

@@ -1,0 +1,214 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { generateKeyPairSync, createSign } from 'node:crypto';
+import { renderSignature, toProfile } from '../src/modules/o365/signatures/render.ts';
+import { pickTemplate, ruleMatches } from '../src/modules/o365/signatures/resolve.ts';
+import { PRESETS, SAMPLE_PROFILE } from '../src/modules/o365/signatures/defaults.ts';
+import type { SigRule, SigTemplate } from '../src/modules/o365/signatures/types.ts';
+
+const profile = toProfile(SAMPLE_PROFILE);
+
+test('render: fills variables, links phones and mail, drops empty lines', () => {
+  const html = renderSignature(PRESETS[0].design(), { ...profile, mobilePhone: '' });
+  assert.match(html, /Marie Tremblay/);
+  assert.match(html, /href="tel:4185550100"/);
+  assert.match(html, /href="mailto:marie\.tremblay@exemple\.ca"/);
+  assert.doesNotMatch(html, /tel:undefined|\{\{/);
+  // the mobile line is gone entirely, not an empty row with an icon
+  assert.equal((html.match(/min-width:16px/g) ?? []).length, 2);
+});
+
+test('render: escapes HTML in directory data and refuses script links', () => {
+  const d = PRESETS[1].design();
+  const social = d.right.find((b) => b.type === 'social');
+  if (social?.type === 'social') social.items = [{ network: 'web', url: 'javascript:alert(1)' }, { network: 'linkedin', url: 'linkedin.com/in/x' }];
+  const html = renderSignature(d, { ...profile, displayName: '<img src=x onerror=alert(1)>' });
+  assert.doesNotMatch(html, /<img src=x/);
+  assert.match(html, /&lt;img src=x onerror=alert\(1\)&gt;/);
+  assert.doesNotMatch(html, /javascript:/i);
+  assert.match(html, /href="https:\/\/linkedin\.com\/in\/x"/);
+});
+
+test('render: images only from this server or https, dated banners respect their dates', () => {
+  const d = PRESETS[1].design();
+  const img = d.left[0];
+  if (img.type !== 'image') throw new Error('expected image');
+  img.src = '/sig-img/sigimg_0123456789abcdef';
+  assert.match(renderSignature(d, profile, { baseUrl: 'https://hub.example/' }), /src="https:\/\/hub\.example\/sig-img\/sigimg_0123456789abcdef"/);
+  img.src = 'http://evil.example/x.png';
+  assert.doesNotMatch(renderSignature(d, profile, { baseUrl: 'https://hub.example' }), /evil\.example/);
+  img.src = '/sig-img/sigimg_0123456789abcdef';
+  img.from = '2030-01-01';
+  assert.doesNotMatch(renderSignature(d, profile, { baseUrl: 'https://hub.example', today: new Date('2026-06-01') }), /<img/);
+  assert.match(renderSignature(d, profile, { baseUrl: 'https://hub.example', today: new Date('2030-02-01') }), /<img/);
+});
+
+const tpl = (id: string): SigTemplate => ({ id, tenant: 't', name: id, description: '', design: PRESETS[0].design(), createdAt: '', updatedAt: '' });
+const rule = (id: string, order: number, templateId: string, targets: SigRule['targets'], appliesTo: SigRule['appliesTo'] = 'both', enabled = true): SigRule => ({
+  id,
+  tenant: 't',
+  templateId,
+  targets,
+  appliesTo,
+  order,
+  enabled,
+});
+
+test('resolve: first matching rule in order wins; specific before general', () => {
+  const templates = [tpl('everyone'), tpl('sales'), tpl('boss'), tpl('reply')];
+  const rules = [
+    rule('r1', 1, 'boss', [{ kind: 'user', value: 'U1', label: '' }]),
+    rule('r2', 2, 'sales', [{ kind: 'group', value: 'G-sales', label: '' }, { kind: 'department', value: 'ventes', label: '' }]),
+    rule('r3', 3, 'reply', [{ kind: 'all' }], 'reply'),
+    rule('r4', 4, 'everyone', [{ kind: 'all' }]),
+  ];
+  const pick = (who: Parameters<typeof pickTemplate>[0], kind: 'new' | 'reply') => pickTemplate(who, kind, rules, templates)?.template.id;
+  assert.equal(pick({ id: 'u1', groupIds: [] }, 'new'), 'boss'); // ids compare case-insensitively
+  assert.equal(pick({ id: 'u2', groupIds: ['g-SALES'] }, 'new'), 'sales');
+  assert.equal(pick({ id: 'u3', department: 'Ventes', groupIds: [] }, 'new'), 'sales');
+  assert.equal(pick({ id: 'u4', groupIds: [] }, 'new'), 'everyone');
+  assert.equal(pick({ id: 'u4', groupIds: [] }, 'reply'), 'reply');
+  assert.equal(pick({ id: 'u2', groupIds: ['g-sales'] }, 'reply'), 'sales'); // r2 comes before the reply-only rule
+});
+
+test('resolve: disabled rules and rules whose template is gone are skipped; nobody matches an empty target list', () => {
+  const rules = [rule('a', 1, 'gone', [{ kind: 'all' }]), rule('b', 2, 'x', [{ kind: 'all' }], 'both', false), rule('c', 3, 'x', [])];
+  assert.equal(pickTemplate({ id: 'u', groupIds: [] }, 'new', rules, [tpl('x')]), undefined);
+  assert.equal(ruleMatches(rules[2], { id: 'u', groupIds: [] }), false);
+});
+
+/* ---------- Microsoft token check and manifest ---------- */
+
+process.env.O365_CLIENT_ID = '11111111-2222-3333-4444-555555555555';
+process.env.O365_CLIENT_SECRET = 'secret';
+process.env.APP_URL = 'https://hub.example.ca';
+const { verifyEntraToken, addinInfo, serveManifest } = await import('../server/signatures.ts');
+
+const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+const other = generateKeyPairSync('rsa', { modulusLength: 2048 });
+const jwk = { ...publicKey.export({ format: 'jwk' }), kid: 'k1' };
+globalThis.fetch = (async () => new Response(JSON.stringify({ keys: [jwk] }), { status: 200 })) as typeof fetch;
+
+const TID = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
+const OID = 'bbbbbbbb-bbbb-cccc-dddd-eeeeeeeeeeee';
+function token(over: Record<string, unknown> = {}, key = privateKey) {
+  const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const head = b64({ alg: 'RS256', kid: 'k1', typ: 'JWT' });
+  const body = b64({
+    aud: process.env.O365_CLIENT_ID,
+    iss: `https://login.microsoftonline.com/${TID}/v2.0`,
+    tid: TID,
+    oid: OID,
+    scp: 'access_as_user',
+    preferred_username: 'marie@exemple.ca',
+    exp: Math.floor(Date.now() / 1000) + 600,
+    ...over,
+  });
+  const sig = createSign('RSA-SHA256').update(`${head}.${body}`).sign(key).toString('base64url');
+  return `${head}.${body}.${sig}`;
+}
+
+test('token: a valid Microsoft token is accepted', async () => {
+  assert.deepEqual(await verifyEntraToken(token()), { tid: TID, oid: OID, upn: 'marie@exemple.ca' });
+  assert.equal((await verifyEntraToken(token({ aud: 'api://hub.example.ca/' + process.env.O365_CLIENT_ID }))).oid, OID);
+});
+
+test('token: forged, expired, wrong-audience, wrong-issuer and scope-less tokens are refused', async () => {
+  await assert.rejects(verifyEntraToken(token({}, other.privateKey)), /signature/);
+  await assert.rejects(verifyEntraToken(token({ exp: Math.floor(Date.now() / 1000) - 3600 })), /expired/);
+  await assert.rejects(verifyEntraToken(token({ aud: 'someone-else' })), /not for this application/);
+  await assert.rejects(verifyEntraToken(token({ iss: 'https://evil.example/' + TID })), /issuer/);
+  await assert.rejects(verifyEntraToken(token({ scp: 'User.Read' })), /access_as_user/);
+  await assert.rejects(verifyEntraToken('a.b'), /Invalid token/);
+  await assert.rejects(verifyEntraToken('x.y.z'), /Invalid token/);
+});
+
+test('manifest: carries the server address, the SSO resource and the compose event', () => {
+  const info = addinInfo();
+  assert.deepEqual(info.issues, []);
+  assert.equal(info.appIdUri, `api://hub.example.ca/${process.env.O365_CLIENT_ID}`);
+  let body = '';
+  const res = { setHeader() {}, status() { return this; }, type() { return this; }, send(b: string) { body = b; } };
+  serveManifest({} as never, res as never, () => {});
+  assert.match(body, /<Id>6f1d4c1e-8f6a-4b0e-9a57-3b2c5d7e9a41<\/Id>/);
+  assert.match(body, /LaunchEvent Type="OnNewMessageCompose" FunctionName="onNewMessageCompose"/);
+  assert.match(body, /<MobileFormFactor>[\s\S]*OnNewMessageCompose[\s\S]*<\/MobileFormFactor>/);
+  assert.doesNotMatch(body, /MinVersion="1\.10"/);
+  assert.match(body, /<Resource>api:\/\/hub\.example\.ca\/11111111-2222-3333-4444-555555555555<\/Resource>/);
+  assert.match(body, /https:\/\/hub\.example\.ca\/addin\/commands\.js/);
+  assert.doesNotMatch(body, /DefaultValue="http:\/\//);
+});
+
+/* ---------- rich text blocks ---------- */
+
+const { sanitizeSigHtml } = await import('../server/sigSanitize.ts');
+const { newBlock } = await import('../src/modules/o365/signatures/defaults.ts');
+import type { SigDesign } from '../src/modules/o365/signatures/types.ts';
+
+const oneBlock = (html: string, extra: Record<string, unknown> = {}): SigDesign => ({
+  style: { font: 'Arial', size: 13, color: '#222222', accent: '#0f6cbd' },
+  columns: 1,
+  leftWidth: 140,
+  left: [newBlock.rich(html, extra)],
+  right: [],
+  footer: [],
+});
+const rich = (html: string, p = profile, o: Record<string, unknown> = {}) =>
+  renderSignature(oneBlock(html), p, { baseUrl: 'https://hub.example', sanitize: sanitizeSigHtml, ...o });
+
+test('rich: keeps formatting, fills variables, styles links with the accent colour', () => {
+  const html = rich('<p><strong style="color: #da291c; font-size: 16px">{{displayName}}</strong></p><p><a href="mailto:{{mail}}">{{mail}}</a></p><ul><li>un</li></ul>');
+  assert.match(html, /<strong style="color:#da291c;font-size:16px">Marie Tremblay<\/strong>/);
+  assert.match(html, /href="mailto:marie\.tremblay@exemple\.ca"/);
+  assert.match(html, /<a [^>]*style="color:#0f6cbd;text-decoration:underline"/);
+  assert.match(html, /<ul style="margin:0 0 4px 18px;padding:0">/);
+});
+
+test('rich: scripts, event handlers, bad links, bad CSS and outside pictures are stripped', () => {
+  const html = rich(
+    '<p onclick="x()" style="position:fixed;background:url(http://evil.example/a.png);color:red">hi<script>alert(1)</script></p>' +
+      '<p><a href="javascript:alert(1)">bad</a> <a href="https://ok.example">ok</a></p>' +
+      '<img src="http://evil.example/t.png"><img src="/sig-img/sigimg_0123456789abcdef"><iframe src="https://evil.example"></iframe>',
+  );
+  assert.doesNotMatch(html, /script|onclick|position|evil\.example|javascript:|iframe/i);
+  assert.match(html, /href="https:\/\/ok\.example"/);
+  assert.match(html, /src="https:\/\/hub\.example\/sig-img\/sigimg_0123456789abcdef"/);
+});
+
+test('rich: a variable put in a link cannot turn it into javascript:', () => {
+  const html = rich('<p><a href="{{displayName}}">x</a></p>', { ...profile, displayName: 'javascript:alert(1)' });
+  assert.doesNotMatch(html, /javascript:/);
+});
+
+test('rich: paragraphs made only of empty variables disappear; the block vanishes when nothing is left', () => {
+  const html = rich('<p>{{displayName}}</p><p>{{mobilePhone}}</p>', { ...profile, mobilePhone: '' });
+  assert.match(html, /Marie Tremblay/);
+  assert.equal((html.match(/<p /g) ?? []).length, 1);
+  assert.doesNotMatch(rich('<p>{{mobilePhone}}</p>', { ...profile, mobilePhone: '' }), /<p /);
+});
+
+test('rich: without a cleaner only the text is shown', () => {
+  const html = renderSignature(oneBlock('<p><b onclick="x()">Bonjour</b> {{displayName}}</p><script>alert(1)</script>'), profile);
+  assert.match(html, /Bonjour Marie Tremblay/);
+  assert.doesNotMatch(html, /onclick|<script|<b /);
+});
+
+test('options: alignment, spacing, background; image radius and centring', () => {
+  const d = oneBlock('<p>x</p>', { align: 'center', space: 6, bg: '#ffeeaa' });
+  const html = renderSignature(d, profile, { sanitize: sanitizeSigHtml });
+  assert.match(html, /padding:14px 10px 14px 10px;text-align:center;[^"]*background-color:#ffeeaa/);
+  const img = newBlock.image();
+  Object.assign(img, { src: '/sig-img/sigimg_0123456789abcdef', width: 100, radius: 12, align: 'center' });
+  d.left = [img];
+  const out = renderSignature(d, profile, { baseUrl: 'https://hub.example' });
+  assert.match(out, /margin:0 auto;[^"]*border-radius:12px/);
+});
+
+test('editor mode: blocks are selectable and empty ones show a placeholder; emails never carry markers', () => {
+  const d = oneBlock('<p>{{mobilePhone}}</p>');
+  const id = d.left[0].id;
+  const edit = renderSignature(d, { ...profile, mobilePhone: '' }, { editor: true, labels: { rich: '(Texte)' }, sanitize: sanitizeSigHtml });
+  assert.match(edit, new RegExp(`data-sig-block="${id}"`));
+  assert.match(edit, /\(Texte\)/);
+  assert.doesNotMatch(renderSignature(d, profile, { sanitize: sanitizeSigHtml }), /data-sig-block/);
+});

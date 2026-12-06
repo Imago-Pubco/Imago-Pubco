@@ -31,6 +31,14 @@ export interface O365User {
   department: string;
   officeLocation: string;
   mobilePhone: string;
+  /** Directory fields used by e-mail signatures (read-only here). */
+  businessPhone?: string;
+  companyName?: string;
+  street?: string;
+  city?: string;
+  state?: string;
+  postalCode?: string;
+  country?: string;
   usageLocation: string;
   accountEnabled: boolean;
   /** Assigned license SKU ids. */

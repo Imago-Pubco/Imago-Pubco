@@ -1,0 +1,118 @@
+/*
+ * Imago signature add-in for Outlook (classic Windows, new Outlook, Mac, web).
+ *
+ *  - onNewMessageCompose: runs when a message, reply or forward is opened for writing, asks the Imago server which
+ *    signature this person gets, and puts it in the message.
+ *  - insertSignature: the ribbon button, same thing on demand.
+ *
+ * The server knows who is asking from the Office single sign-on token (Microsoft Entra). If single sign-on is not set up
+ * it falls back to the mailbox address, which the server only accepts when the administrator allowed it.
+ */
+/* global Office */
+
+(function () {
+  'use strict';
+
+  var ORIGIN = (function () {
+    // Hosted pages know their origin; the desktop JS-only runtime does not, so the manifest-time address is used.
+    try {
+      if (typeof location !== 'undefined' && /^https:/.test(location.origin)) return location.origin;
+    } catch (e) {
+      /* no location in the headless runtime */
+    }
+    return '';
+  })();
+
+  function endpoint() {
+    return (ORIGIN || self.__IMAGO_ORIGIN__ || '') + '/api/sig/resolve';
+  }
+
+  function getToken() {
+    return new Promise(function (resolve) {
+      try {
+        Office.auth.getAccessToken({ allowSignInPrompt: false, allowConsentPrompt: false, forMSGraphAccess: false }).then(resolve, function () {
+          resolve('');
+        });
+      } catch (e) {
+        resolve('');
+      }
+    });
+  }
+
+  function composeKind(item) {
+    return new Promise(function (resolve) {
+      if (!item || !item.getComposeTypeAsync) return resolve('new');
+      item.getComposeTypeAsync(function (r) {
+        var t = r && r.status === Office.AsyncResultStatus.Succeeded && r.value ? r.value.composeType : 'newMail';
+        resolve(t === 'reply' || t === 'forward' ? 'reply' : 'new');
+      });
+    });
+  }
+
+  function fetchSignature(kind) {
+    return getToken().then(function (token) {
+      var headers = { 'Content-Type': 'application/json', 'X-Imago': '1' };
+      var body = { kind: kind };
+      if (token) headers.Authorization = 'Bearer ' + token;
+      else body.email = Office.context.mailbox.userProfile.emailAddress;
+      return fetch(endpoint(), { method: 'POST', headers: headers, body: JSON.stringify(body) }).then(function (res) {
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return res.json();
+      });
+    });
+  }
+
+  function setSignature(item, html) {
+    return new Promise(function (resolve, reject) {
+      item.body.setSignatureAsync(html, { coercionType: Office.CoercionType.Html }, function (r) {
+        if (r.status === Office.AsyncResultStatus.Succeeded) resolve();
+        else reject(new Error(r.error && r.error.message));
+      });
+    });
+  }
+
+  function apply() {
+    var item = Office.context.mailbox.item;
+    return composeKind(item)
+      .then(fetchSignature)
+      .then(function (out) {
+        if (out && out.html) return setSignature(item, out.html).then(function () { return out; });
+        return out;
+      });
+  }
+
+  function notify(item, message) {
+    try {
+      item.notificationMessages.replaceAsync('imago-sig', { type: 'informationalMessage', message: message, icon: 'Icon.16', persistent: false });
+    } catch (e) {
+      /* notifications are optional */
+    }
+  }
+
+  // Fired by Outlook for every new message, reply and forward.
+  function onNewMessageCompose(event) {
+    apply().then(
+      function () { event.completed(); },
+      function () { event.completed(); }, // never block the user from writing
+    );
+  }
+
+  // Ribbon button.
+  function insertSignature(event) {
+    var item = Office.context.mailbox.item;
+    apply().then(
+      function (out) {
+        if (!out || !out.html) notify(item, 'Aucune signature n’est assignée à votre compte.');
+        event.completed();
+      },
+      function () {
+        notify(item, 'Impossible de récupérer la signature. Réessayez plus tard ou contactez votre administrateur.');
+        event.completed();
+      },
+    );
+  }
+
+  Office.onReady(function () {});
+  Office.actions.associate('onNewMessageCompose', onNewMessageCompose);
+  Office.actions.associate('insertSignature', insertSignature);
+})();

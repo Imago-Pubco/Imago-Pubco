@@ -127,7 +127,7 @@ export async function overview(tenantId: string): Promise<TenantOverview> {
 }
 
 const USER_FIELDS =
-  'id,displayName,userPrincipalName,mail,givenName,surname,jobTitle,department,officeLocation,mobilePhone,usageLocation,accountEnabled,assignedLicenses,createdDateTime';
+  'id,displayName,userPrincipalName,mail,givenName,surname,jobTitle,department,officeLocation,mobilePhone,businessPhones,companyName,streetAddress,city,state,postalCode,country,usageLocation,accountEnabled,assignedLicenses,createdDateTime';
 
 interface RawUser {
   id: string;
@@ -140,6 +140,13 @@ interface RawUser {
   department: string | null;
   officeLocation: string | null;
   mobilePhone: string | null;
+  businessPhones?: string[] | null;
+  companyName?: string | null;
+  streetAddress?: string | null;
+  city?: string | null;
+  state?: string | null;
+  postalCode?: string | null;
+  country?: string | null;
   usageLocation: string | null;
   accountEnabled: boolean;
   assignedLicenses: { skuId: string }[];
@@ -157,6 +164,13 @@ const mapUser = (u: RawUser): O365User => ({
   department: u.department ?? '',
   officeLocation: u.officeLocation ?? '',
   mobilePhone: u.mobilePhone ?? '',
+  businessPhone: u.businessPhones?.[0] ?? '',
+  companyName: u.companyName ?? '',
+  street: u.streetAddress ?? '',
+  city: u.city ?? '',
+  state: u.state ?? '',
+  postalCode: u.postalCode ?? '',
+  country: u.country ?? '',
   usageLocation: u.usageLocation ?? '',
   accountEnabled: u.accountEnabled,
   licenses: (u.assignedLicenses ?? []).map((l) => l.skuId),
@@ -383,4 +397,47 @@ export async function removeMember(tenantId: string, groupId: string, memberId: 
     BypassSecurityGroupManagerCheck: true,
     Confirm: false,
   });
+}
+
+/* ---------- E-mail signatures (Graph lookups) ---------- */
+
+/** One user by object id or sign-in name. */
+export async function getUser(tenantId: string, idOrUpn: string): Promise<O365User> {
+  const key = GUID.test(idOrUpn) ? idOrUpn : idOrUpn.toLowerCase();
+  if (!GUID.test(key) && !/^[^\s@/]+@[^\s@/]+$/.test(key)) throw new HttpError(400, 'Invalid user.');
+  try {
+    return mapUser({ ...(await graph<RawUser>(tenantId, `/users/${encodeURIComponent(key)}?$select=${USER_FIELDS}`)), assignedLicenses: [] });
+  } catch (e) {
+    // The address people write from is often their mail address, not their sign-in name.
+    if (!(e instanceof HttpError) || e.status !== 404 || !key.includes('@')) throw e;
+    const filter = encodeURIComponent(`mail eq '${key.replace(/'/g, "''")}'`);
+    const r = await graph<{ value: RawUser[] }>(tenantId, `/users?$filter=${filter}&$select=${USER_FIELDS}`);
+    if (!r.value[0]) throw e;
+    return mapUser({ ...r.value[0], assignedLicenses: [] });
+  }
+}
+
+/** Ids of every group the user belongs to, directly or through nested groups. */
+export async function userGroupIds(tenantId: string, userId: string): Promise<string[]> {
+  const rows = await graphAll<{ id: string }>(tenantId, `/users/${requireGuid(userId, 'user id')}/transitiveMemberOf?$select=id&$top=999`, {}, 5_000);
+  return rows.map((r) => r.id);
+}
+
+/** All groups (Microsoft 365, security and distribution), for targeting signatures. */
+export async function listAllGroups(tenantId: string): Promise<{ id: string; displayName: string; email: string }[]> {
+  const rows = await graphAll<{ id: string; displayName: string | null; mail: string | null }>(tenantId, '/groups?$select=id,displayName,mail&$top=999');
+  return rows.map((g) => ({ id: g.id, displayName: g.displayName ?? '', email: g.mail ?? '' })).sort((a, b) => a.displayName.localeCompare(b.displayName));
+}
+
+const identityCache = new Map<string, { guid: string; domains: string[]; at: number }>();
+
+/** The tenant's real id (GUID) and its verified domains; cached for an hour. */
+export async function tenantIdentity(tenantId: string): Promise<{ guid: string; domains: string[] }> {
+  const hit = identityCache.get(tenantId);
+  if (hit && Date.now() - hit.at < 3600_000) return hit;
+  const r = await graph<{ value: (RawOrg & { id: string })[] }>(tenantId, '/organization?$select=id,verifiedDomains');
+  const org = r.value[0];
+  const out = { guid: org.id.toLowerCase(), domains: org.verifiedDomains.map((d) => d.name.toLowerCase()), at: Date.now() };
+  identityCache.set(tenantId, out);
+  return out;
 }

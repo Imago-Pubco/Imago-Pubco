@@ -1,0 +1,48 @@
+import type { SigRule, SigTemplate } from './types.ts';
+
+export interface Resolvable {
+  id: string;
+  department?: string;
+  /** Entra object ids of every group the person belongs to (nested groups included). */
+  groupIds: string[];
+}
+
+export type ComposeKind = 'new' | 'reply';
+
+const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/** Does this rule's list of targets include the person? */
+export function ruleMatches(rule: SigRule, who: Resolvable): boolean {
+  return rule.targets.some((t) => {
+    switch (t.kind) {
+      case 'all':
+        return true;
+      case 'user':
+        return same(t.value, who.id);
+      case 'group':
+        return who.groupIds.some((g) => same(g, t.value));
+      case 'department':
+        return !!who.department && same(t.value, who.department);
+    }
+  });
+}
+
+/**
+ * The signature a person gets for a new message or a reply: the first enabled rule, in order, that applies
+ * to that kind of message and includes the person. Rules pointing at a deleted template are skipped.
+ */
+export function pickTemplate(
+  who: Resolvable,
+  kind: ComposeKind,
+  rules: SigRule[],
+  templates: SigTemplate[],
+): { rule: SigRule; template: SigTemplate } | undefined {
+  const byId = new Map(templates.map((t) => [t.id, t]));
+  for (const rule of [...rules].sort((a, b) => a.order - b.order)) {
+    if (!rule.enabled) continue;
+    if (rule.appliesTo !== 'both' && rule.appliesTo !== kind) continue;
+    const template = byId.get(rule.templateId);
+    if (template && ruleMatches(rule, who)) return { rule, template };
+  }
+  return undefined;
+}

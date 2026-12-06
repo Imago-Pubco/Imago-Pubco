@@ -16,6 +16,7 @@ import { migrate, pool } from './db.ts';
 import { broadcast } from './events.ts';
 import { syncMailbox } from './mailbox.ts';
 import { initialise } from './seed.ts';
+import { serveCommands, serveManifest, serveSignatureImage, sigCors } from './signatures.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const dist = path.resolve(here, '../dist');
@@ -40,18 +41,39 @@ const CSP = [
   "frame-ancestors 'self'",
 ].join('; ');
 
+// The Outlook add-in pages run inside Outlook (web or desktop): they load Microsoft's Office.js and may be framed by Outlook.
+const ADDIN_CSP = [
+  "default-src 'self'",
+  "script-src 'self' https://appsforoffice.microsoft.com",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data:",
+  "connect-src 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "frame-ancestors 'self' https://*.office.com https://*.office365.com https://*.outlook.com https://*.microsoft.com https://*.cloud.microsoft https://*.officeapps.live.com",
+].join('; ');
+
 app.use((req, res, next) => {
-  if (!req.path.startsWith('/api')) res.setHeader('Content-Security-Policy', CSP);
+  const addin = req.path.startsWith('/addin/');
+  if (addin) res.setHeader('Content-Security-Policy', ADDIN_CSP);
+  else if (!req.path.startsWith('/api')) res.setHeader('Content-Security-Policy', CSP);
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  if (!addin) res.setHeader('X-Frame-Options', 'SAMEORIGIN');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
   if (config.cookieSecure) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
   next();
 });
 
+app.use('/api/sig', sigCors);
 app.use(loadSession);
 app.use('/api', apiRouter());
+
+// Outlook add-in: the manifest is generated (it carries this server's address); the add-in's own files are in public/addin.
+app.get('/addin/manifest.xml', serveManifest);
+app.get('/addin/commands.js', serveCommands(path.join(dist, 'addin', 'commands.js')));
+// Signature images must load in the recipient's mail client, so they are public (unguessable ids, images only).
+app.get('/sig-img/:id', serveSignatureImage);
 
 // Hashed build assets can be cached for a year; index.html must always be revalidated.
 app.use('/assets', express.static(path.join(dist, 'assets'), { immutable: true, maxAge: '1y', fallthrough: false }));

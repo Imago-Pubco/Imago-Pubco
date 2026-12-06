@@ -17,6 +17,10 @@ import type {
   O365UserInput,
   TenantOverview,
 } from './types';
+import { renderSignature, toProfile } from './signatures/render';
+import { pickTemplate } from './signatures/resolve';
+import { cleanRich } from './signatures/sanitizeClient';
+import type { SigRule, SigTemplate } from './signatures/types';
 
 export interface O365Connector {
   overview(tenant: string): Promise<TenantOverview>;
@@ -37,6 +41,19 @@ export interface O365Connector {
   /** `paidOnly` hides free / trial-pool licenses (used by the Licenses page). */
   listLicenses(tenant: string, paidOnly?: boolean): Promise<O365License[]>;
   licenseHolders(tenant: string, skuId: string): Promise<LicenseHolder[]>;
+  /** E-mail signatures: all groups (for targeting), which signature a person gets, and image upload. */
+  sigGroups(tenant: string): Promise<{ id: string; displayName: string; email: string }[]>;
+  sigPreview(tenant: string, userId: string, kind: 'new' | 'reply'): Promise<SigPreview>;
+  /** Uploads a logo or banner; returns the path to store in the design. */
+  sigUploadImage(name: string, base64: string): Promise<{ url: string }>;
+}
+
+/** What the server (or the demo) answers when asked which signature a person gets. */
+export interface SigPreview {
+  html: string | null;
+  templateName: string | null;
+  ruleId: string | null;
+  groupsError?: string;
 }
 
 /* ---------- API server ---------- */
@@ -63,6 +80,9 @@ const apiConnector: O365Connector = {
   removeMember: (tenant, groupId, memberId) => api(t(tenant, `/groups/${e(groupId)}/members/${e(memberId)}`), { method: 'DELETE' }),
   listLicenses: (tenant, paidOnly) => api(t(tenant, `/licenses${paidOnly ? '?paid=1' : ''}`)),
   licenseHolders: (tenant, skuId) => api(t(tenant, `/licenses/${e(skuId)}/users`)),
+  sigGroups: (tenant) => api(t(tenant, '/signatures/groups')),
+  sigPreview: (tenant, userId, kind) => api(t(tenant, '/signatures/preview'), { method: 'POST', body: { userId, kind } }),
+  sigUploadImage: (name, data) => api('/o365/signatures/assets', { method: 'POST', body: { name, data } }),
 };
 
 /* ---------- Browser dev backend: demo data ---------- */
@@ -208,6 +228,31 @@ const mockConnector: O365Connector = {
     return (await of(mockUsers, tenant))
       .filter((u) => u.licenses.includes(skuId))
       .map((u) => ({ id: u.id, displayName: u.displayName, userPrincipalName: u.userPrincipalName, accountEnabled: u.accountEnabled }));
+  },
+  async sigGroups(tenant) {
+    await delay();
+    return (await of(mockGroups, tenant)).map((g) => ({ id: g.id, displayName: g.displayName, email: g.email }));
+  },
+  async sigPreview(tenant, userId, kind) {
+    await delay();
+    const user = await mockUsers.get(userId);
+    if (!user) throw new Error('User not found');
+    const groups = (await of(mockGroups, tenant)).filter((g) => g.members.some((m) => m.id === userId));
+    const [templates, rules] = await Promise.all([
+      collection<SigTemplate>('o365.sigTemplates').list(),
+      collection<SigRule>('o365.sigRules').list(),
+    ]);
+    const hit = pickTemplate(
+      { id: user.id, department: user.department, groupIds: groups.map((g) => g.id) },
+      kind,
+      rules.filter((r) => r.tenant === tenant),
+      templates.filter((x) => x.tenant === tenant),
+    );
+    if (!hit) return { html: null, templateName: null, ruleId: null };
+    return { html: renderSignature(hit.template.design, toProfile(user), { baseUrl: location.origin, sanitize: cleanRich }), templateName: hit.template.name, ruleId: hit.rule.id };
+  },
+  async sigUploadImage() {
+    throw new Error('Images need the Imago server (not available in the browser demo).');
   },
 };
 

@@ -35,6 +35,7 @@ import {
 } from './auth.ts';
 import * as bc from './bc.ts';
 import * as o365 from './o365.ts';
+import * as signatures from './signatures.ts';
 import type { O365Tenant } from '../src/modules/o365/types.ts';
 import { config } from './config.ts';
 import * as db from './db.ts';
@@ -107,6 +108,10 @@ const RULES: Record<string, Rule> = {
   'ship.origins': { read: any('shipping.access'), write: any('shipping.settings') },
 
   'o365.tenants': { read: any('o365.access'), write: any('o365.tenants.manage') },
+  // E-mail signatures: templates, assignment rules and settings (images go through the signature routes).
+  'o365.sigTemplates': { read: any('o365.access'), write: any('o365.signatures.manage') },
+  'o365.sigRules': { read: any('o365.access'), write: any('o365.signatures.manage') },
+  'o365.sigSettings': { read: any('o365.signatures.manage'), write: any('o365.signatures.manage') },
 
   // Tools -> KPI: one permission for now (the module and the tool); every write is validated and stamped below.
   ...Object.fromEntries(Object.keys(TOOLS_SCHEMAS).map((k) => [k, { read: any('tools.kpi.access'), write: any('tools.kpi.access') } as Rule])),
@@ -253,6 +258,7 @@ export function apiRouter() {
   // Uploads carry base64 files: a larger body limit on those two paths only.
   r.use('/sales/upload', express.json({ limit: '12mb' }));
   r.use('/public/upload', express.json({ limit: '6mb' }));
+  r.use('/o365/signatures/assets', express.json({ limit: '3mb' }));
   r.use(express.json({ limit: '5mb' }));
 
   // CSRF protection: state-changing requests must carry a custom header, which a
@@ -387,6 +393,7 @@ export function apiRouter() {
   /* Everything below needs a signed-in user. */
   // Customer pages (request form, quote link): no sign-in, CSRF header already enforced above.
   r.use('/public', salesPublicRouter());
+  r.use('/sig', signatures.sigPublicRouter(baseUrl));
 
   r.use(requireAuth);
   const me = (req: Request) => req.auth!;
@@ -1089,6 +1096,23 @@ export function apiRouter() {
   r.delete('/o365/:tid/groups/:id/members/:member', o365Route('o365.groups.manage', (t, req) =>
     o365.removeMember(t, p(req, 'id'), p(req, 'member')),
   ));
+  r.get('/o365/:tid/signatures/groups', o365Route('o365.access', (t) => o365.listAllGroups(t)));
+  r.get('/o365/:tid/signatures/membership/:uid', o365Route('o365.access', (t, req) => o365.userGroupIds(t, p(req, 'uid'))));
+  r.post('/o365/:tid/signatures/preview', wrap(async (req, res) => {
+    if (!me(req).can('o365.access')) return forbid(res);
+    o365.assertO365();
+    const t = await db.getDoc<O365Tenant & { id: string }>('o365.tenants', String(req.params.tid));
+    if (!t) return res.status(404).json({ error: 'tenant not found' });
+    res.json(await signatures.previewFor(t, String(req.body?.userId ?? ''), req.body?.kind === 'reply' ? 'reply' : 'new', baseUrl(req)));
+  }));
+  r.post('/o365/signatures/assets', wrap(async (req, res) => {
+    if (!me(req).can('o365.signatures.manage')) return forbid(res);
+    res.status(201).json(await signatures.saveSignatureImage(req.body?.name, req.body?.data));
+  }));
+  r.get('/o365/signatures/addin', wrap(async (req, res) => {
+    if (!me(req).can('o365.signatures.manage')) return forbid(res);
+    res.json({ ...signatures.addinInfo(), addinId: signatures.ADDIN_ID });
+  }));
   r.get('/o365/:tid/licenses', o365Route('o365.access', (t, req) => o365.listLicenses(t, req.query.paid === '1')));
   r.get('/o365/:tid/licenses/:sku/users', o365Route('o365.access', (t, req) => o365.licenseHolders(t, p(req, 'sku'))));
 
