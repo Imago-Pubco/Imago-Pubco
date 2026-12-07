@@ -19,8 +19,9 @@ import { adminModule } from './admin';
 import { devModule } from './dev';
 import { sandboxModule } from './sandbox';
 import { databaseModule } from './database';
+import { testModule } from './test';
 
-export const modules: ModuleDef[] = [alignModule, o365Module, rhModule, accountingModule, salesModule, estimatingModule, databaseModule, workOrdersModule, shippingModule, pmModule, devModule, toolsModule, itModule, sandboxModule, adminModule];
+export const modules: ModuleDef[] = [alignModule, o365Module, rhModule, accountingModule, salesModule, estimatingModule, databaseModule, workOrdersModule, shippingModule, testModule, pmModule, devModule, toolsModule, itModule, sandboxModule, adminModule];
 
 /** Nav items with nested sections expanded (parents first). */
 export function flatNav(nav: NavItem[]): NavItem[] {
