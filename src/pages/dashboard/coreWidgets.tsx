@@ -9,6 +9,7 @@ import { useI18n } from '@/i18n';
 import { Butterfly } from '@/components/Butterfly';
 import { menuModules, pinnedBottomModules, resolveSections, useMenuLayout } from '@/layout/menuLayout';
 import type { WidgetDef } from '@/modules/types';
+import { canAccessModule } from '@/modules/registry';
 
 function Welcome() {
   const { t, lang } = useI18n();
@@ -45,7 +46,7 @@ function ModuleShortcuts() {
   const { can } = useAuth();
   // Same order and names as the sidebar (Administration → Menu).
   const { layout } = useMenuLayout();
-  const mine = [...resolveSections(layout, menuModules().filter((m) => can(m.entryPermission))).flatMap((s) => s.modules), ...pinnedBottomModules(can)];
+  const mine = [...resolveSections(layout, menuModules().filter((m) => canAccessModule(m, can))).flatMap((s) => s.modules), ...pinnedBottomModules(can)];
   if (!mine.length)
     return <div className="muted small">{t('Aucun module ne vous est attribué.', 'No modules assigned to you.')}</div>;
   return (

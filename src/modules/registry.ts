@@ -23,6 +23,10 @@ import { testModule } from './test';
 
 export const modules: ModuleDef[] = [alignModule, o365Module, rhModule, accountingModule, salesModule, estimatingModule, databaseModule, workOrdersModule, shippingModule, testModule, pmModule, devModule, toolsModule, itModule, sandboxModule, adminModule];
 
+export function canAccessModule(module: ModuleDef, can: (permission: string) => boolean): boolean {
+  return module.entryPermission === undefined || can(module.entryPermission);
+}
+
 /** Nav items with nested sections expanded (parents first). */
 export function flatNav(nav: NavItem[]): NavItem[] {
   return nav.flatMap((n) => [n, ...flatNav(n.children ?? [])]);

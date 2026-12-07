@@ -5,7 +5,7 @@
 import { useMemo } from 'react';
 import { useCollection } from '@/data/db';
 import { appSettings } from '@/data/stores';
-import { modules } from '@/modules/registry';
+import { canAccessModule, modules } from '@/modules/registry';
 import { DEFAULT_SECTIONS } from './menuDefaults';
 import type { ModuleDef } from '@/modules/types';
 import { MENU_LAYOUT_ID, MenuLayoutSchema, type MenuLayout } from './menuSchema';
@@ -22,7 +22,7 @@ export const DEFAULT_MENU: MenuLayout = {
 export const menuModules = () => modules.filter((m) => m.placement !== 'userMenu' && !PINNED_BOTTOM.includes(m.id));
 
 /** The pinned bottom modules the user may open. */
-export const pinnedBottomModules = (can: (p: string) => boolean) => modules.filter((m) => PINNED_BOTTOM.includes(m.id) && can(m.entryPermission));
+export const pinnedBottomModules = (can: (p: string) => boolean) => modules.filter((m) => PINNED_BOTTOM.includes(m.id) && canAccessModule(m, can));
 
 /**
  * Makes a saved layout safe to use with the current code: unknown modules are dropped, each module appears once,

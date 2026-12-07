@@ -13,8 +13,7 @@ export const testModule: ModuleDef = {
   tagline: { fr: '', en: '' },
   icon: FlaskConical,
   accent: '#1e6fd9',
-  entryPermission: 'test.access',
-  permissions: [{ key: 'test.access', label: { fr: 'Accéder à la page Test', en: 'Access the Test page' } }],
+  permissions: [],
   nav: [],
   component: TestPage,
 };

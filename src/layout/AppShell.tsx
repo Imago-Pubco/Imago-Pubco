@@ -5,7 +5,7 @@ import { Home as HomeIcon, PanelLeftClose, PanelLeftOpen, Moon, Sun, LogOut, Men
 import { useAuth } from '@/auth/AuthContext';
 import { useI18n } from '@/i18n';
 import { COMPLIANCE_SEGMENT } from '@/modules/compliance';
-import { flatNav, modules, moduleForPath, HOME_ACCENT } from '@/modules/registry';
+import { canAccessModule, flatNav, modules, moduleForPath, HOME_ACCENT } from '@/modules/registry';
 import type { ModuleDef } from '@/modules/types';
 import { BrandLogo, BrandWordmark } from '@/branding/BrandLogo';
 import { RequirePermission } from '@/components/ui';
@@ -39,7 +39,7 @@ export function AppShell() {
   // Sidebar: the organisation's menu (sections, order, names) set by an administrator in Administration → Menu.
   const { layout } = useMenuLayout();
   const sections = [
-    ...resolveSections(layout, menuModules().filter((m) => can(m.entryPermission))),
+    ...resolveSections(layout, menuModules().filter((m) => canAccessModule(m, can))),
     // Support TI: always last, never in the editable menu.
     { id: 'pinned-bottom', label: null, moduleIds: [] as string[], modules: pinnedBottomModules(can) },
   ].filter((s) => s.modules.length);
@@ -124,11 +124,11 @@ export function AppShell() {
                   <Route
                     key={m.id}
                     path={`${m.path}/*`}
-                    element={
+                    element={m.entryPermission === undefined ? <C /> : (
                       <RequirePermission permission={m.entryPermission}>
                         <C />
                       </RequirePermission>
-                    }
+                    )}
                   />
                 );
               })}
@@ -293,7 +293,7 @@ function UserMenu({ compact }: { compact?: boolean }) {
   const location = useLocation();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-  const userMenuModules = modules.filter((m) => m.placement === 'userMenu' && can(m.entryPermission));
+  const userMenuModules = modules.filter((m) => m.placement === 'userMenu' && canAccessModule(m, can));
 
   useEffect(() => setOpen(false), [location.pathname]);
   // Close on outside click / Escape.

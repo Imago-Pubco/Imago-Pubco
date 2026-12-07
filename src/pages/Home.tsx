@@ -4,7 +4,7 @@ import { GripVertical, LayoutGrid, Check, EyeOff, Plus, RotateCcw, Save, Columns
 import { useAuth } from '@/auth/AuthContext';
 import { logAudit } from '@/data/stores';
 import { useI18n } from '@/i18n';
-import { modules } from '@/modules/registry';
+import { canAccessModule, modules } from '@/modules/registry';
 import { useToast } from '@/components/ui';
 import type { DashboardItem } from '@/data/types';
 import type { ModuleDef, WidgetDef } from '@/modules/types';
@@ -28,7 +28,7 @@ export function Home() {
     const map = new Map<string, Widget>();
     coreWidgets.forEach((w) => map.set(w.id, { ...w, accent: 'var(--red)' }));
     modules
-      .filter((m: ModuleDef) => can(m.entryPermission))
+      .filter((m: ModuleDef) => canAccessModule(m, can))
       .forEach((m) => (m.widgets ?? []).filter((w) => can(w.permission)).forEach((w) => map.set(w.id, { ...w, accent: m.accent })));
     return map;
   }, [can]);
