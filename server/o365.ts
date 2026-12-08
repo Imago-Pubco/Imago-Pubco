@@ -181,7 +181,7 @@ export async function listUsers(tenantId: string): Promise<O365User[]> {
   return (await graphAll<RawUser>(tenantId, `/users?$select=${USER_FIELDS}&$top=999`)).map(mapUser);
 }
 
-const EDITABLE = ['displayName', 'givenName', 'surname', 'jobTitle', 'department', 'officeLocation', 'mobilePhone', 'usageLocation'] as const;
+const EDITABLE = ['displayName', 'givenName', 'surname', 'jobTitle', 'department', 'officeLocation', 'mobilePhone', 'usageLocation', 'companyName', 'city', 'state', 'postalCode', 'country'] as const;
 
 /** Graph rejects empty strings on most profile fields: send null to clear a value. */
 function profile(input: Partial<O365UserInput>, forCreate: boolean) {
@@ -191,6 +191,17 @@ function profile(input: Partial<O365UserInput>, forCreate: boolean) {
     const v = String(input[k]).trim();
     if (v) out[k] = v;
     else if (!forCreate) out[k] = null;
+  }
+  // Two fields have another name (or a list) in Microsoft Graph.
+  if (input.street !== undefined) {
+    const v = String(input.street).trim();
+    if (v) out.streetAddress = v;
+    else if (!forCreate) out.streetAddress = null;
+  }
+  if (input.businessPhone !== undefined) {
+    const v = String(input.businessPhone).trim();
+    if (v) out.businessPhones = [v];
+    else if (!forCreate) out.businessPhones = [];
   }
   if (typeof input.accountEnabled === 'boolean') out.accountEnabled = input.accountEnabled;
   return out;

@@ -7,7 +7,8 @@
  * function (sanitize-html on the server, DOMPurify in the browser, same allow-list); without one,
  * only the text of a rich block is shown.
  */
-import type { SigBlock, SigDesign, SigIcon, SigNetwork, SigProfile } from './types.ts';
+import { sectionsOf } from './layout.ts';
+import { SIG_VARIABLES, type SigBlock, type SigDesign, type SigIcon, type SigNetwork, type SigProfile } from './types.ts';
 
 export const IMAGE_PATH = '/sig-img/';
 
@@ -212,23 +213,58 @@ function emptyRow(o: RenderOptions): string {
   return `<tr><td style="padding:10px 8px;border:1px dashed #b8bec7;color:#8a919c;font-size:11px;font-family:Arial,sans-serif;text-align:center">${esc(o.labels?.drop ?? '+')}</td></tr>`;
 }
 
-/** The full signature as one HTML fragment. */
+/** The full signature as one HTML fragment: sections stacked top to bottom, each with 1 to 3 columns. */
 export function renderSignature(d: SigDesign, p: SigProfile, o: RenderOptions = {}): string {
   const font = FONT.test(d.style.font) ? d.style.font : 'Arial';
   const wrap = `font-family:'${font}',Arial,Helvetica,sans-serif;font-size:${d.style.size}px;color:${color(d.style.color, '#222222')}`;
   const slotAttr = (slot: string) => (o.editor ? ` data-sig-slot="${slot}"` : '');
   const col = (blocks: SigBlock[], slot: string) =>
     `<table role="presentation"${slotAttr(slot)} cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;width:100%"><tbody>${renderBlocks(blocks, d, p, o) || (o.editor ? emptyRow(o) : '')}</tbody></table>`;
-  const footer = renderBlocks(d.footer, d, p, o) || (o.editor ? emptyRow(o) : '');
-  const body =
-    d.columns === 2
-      ? `<tr><td valign="top" style="padding:0 16px 0 0;width:${d.leftWidth}px">${col(d.left, 'left')}</td><td valign="top" style="padding:0">${col(d.right, 'right')}</td></tr>`
-      : `<tr><td valign="top" style="padding:0">${col(d.left, 'left')}</td></tr>`;
-  const span = d.columns === 2 ? ' colspan="2"' : '';
-  const foot = footer
-    ? `<tr><td${span} style="padding:8px 0 0 0"><table role="presentation"${slotAttr('footer')} cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;width:100%"><tbody>${footer}</tbody></table></td></tr>`
-    : '';
-  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;${wrap}"><tbody>${body}${foot}</tbody></table>`;
+  const rows: string[] = [];
+  let first = true;
+  for (const s of sectionsOf(d)) {
+    const cells = s.cols.map((blocks, i) => ({ html: col(blocks, `${s.id}:${i}`), has: blocks.length > 0 }));
+    // A section with nothing to show is left out of the e-mail (no gap); the editor always draws it.
+    const empty = s.cols.every((blocks) => !renderBlocks(blocks, d, p, o));
+    if (empty && !o.editor) continue;
+    const pad = first ? 0 : 8;
+    first = false;
+    if (s.columns === 1) {
+      rows.push(`<tr><td valign="top" style="padding:${pad}px 0 0 0">${cells[0].html}</td></tr>`);
+    } else {
+      const widths = s.widths ?? [];
+      const tds = cells.map((c, i) => {
+        const last = i === cells.length - 1;
+        const w = Math.min(Math.max(Math.round(widths[i] ?? 140), 40), 600);
+        return `<td valign="top" style="padding:0${last ? '' : ' 16px 0 0'};${last ? '' : `width:${w}px`}"${last ? '' : ` width="${w}"`}>${c.html}</td>`;
+      });
+      rows.push(`<tr><td style="padding:${pad}px 0 0 0"><table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;width:100%"><tbody><tr>${tds.join('')}</tr></tbody></table></td></tr>`);
+    }
+  }
+  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;${wrap}"><tbody>${rows.join('')}</tbody></table>`;
+}
+
+/** The profile a signature is drawn with: each placeholder from Microsoft 365, from the person's Imago profile, or one then the other, as the design says. */
+export function mergeProfile(o365: SigProfile, local: Partial<SigProfile> | undefined, design: Pick<SigDesign, 'source' | 'fieldSource'>): SigProfile {
+  const out = { ...o365 };
+  for (const { key } of SIG_VARIABLES) {
+    const a = (o365[key] ?? '').trim();
+    const b = (local?.[key] ?? '').trim();
+    switch (design.fieldSource?.[key] ?? design.source ?? 'o365') {
+      case 'local':
+        out[key] = b;
+        break;
+      case 'o365-local':
+        out[key] = a || b;
+        break;
+      case 'local-o365':
+        out[key] = b || a;
+        break;
+      default:
+        out[key] = a;
+    }
+  }
+  return out;
 }
 
 /** A person's profile from directory fields (missing ones become empty). */

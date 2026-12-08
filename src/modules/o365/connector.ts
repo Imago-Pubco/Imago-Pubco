@@ -17,7 +17,8 @@ import type {
   O365UserInput,
   TenantOverview,
 } from './types';
-import { renderSignature, toProfile } from './signatures/render';
+import { mergeProfile, renderSignature, toProfile } from './signatures/render';
+import { loadAllLocal } from './signatures/localProfile';
 import { pickTemplate } from './signatures/resolve';
 import { cleanRich } from './signatures/sanitizeClient';
 import type { SigRule, SigTemplate } from './signatures/types';
@@ -249,7 +250,9 @@ const mockConnector: O365Connector = {
       templates.filter((x) => x.tenant === tenant),
     );
     if (!hit) return { html: null, templateName: null, ruleId: null };
-    return { html: renderSignature(hit.template.design, toProfile(user), { baseUrl: location.origin, sanitize: cleanRich }), templateName: hit.template.name, ruleId: hit.rule.id };
+    const local = (await loadAllLocal())[(user.mail || user.userPrincipalName).trim().toLowerCase()];
+    const profile = mergeProfile(toProfile(user), local, hit.template.design);
+    return { html: renderSignature(hit.template.design, profile, { baseUrl: location.origin, sanitize: cleanRich }), templateName: hit.template.name, ruleId: hit.rule.id };
   },
   async sigUploadImage() {
     throw new Error('Images need the Imago server (not available in the browser demo).');

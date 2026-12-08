@@ -7,7 +7,7 @@ import { Page } from '@/components/Page';
 import { Empty, Modal, PageHeader, useToast } from '@/components/ui';
 import { o365 } from '../connector';
 import { skuName } from '../skus';
-import type { O365License, O365Tenant, O365User, O365UserInput } from '../types';
+import { PROFILE_KEYS, type O365License, type O365Tenant, type O365User, type O365UserInput } from '../types';
 import { ErrorBox, ReloadButton, WithTenant, errMsg, matches, useTenantData } from '../ui';
 
 export function Users() {
@@ -34,6 +34,8 @@ function UsersFor({ tenant }: { tenant: O365Tenant }) {
   const { user: me, can } = useAuth();
   const toast = useToast();
   const manage = can('o365.users.manage');
+  /** Can change the profile fields (the ones signatures use); only `manage` can touch sign-in, licenses and passwords. */
+  const editInfo = manage || can('o365.users.profile');
   const users = useTenantData(tenant.id, o365.listUsers);
   const lic = useTenantData(tenant.id, o365.listLicenses);
   const ov = useTenantData(tenant.id, o365.overview);
@@ -78,6 +80,13 @@ function UsersFor({ tenant }: { tenant: O365Tenant }) {
       department: '',
       officeLocation: '',
       mobilePhone: '',
+      businessPhone: '',
+      companyName: '',
+      street: '',
+      city: '',
+      state: '',
+      postalCode: '',
+      country: '',
       usageLocation: 'CA',
       accountEnabled: true,
       alias: '',
@@ -106,9 +115,18 @@ function UsersFor({ tenant }: { tenant: O365Tenant }) {
       department: draft.department.trim(),
       officeLocation: draft.officeLocation.trim(),
       mobilePhone: draft.mobilePhone.trim(),
+      businessPhone: (draft.businessPhone ?? '').trim(),
+      companyName: (draft.companyName ?? '').trim(),
+      street: (draft.street ?? '').trim(),
+      city: (draft.city ?? '').trim(),
+      state: (draft.state ?? '').trim(),
+      postalCode: (draft.postalCode ?? '').trim(),
+      country: (draft.country ?? '').trim(),
       usageLocation: draft.usageLocation.trim().toUpperCase(),
       accountEnabled: draft.accountEnabled,
     };
+    // Without the full right, only the information fields are sent (the server also enforces it).
+    const infoOnly = Object.fromEntries(PROFILE_KEYS.map((k) => [k, fields[k]])) as Partial<O365UserInput>;
     try {
       let id = draft.id;
       if (!id) {
@@ -117,12 +135,12 @@ function UsersFor({ tenant }: { tenant: O365Tenant }) {
         id = created.id;
         await audit('o365.user.create', upn);
       } else {
-        await o365.updateUser(tenant.id, id, fields);
+        await o365.updateUser(tenant.id, id, manage ? fields : infoOnly);
         await audit('o365.user.update', original?.userPrincipalName ?? id);
       }
       const before = original?.licenses ?? [];
-      const add = draft.licenses.filter((s) => !before.includes(s));
-      const remove = before.filter((s) => !draft.licenses.includes(s));
+      const add = manage ? draft.licenses.filter((s) => !before.includes(s)) : [];
+      const remove = manage ? before.filter((s) => !draft.licenses.includes(s)) : [];
       if (add.length || remove.length) {
         await o365.setLicenses(tenant.id, id, add, remove);
         await audit('o365.user.licenses', `${draft.alias}@${draft.domain} +${add.map(licName).join(', ')} −${remove.map(licName).join(', ')}`);
@@ -235,7 +253,7 @@ function UsersFor({ tenant }: { tenant: O365Tenant }) {
                 </thead>
                 <tbody>
                   {rows.map((u) => (
-                    <tr key={u.id} className={manage ? 'clickable' : ''} onClick={() => manage && openEdit(u)}>
+                    <tr key={u.id} className={editInfo ? 'clickable' : ''} onClick={() => editInfo && openEdit(u)}>
                       <td>
                         <strong>{u.displayName}</strong>
                       </td>
@@ -346,9 +364,45 @@ function UsersFor({ tenant }: { tenant: O365Tenant }) {
                 <input className="input" value={draft.mobilePhone} onChange={(e) => set('mobilePhone', e.target.value)} />
               </label>
               <label className="field">
-                <span>{t('Pays d’utilisation (licences)', 'Usage location (licenses)')}</span>
-                <input className="input mono" maxLength={2} value={draft.usageLocation} onChange={(e) => set('usageLocation', e.target.value.toUpperCase())} />
+                <span>{t('Téléphone (bureau)', 'Phone (office)')}</span>
+                <input className="input" value={draft.businessPhone ?? ''} onChange={(e) => set('businessPhone', e.target.value)} />
               </label>
+              <label className="field">
+                <span>{t('Entreprise', 'Company')}</span>
+                <input className="input" value={draft.companyName ?? ''} onChange={(e) => set('companyName', e.target.value)} />
+              </label>
+              <label className="field">
+                <span>{t('Adresse', 'Street address')}</span>
+                <input className="input" value={draft.street ?? ''} onChange={(e) => set('street', e.target.value)} />
+              </label>
+              <label className="field">
+                <span>{t('Ville', 'City')}</span>
+                <input className="input" value={draft.city ?? ''} onChange={(e) => set('city', e.target.value)} />
+              </label>
+              <label className="field">
+                <span>{t('Province / État', 'State / province')}</span>
+                <input className="input" value={draft.state ?? ''} onChange={(e) => set('state', e.target.value)} />
+              </label>
+              <label className="field">
+                <span>{t('Code postal', 'Postal code')}</span>
+                <input className="input" value={draft.postalCode ?? ''} onChange={(e) => set('postalCode', e.target.value)} />
+              </label>
+              <label className="field">
+                <span>{t('Pays', 'Country')}</span>
+                <input className="input" value={draft.country ?? ''} onChange={(e) => set('country', e.target.value)} />
+              </label>
+              {draft.id && (
+                <label className="field">
+                  <span>{t('Courriel (géré dans Exchange)', 'E-mail (managed in Exchange)')}</span>
+                  <input className="input mono" value={original?.mail ?? ""} disabled />
+                </label>
+              )}
+              {manage && (
+                <label className="field">
+                  <span>{t('Pays d’utilisation (licences)', 'Usage location (licenses)')}</span>
+                  <input className="input mono" maxLength={2} value={draft.usageLocation} onChange={(e) => set('usageLocation', e.target.value.toUpperCase())} />
+                </label>
+              )}
               {!draft.id && (
                 <label className="field">
                   <span>{t('Mot de passe temporaire', 'Temporary password')}</span>
@@ -361,10 +415,16 @@ function UsersFor({ tenant }: { tenant: O365Tenant }) {
                 </label>
               )}
             </div>
-            <label className="row" style={{ gap: 8 }}>
-              <input type="checkbox" checked={draft.accountEnabled} onChange={(e) => set('accountEnabled', e.target.checked)} />
-              {t('Connexion autorisée', 'Sign-in allowed')}
-            </label>
+            {!manage && (
+              <div className="faint small">{t('Ces informations alimentent les signatures de courriel. Les licences et l’accès au compte ne sont pas modifiables avec votre droit.', 'This information feeds the e-mail signatures. Licenses and account access cannot be changed with your right.')}</div>
+            )}
+            {manage && (
+              <label className="row" style={{ gap: 8 }}>
+                <input type="checkbox" checked={draft.accountEnabled} onChange={(e) => set('accountEnabled', e.target.checked)} />
+                {t('Connexion autorisée', 'Sign-in allowed')}
+              </label>
+            )}
+            {manage && (
             <div>
               <div className="label" style={{ marginBottom: 6 }}>
                 {t('Licences', 'Licenses')}
@@ -392,6 +452,7 @@ function UsersFor({ tenant }: { tenant: O365Tenant }) {
                 {!licenses.length && <span className="faint small">{t('Aucune licence dans ce locataire.', 'No licenses in this tenant.')}</span>}
               </div>
             </div>
+            )}
           </div>
         )}
       </Modal>

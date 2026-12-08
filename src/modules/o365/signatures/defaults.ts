@@ -1,3 +1,4 @@
+import { newSection, sectionsOf, withSections } from './layout.ts';
 import type { SigBlock, SigDesign } from './types.ts';
 
 let n = 0;
@@ -156,10 +157,17 @@ export function applyTheme(d: SigDesign, th: SigTheme, lang: 'fr' | 'en'): SigDe
     align: 'center',
     space: 2,
   } as SigBlock;
-  return { ...d, style: { ...d.style, accent: th.accent }, footer: [banner, ...d.footer.filter((b) => b.id !== THEME_BANNER_ID)] };
+  const out = sectionsOf(d).map((s) => ({ ...s, cols: s.cols.map((c) => c.filter((b) => b.id !== THEME_BANNER_ID)) }));
+  const i = out.findIndex((s) => s.id === 'footer');
+  if (i >= 0) out[i] = { ...out[i], cols: out[i].cols.map((c, k) => (k === 0 ? [banner, ...c] : c)) };
+  else out.push(newSection(1, [[banner]]));
+  return withSections({ ...d, style: { ...d.style, accent: th.accent } }, out);
 }
 
-export const removeTheme = (d: SigDesign): SigDesign => ({ ...d, footer: d.footer.filter((b) => b.id !== THEME_BANNER_ID) });
+export const hasTheme = (d: SigDesign): boolean => sectionsOf(d).some((s) => s.cols.some((c) => c.some((b) => b.id === THEME_BANNER_ID)));
+
+export const removeTheme = (d: SigDesign): SigDesign =>
+  withSections(d, sectionsOf(d).map((s) => ({ ...s, cols: s.cols.map((c) => c.filter((b) => b.id !== THEME_BANNER_ID)) })));
 
 /** Layouts first, then one preset per theme (the modern layout dressed in that theme). */
 export const PRESETS: Preset[] = [

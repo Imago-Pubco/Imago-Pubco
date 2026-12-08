@@ -45,6 +45,7 @@ export const o365Module: ModuleDef = {
     { key: 'o365.tenants.view', label: { fr: 'Voir la section Locataires', en: 'See the Tenants section' } },
     { key: 'o365.tenants.manage', label: { fr: 'Ajouter / retirer des locataires', en: 'Add / remove tenants' } },
     { key: 'o365.users.manage', label: { fr: 'Gérer les utilisateurs et leurs licences', en: 'Manage users and their licenses' } },
+    { key: 'o365.users.profile', label: { fr: 'Modifier les informations des utilisateurs (poste, téléphones, adresse… pour les signatures) — sans licences ni comptes', en: 'Edit user information (title, phones, address… for signatures) — no licenses or accounts' } },
     { key: 'o365.contacts.manage', label: { fr: 'Ajouter / modifier / supprimer des contacts', en: 'Add / edit / delete contacts' } },
     { key: 'o365.signatures.manage', label: { fr: 'Gérer les signatures de courriel (modèles, affectations, déploiement)', en: 'Manage e-mail signatures (templates, assignments, deployment)' } },
     { key: 'o365.groups.manage', label: { fr: 'Gérer les membres des groupes de distribution', en: 'Manage distribution group members' } },

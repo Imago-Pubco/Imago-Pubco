@@ -36,7 +36,7 @@ import {
 import * as bc from './bc.ts';
 import * as o365 from './o365.ts';
 import * as signatures from './signatures.ts';
-import type { O365Tenant } from '../src/modules/o365/types.ts';
+import { PROFILE_KEYS, type O365Tenant } from '../src/modules/o365/types.ts';
 import { config } from './config.ts';
 import * as db from './db.ts';
 import { broadcast, eventsHandler } from './events.ts';
@@ -394,6 +394,18 @@ export function apiRouter() {
   // Customer pages (request form, quote link): no sign-in, CSRF header already enforced above.
   r.use('/public', salesPublicRouter());
   r.use('/sig', signatures.sigPublicRouter(baseUrl));
+
+  // "My profile": every signature placeholder a person can fill in themselves (used by templates that take values from the Imago profile).
+  r.get('/me/sig-profile', wrap(async (req, res) => res.json(await signatures.myProfile(me(req).user))));
+  r.put('/me/sig-profile', wrap(async (req, res) => {
+    const fields = await signatures.saveMyProfile(me(req).user, req.body);
+    await audit(me(req).user.id, 'profile.signature', 'own signature fields', req.ip ?? '');
+    res.json(fields);
+  }));
+  r.get('/o365/signatures/local', wrap(async (req, res) => {
+    if (!me(req).can('o365.signatures.manage')) return forbid(res);
+    res.json(await signatures.localByEmail());
+  }));
 
   r.use(requireAuth);
   const me = (req: Request) => req.auth!;
@@ -1076,7 +1088,16 @@ export function apiRouter() {
   r.get('/o365/:tid/overview', o365Route('o365.access', (t) => o365.overview(t)));
   r.get('/o365/:tid/users', o365Route('o365.access', (t) => o365.listUsers(t)));
   r.post('/o365/:tid/users', o365Route('o365.users.manage', (t, req) => o365.createUser(t, req.body), 201));
-  r.patch('/o365/:tid/users/:id', o365Route('o365.users.manage', (t, req) => o365.updateUser(t, p(req, 'id'), req.body ?? {})));
+  // Full edit needs "manage users"; "edit user information" alone may change only the profile fields signatures use (no sign-in, no licenses).
+  r.patch('/o365/:tid/users/:id', wrap(async (req, res) => {
+    const full = me(req).can('o365.users.manage');
+    const tenantId = await o365Tenant(req, res, full ? 'o365.users.manage' : 'o365.users.profile');
+    if (!tenantId) return;
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const input = full ? body : Object.fromEntries(Object.entries(body).filter(([k]) => (PROFILE_KEYS as readonly string[]).includes(k)));
+    await o365.updateUser(tenantId, p(req, 'id'), input);
+    res.status(204).end();
+  }));
   r.delete('/o365/:tid/users/:id', o365Route('o365.users.manage', (t, req) => o365.deleteUser(t, p(req, 'id'))));
   r.post('/o365/:tid/users/:id/password', o365Route('o365.users.manage', (t, req) => {
     const password = String(req.body?.password ?? '');

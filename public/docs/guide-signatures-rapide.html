@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="fr-CA">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Signatures de courriel — guide rapide · Imago</title>
+<meta name="description" content="Guide rapide : créer les signatures de courriel, les attribuer, et comprendre comment elles fonctionnent.">
+<link rel="stylesheet" href="signatures-assets/guide.css">
+<style>
+  .lead { font-size: 18px; line-height: 1.5; }
+  .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+  .box { border: 1px solid #d5dde6; border-radius: 10px; padding: 14px 16px; background: #fff; }
+  .box h3 { margin-top: 0; }
+  @media print { .bar { display: none; } }
+</style>
+</head>
+<body>
+
+<header class="bar">
+  <div class="bar-in">
+    <img src="signatures-assets/logo-foot.png" alt="AKAB">
+    <span class="title">Imago · Pubco Hub</span>
+  </div>
+</header>
+
+<div class="hero">
+  <div class="hero-in">
+    <div class="eyebrow">Signatures de courriel · Guide rapide</div>
+    <h1>Votre signature, <em>toujours à jour</em>, sans y penser.</h1>
+    <p>Une page pour comprendre : comment on crée les signatures, comment on les attribue, et ce qui se passe quand vous écrivez un courriel.</p>
+  </div>
+</div>
+
+<main>
+  <nav class="toc" aria-label="Sommaire">
+    <strong>Sommaire</strong>
+    <ol>
+      <li><a href="#s1">L’idée en 30 secondes</a></li>
+      <li><a href="#s2">Créer une signature</a></li>
+      <li><a href="#s3">Attribuer les signatures</a></li>
+      <li><a href="#s4">Qui peut modifier quoi ?</a></li>
+      <li><a href="#s5">Comment ma signature fonctionne</a></li>
+      <li><a href="#s6">Ça ne fonctionne pas ?</a></li>
+    </ol>
+  </nav>
+
+  <div>
+
+  <section id="s1">
+    <h2><span class="n">1</span>L’idée en 30 secondes</h2>
+    <ol class="steps">
+      <li><strong>Un modèle</strong> = le dessin de la signature (nom, titre, téléphones, logo, mention légale).</li>
+      <li><strong>Une affectation</strong> = qui reçoit quel modèle (tout le monde, un groupe, un service ou une personne).</li>
+      <li><strong>Le complément Outlook</strong> met la bonne signature <strong>tout seul</strong> dans chaque nouveau message et chaque réponse.</li>
+    </ol>
+    <p>Les informations de chaque personne viennent de son dossier Microsoft 365 et, si on le souhaite, de son <strong>profil Imago</strong>. Si une information change, la signature suit : plus de vieux numéros de téléphone.</p>
+  </section>
+
+  <section id="s2">
+    <h2><span class="n">2</span>Créer une signature <span style="font-weight:400;font-size:16px">(administrateur)</span></h2>
+    <ol class="steps">
+      <li>Ouvrez <strong>Gestion O365 → Signatures de courriel → Modèles</strong>, puis cliquez <strong>Nouveau modèle</strong>.</li>
+      <li>Donnez un nom clair (« Ventes », « Direction », « Réponses courtes ») et choisissez un point de départ.</li>
+      <li>Ajoutez des éléments : texte, lignes de contact, logo, bannière, mention légale. Glissez-les pour les réorganiser.</li>
+      <li>Pour afficher une information de la personne, utilisez le bouton <code>{ }</code> : par exemple <code>{{displayName}}</code> (nom) ou <code>{{jobTitle}}</code> (titre). Une ligne dont l’information est vide <strong>disparaît d’elle-même</strong>.</li>
+      <li>Choisissez une vraie personne dans « Aperçu pour » pour voir le résultat, puis <strong>Enregistrer</strong>.</li>
+    </ol>
+    <div class="note tip"><b>D’où viennent les informations ?</b> Dans le panneau du modèle, <strong>Source des données</strong> :
+      <ul>
+        <li><strong>Microsoft 365 seulement</strong> : l’annuaire de l’entreprise (réglage par défaut).</li>
+        <li><strong>Profil Imago seulement</strong> : ce que la personne a saisi dans <em>Mon profil</em>.</li>
+        <li><strong>Microsoft 365, sinon profil Imago</strong> : l’annuaire d’abord; si c’est vide, le profil.</li>
+        <li><strong>Profil Imago, sinon Microsoft 365</strong> : l’inverse.</li>
+      </ul>
+      « Choisir champ par champ » permet de régler chaque information séparément (par exemple le titre vient de Microsoft 365, mais le cellulaire vient du profil).
+    </div>
+  </section>
+
+  <section id="s3">
+    <h2><span class="n">3</span>Attribuer les signatures <span style="font-weight:400;font-size:16px">(administrateur)</span></h2>
+    <p>Allez dans l’onglet <strong>Affectations</strong> et créez une règle : <em>quel modèle</em>, <em>pour qui</em>, <em>pour quels messages</em> (nouveaux, réponses, ou les deux).</p>
+
+    <div class="two">
+      <div class="box">
+        <h3>Une signature pour plusieurs personnes</h3>
+        <p>Dans <strong>une seule règle</strong>, ajoutez autant de cibles que vous voulez : plusieurs groupes, services ou personnes, ou « Tout le monde ».</p>
+      </div>
+      <div class="box">
+        <h3>Plusieurs signatures différentes</h3>
+        <p>Créez <strong>plusieurs règles</strong>, chacune avec son modèle. Par exemple : « Direction » → groupe Direction; « Ventes » → service Ventes; « Standard » → tout le monde.</p>
+      </div>
+    </div>
+
+    <div class="note warn"><b>L’ordre compte.</b> Les règles sont lues de haut en bas et <strong>la première qui correspond gagne</strong>. Mettez les règles précises en haut (une personne, un groupe) et « Tout le monde » tout en bas. Une personne reçoit <strong>une seule signature par message</strong>, jamais deux en même temps.</div>
+
+    <div class="note info"><b>Une signature différente pour les réponses ?</b> Faites deux règles pour la même personne : l’une « Nouveaux messages » avec le modèle complet, l’autre « Réponses et transferts » avec un modèle court.</div>
+    <p>Pour vérifier avant d’annoncer, choisissez une personne dans l’aperçu de l’onglet Affectations : vous voyez exactement ce qu’elle recevra.</p>
+  </section>
+
+  <section id="s4">
+    <h2><span class="n">4</span>Qui peut modifier quoi ?</h2>
+    <div class="tw"><table>
+      <thead><tr><th>Je veux…</th><th>Droit nécessaire</th></tr></thead>
+      <tbody>
+        <tr><td>Créer des modèles et les attribuer</td><td>Gérer les signatures de courriel</td></tr>
+        <tr><td>Corriger le titre, les téléphones, l’adresse d’une personne (Gestion O365 → Utilisateurs)</td><td>Modifier les informations des utilisateurs <em>(ne donne pas accès aux licences ni aux comptes)</em></td></tr>
+        <tr><td>Gérer les comptes et les licences</td><td>Gérer les utilisateurs et leurs licences</td></tr>
+        <tr><td>Modifier mes propres informations de signature</td><td>Aucun droit : tout le monde, dans <strong>Mon profil</strong></td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section id="s5">
+    <h2><span class="n">5</span>Pour tous : comment ma signature fonctionne</h2>
+    <ol class="steps">
+      <li>J’écris un <strong>nouveau message</strong> ou une <strong>réponse</strong> dans Outlook.</li>
+      <li>Au bout de quelques secondes, <strong>ma signature apparaît</strong> au bas du message. Je n’ai rien à faire.</li>
+      <li>Si elle n’apparaît pas (ou si je l’ai effacée), je clique le bouton <strong>« Insérer la signature »</strong> dans le ruban du message.</li>
+    </ol>
+
+    <div class="two">
+      <div class="box">
+        <h3>Mon profil</h3>
+        <p>Cliquez sur <strong>votre nom en haut à droite → Mon profil</strong>. Vous y voyez toutes les informations que votre signature peut afficher : celles de Microsoft 365 (à gauche, lecture seule) et les vôtres (à droite, modifiables). Selon le modèle qui vous est attribué, la signature utilise l’une, l’autre, ou l’une puis l’autre.</p>
+      </div>
+      <div class="box">
+        <h3>Une information est fausse ?</h3>
+        <p>Si elle vient de Microsoft 365, demandez à la personne qui gère les utilisateurs de la corriger. Si elle vient de votre profil, corrigez-la vous-même dans <strong>Mon profil</strong>. Le changement apparaît en quelques minutes.</p>
+      </div>
+    </div>
+
+    <div class="note warn"><b>Une seule signature à la fois.</b> Retirez votre ancienne signature Outlook, sinon vous en aurez deux :
+      <ul>
+        <li><strong>Outlook Web</strong> : Paramètres → Courrier → Rédiger et répondre.</li>
+        <li><strong>Outlook de bureau</strong> : Fichier → Options → Courrier → Signatures.</li>
+        <li><strong>Téléphone</strong> : Paramètres → Signature.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="s6">
+    <h2><span class="n">6</span>Ça ne fonctionne pas ?</h2>
+    <div class="faq">
+      <details><summary>La signature n’apparaît pas du tout.</summary><p>Fermez complètement Outlook et rouvrez-le. Après l’installation du complément, comptez quelques minutes, parfois jusqu’à 24 heures. Essayez d’abord Outlook Web (outlook.office.com). Sinon, cliquez « Insérer la signature » : le message affiché aide votre administrateur à trouver la cause.</p></details>
+      <details><summary>J’ai deux signatures.</summary><p>Retirez votre ancienne signature Outlook (voir plus haut).</p></details>
+      <details><summary>Une information est vide ou fausse.</summary><p>Voir « Mon profil » ci-dessus, ou demandez la correction à votre administrateur.</p></details>
+      <details><summary>Sur mon téléphone, ça ne marche pas.</summary><p>Seule l’application <strong>Outlook</strong> est prise en charge (version à jour). Le courrier intégré du téléphone (Mail d’iPhone, Samsung Mail, Gmail) ne peut pas afficher la signature.</p></details>
+      <details><summary>La signature est différente dans une réponse.</summary><p>C’est normal si votre administrateur a prévu un modèle plus court pour les réponses.</p></details>
+    </div>
+  </section>
+
+  </div>
+</main>
+
+<footer>
+  <div class="in">
+    <img src="signatures-assets/logo-foot.png" alt="AKAB">
+    <span>Préparé par AKAB · <a href="https://akab.ca" style="color:#ffce1a">akab.ca</a></span>
+    <span class="sp"></span>
+    <span>Imago · Pubco Hub 2.0</span>
+  </div>
+</footer>
+
+</body>
+</html>

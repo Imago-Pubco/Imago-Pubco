@@ -37,7 +37,27 @@ export interface SigStyle {
   accent: string;
 }
 
+/**
+ * Where a placeholder takes its value from.
+ *  o365        — the Microsoft 365 directory only (a person with no value there gets nothing).
+ *  local       — what the person typed in their Imago profile only.
+ *  o365-local  — Microsoft 365, and the Imago profile when Microsoft 365 is empty.
+ *  local-o365  — the Imago profile, and Microsoft 365 when the profile is empty.
+ */
+export type SigSource = 'o365' | 'local' | 'o365-local' | 'local-o365';
+
+export const SIG_SOURCES: { key: SigSource; fr: string; en: string }[] = [
+  { key: 'o365', fr: 'Microsoft 365 seulement', en: 'Microsoft 365 only' },
+  { key: 'local', fr: 'Profil Imago seulement', en: 'Imago profile only' },
+  { key: 'o365-local', fr: 'Microsoft 365, sinon profil Imago', en: 'Microsoft 365, else Imago profile' },
+  { key: 'local-o365', fr: 'Profil Imago, sinon Microsoft 365', en: 'Imago profile, else Microsoft 365' },
+];
+
 export interface SigDesign {
+  /** Default source of every placeholder (Microsoft 365 only when absent). */
+  source?: SigSource;
+  /** Placeholders that follow another source than the default. */
+  fieldSource?: Partial<Record<keyof SigProfile, SigSource>>;
   style: SigStyle;
   /** 1 or 2 columns; the second column is shown to the right of the first. */
   columns: 1 | 2;
@@ -47,9 +67,21 @@ export interface SigDesign {
   right: SigBlock[];
   /** Full-width blocks under the columns (banner, legal text). */
   footer: SigBlock[];
+  /** Stackable sections. When present they replace columns / left / right / footer. */
+  sections?: SigSection[];
 }
 
-export type SigSlot = 'left' | 'right' | 'footer';
+/** A horizontal band of the signature with 1 to 3 columns; sections stack top to bottom. */
+export interface SigSection {
+  id: string;
+  columns: 1 | 2 | 3;
+  /** Widths in pixels of every column but the last (which takes the rest). */
+  widths?: number[];
+  cols: SigBlock[][];
+}
+
+/** A drop place: `sectionId:columnIndex`. */
+export type SigSlot = string;
 
 export interface SigTemplate {
   id: string;

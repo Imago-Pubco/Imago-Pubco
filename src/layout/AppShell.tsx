@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { NavLink, Route, Routes, useLocation, Navigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Home as HomeIcon, PanelLeftClose, PanelLeftOpen, Moon, Sun, LogOut, Menu, ChevronDown } from 'lucide-react';
+import { Home as HomeIcon, UserRound, PanelLeftClose, PanelLeftOpen, Moon, Sun, LogOut, Menu, ChevronDown } from 'lucide-react';
 import { useAuth } from '@/auth/AuthContext';
 import { useI18n } from '@/i18n';
 import { COMPLIANCE_SEGMENT } from '@/modules/compliance';
@@ -11,6 +11,7 @@ import { BrandLogo, BrandWordmark } from '@/branding/BrandLogo';
 import { RequirePermission } from '@/components/ui';
 import { Avatar } from '@/modules/admin/pages/Users';
 import { Home } from '@/pages/Home';
+import { ProfilePage } from '@/pages/Profile';
 import { WingTransition } from './WingTransition';
 import { SideModules } from './SideModules';
 import { HowItWorks } from '@/assistant/HowItWorks';
@@ -118,6 +119,7 @@ export function AppShell() {
           >
             <Routes location={location}>
               <Route path="/" element={<Home />} />
+              <Route path="/profile" element={<ProfilePage />} />
               {modules.map((m) => {
                 const C = m.component;
                 return (
@@ -330,6 +332,9 @@ function UserMenu({ compact }: { compact?: boolean }) {
               </div>
             </div>
 
+            <NavLink to="/profile" className="user-pop-item">
+              <UserRound size={16} /> {t('Mon profil', 'My profile')}
+            </NavLink>
             {userMenuModules.map((m) => {
               const Icon = m.icon;
               return (

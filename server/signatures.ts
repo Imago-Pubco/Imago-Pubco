@@ -11,9 +11,11 @@
 import { createPublicKey, randomBytes, verify as cryptoVerify } from 'node:crypto';
 import express, { type Request, type RequestHandler, type Response } from 'express';
 import type { O365Tenant } from '../src/modules/o365/types.ts';
-import { renderSignature, toProfile, IMAGE_PATH } from '../src/modules/o365/signatures/render.ts';
+import { renderSignature, mergeProfile, toProfile, IMAGE_PATH } from '../src/modules/o365/signatures/render.ts';
+import { SIG_VARIABLES } from '../src/modules/o365/signatures/types.ts';
+import type { User } from '../src/data/types.ts';
 import { pickTemplate, type ComposeKind } from '../src/modules/o365/signatures/resolve.ts';
-import type { SigRule, SigSettings, SigTemplate } from '../src/modules/o365/signatures/types.ts';
+import type { SigProfile, SigRule, SigSettings, SigTemplate } from '../src/modules/o365/signatures/types.ts';
 import { config } from './config.ts';
 import { sanitizeSigHtml } from './sigSanitize.ts';
 import * as db from './db.ts';
@@ -152,6 +154,76 @@ async function person(tenant: Tenant, id: string, fresh = false): Promise<Person
   return out;
 }
 
+/* ---------- The person's own (Imago) profile values ---------- */
+
+const LOCAL = 'o365.sigLocal';
+
+interface LocalDoc {
+  id: string; // the Imago user's id
+  fields: Partial<SigProfile>;
+  updatedAt: string;
+}
+
+/** Keeps only the known placeholders, as short trimmed text. */
+export function cleanLocal(body: unknown): Partial<SigProfile> {
+  const src = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
+  const out: Partial<SigProfile> = {};
+  for (const { key } of SIG_VARIABLES) {
+    const v = typeof src[key] === 'string' ? (src[key] as string).trim().slice(0, 200) : '';
+    if (v) out[key] = v;
+  }
+  return out;
+}
+
+const mailKey = (s: string | undefined | null) => (s ?? '').trim().toLowerCase();
+
+/** The Imago account that owns a Microsoft 365 address (by e-mail), if there is one. */
+async function imagoUserByMail(...addresses: (string | undefined)[]): Promise<User | undefined> {
+  const wanted = new Set(addresses.map(mailKey).filter(Boolean));
+  return (await db.listDocs<User>('users')).find((u) => u.active && wanted.has(mailKey(u.email)));
+}
+
+/** What the person typed in their Imago profile, found through their Microsoft 365 address. */
+async function localFor(mail: string, upn: string): Promise<Partial<SigProfile> | undefined> {
+  const iu = await imagoUserByMail(mail, upn);
+  return iu ? (await db.getDoc<LocalDoc>(LOCAL, iu.id))?.fields : undefined;
+}
+
+/** For the template editor's preview: Imago profile values by e-mail address. */
+export async function localByEmail(): Promise<Record<string, Partial<SigProfile>>> {
+  const [users, docs] = await Promise.all([db.listDocs<User>('users'), db.listDocs<LocalDoc>(LOCAL)]);
+  const byId = new Map(docs.map((d) => [d.id, d.fields]));
+  const out: Record<string, Partial<SigProfile>> = {};
+  for (const u of users) if (u.active && u.email && byId.has(u.id)) out[mailKey(u.email)] = byId.get(u.id)!;
+  return out;
+}
+
+/** "My profile": my own values, and what Microsoft 365 holds for the same address (when it is found). */
+export async function myProfile(user: User): Promise<{ email: string; local: Partial<SigProfile>; o365: SigProfile | null; tenant: string | null }> {
+  const local = (await db.getDoc<LocalDoc>(LOCAL, user.id))?.fields ?? {};
+  let found: { profile: SigProfile; tenant: string } | undefined;
+  if (config.o365.enabled && user.email) {
+    for (const t of await tenantsOf()) {
+      try {
+        found = { profile: toProfile(await o365.getUser(t.tenantId, user.email.trim().toLowerCase())), tenant: t.name };
+        break;
+      } catch {
+        /* not in this tenant */
+      }
+    }
+  }
+  return { email: user.email, local, o365: found?.profile ?? null, tenant: found?.tenant ?? null };
+}
+
+export async function saveMyProfile(user: User, body: unknown): Promise<Partial<SigProfile>> {
+  const fields = cleanLocal(body);
+  const doc: LocalDoc = { id: user.id, fields, updatedAt: new Date().toISOString() };
+  if (await db.getDoc(LOCAL, user.id)) await db.pool.query('update docs set data = $3::jsonb, updated_at = now() where collection = $1 and id = $2', [LOCAL, user.id, doc]);
+  else await db.insertDoc(LOCAL, doc);
+  people.clear();
+  return fields;
+}
+
 /* ---------- Building a signature ---------- */
 
 export interface BuiltSignature {
@@ -170,8 +242,11 @@ export async function buildSignature(tenant: Tenant, p: Person, kind: ComposeKin
     templates.filter((t) => t.tenant === tenant.id),
   );
   if (!hit) return { html: null, templateName: null, ruleId: null, groupsError: p.groupsError };
+  const d = hit.template.design;
+  const usesLocal = d.source && d.source !== 'o365' ? true : Object.values(d.fieldSource ?? {}).some((s) => s !== 'o365');
+  const profile = usesLocal ? mergeProfile(toProfile(p.user), await localFor(p.user.mail, p.user.userPrincipalName), d) : toProfile(p.user);
   return {
-    html: renderSignature(hit.template.design, toProfile(p.user), { baseUrl, sanitize: sanitizeSigHtml }),
+    html: renderSignature(d, profile, { baseUrl, sanitize: sanitizeSigHtml }),
     templateName: hit.template.name,
     ruleId: hit.rule.id,
     groupsError: p.groupsError,

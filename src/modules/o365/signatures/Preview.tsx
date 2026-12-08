@@ -3,6 +3,7 @@ import { ArrowDown, ArrowUp, Copy, Trash2 } from 'lucide-react';
 import { useI18n } from '@/i18n';
 import { BLOCK_LABELS } from './defaults';
 import { renderSignature, toProfile } from './render';
+import { slotBlocks } from './layout';
 import { cleanPreview, cleanRich } from './sanitizeClient';
 import type { SigDesign, SigProfile, SigSlot } from './types';
 
@@ -86,7 +87,7 @@ export function SignatureCanvas({
     if (!o || !slotEl) return null;
     const slot = slotEl.getAttribute('data-sig-slot') as SigSlot;
     const base = o.getBoundingClientRect();
-    const list = design[slot] ?? [];
+    const list = slotBlocks(design, slot);
     const blockEl = target.closest('[data-sig-block]') as HTMLElement | null;
     if (blockEl && slotEl.contains(blockEl)) {
       const i = list.findIndex((b) => b.id === blockEl.getAttribute('data-sig-block'));

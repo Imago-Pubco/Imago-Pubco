@@ -212,3 +212,37 @@ test('editor mode: blocks are selectable and empty ones show a placeholder; emai
   assert.match(edit, /\(Texte\)/);
   assert.doesNotMatch(renderSignature(d, profile, { sanitize: sanitizeSigHtml }), /data-sig-block/);
 });
+
+/* ---------- where a placeholder gets its value ---------- */
+
+test('source: Microsoft 365 only, local only, and each one falling back to the other when empty', async () => {
+  const { mergeProfile, toProfile } = await import('../src/modules/o365/signatures/render.ts');
+  const o = toProfile({ displayName: 'Marie', jobTitle: '', businessPhone: '514-111-1111' });
+  const local = { jobTitle: 'Directrice', businessPhone: '418-222-2222', department: 'Ventes' };
+  assert.equal(mergeProfile(o, local, {}).jobTitle, '', 'default is Microsoft 365 only');
+  assert.equal(mergeProfile(o, local, { source: 'local' }).businessPhone, '418-222-2222');
+  assert.equal(mergeProfile(o, local, { source: 'local' }).displayName, '', 'local only: no local value means nothing');
+  assert.equal(mergeProfile(o, local, { source: 'o365-local' }).jobTitle, 'Directrice');
+  assert.equal(mergeProfile(o, local, { source: 'o365-local' }).businessPhone, '514-111-1111');
+  assert.equal(mergeProfile(o, local, { source: 'local-o365' }).businessPhone, '418-222-2222');
+  assert.equal(mergeProfile(o, local, { source: 'local-o365' }).displayName, 'Marie');
+  const mixed = mergeProfile(o, local, { source: 'o365', fieldSource: { businessPhone: 'local' } });
+  assert.equal(mixed.businessPhone, '418-222-2222');
+  assert.equal(mixed.displayName, 'Marie');
+});
+
+test('sections: stacked, 1 to 3 columns, empty ones dropped from e-mail, old designs still render', async () => {
+  const { newSection, withSections, sectionsOf } = await import('../src/modules/o365/signatures/layout.ts');
+  const { newBlock } = await import('../src/modules/o365/signatures/defaults.ts');
+  const base = PRESETS[0].design();
+  const top = newSection(1, [[newBlock.text('TOP {{displayName}}')]]);
+  const mid = newSection(3, [[newBlock.text('A1')], [newBlock.text('B1')], [newBlock.text('C1')]]);
+  const empty = newSection(2);
+  const d = withSections(base, [top, mid, empty]);
+  const html = renderSignature(d, profile);
+  assert.ok(html.indexOf('TOP Marie') < html.indexOf('A1') && html.indexOf('A1') < html.indexOf('B1') && html.indexOf('B1') < html.indexOf('C1'));
+  assert.equal((html.match(/<td valign="top"/g) ?? []).length, 1 + 3);
+  const ed = renderSignature(d, profile, { editor: true });
+  assert.equal((ed.match(/data-sig-slot=/g) ?? []).length, 1 + 3 + 2);
+  assert.equal(sectionsOf(base).length, 2); // legacy design: main + footer
+});

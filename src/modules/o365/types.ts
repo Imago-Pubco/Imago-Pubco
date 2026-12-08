@@ -31,7 +31,7 @@ export interface O365User {
   department: string;
   officeLocation: string;
   mobilePhone: string;
-  /** Directory fields used by e-mail signatures (read-only here). */
+  /** Directory fields used by e-mail signatures. */
   businessPhone?: string;
   companyName?: string;
   street?: string;
@@ -50,7 +50,11 @@ export interface O365User {
 export type O365UserInput = Pick<
   O365User,
   'displayName' | 'givenName' | 'surname' | 'jobTitle' | 'department' | 'officeLocation' | 'mobilePhone' | 'usageLocation' | 'accountEnabled'
-> & { userPrincipalName?: string; password?: string };
+> &
+  Partial<Pick<O365User, 'businessPhone' | 'companyName' | 'street' | 'city' | 'state' | 'postalCode' | 'country'>> & { userPrincipalName?: string; password?: string };
+
+/** The profile fields an e-mail signature can use: the ones a person with only the “edit user information” right may change. */
+export const PROFILE_KEYS = ['displayName', 'givenName', 'surname', 'jobTitle', 'department', 'officeLocation', 'mobilePhone', 'businessPhone', 'companyName', 'street', 'city', 'state', 'postalCode', 'country'] as const;
 
 /** Exchange mail contact (external address shown in the global address list). */
 export interface O365Contact {
