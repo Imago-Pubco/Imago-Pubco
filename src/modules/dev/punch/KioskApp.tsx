@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { CheckCircle2, Delete, ShieldAlert } from 'lucide-react';
 import { HOUR_THRESHOLDS, formatDuration } from './engine.ts';
 import { FaceCheck, type FaceCheckResult } from './FaceCheck';
-import { KIND_LABEL, STATUS_LABEL, clockOf, clockSecondsOf, kioskApi, type KioskView } from './api.ts';
+import { KIND_LABEL, PunchApiError, STATUS_LABEL, clockOf, clockSecondsOf, kioskApi, type KioskView } from './api.ts';
 import type { PunchKind } from './types.ts';
 import './punch.css';
 
@@ -174,7 +174,8 @@ export function KioskApp() {
   const [activeCode, setActiveCode] = useState('');
   const [step, setStep] = useState<Step>({ name: 'code' });
   const [error, setError] = useState<{ text: string; id: number } | null>(null);
-  const [offline, setOffline] = useState(false);
+  /** Why the server cannot be used: unreachable, or this tablet is not recognised (online kiosk without its key). */
+  const [offline, setOffline] = useState<string | null>(null);
 
   const skew = useRef(0); // server time − device time (the iPad clock can be off)
   const lastTouch = useRef(Date.now());
@@ -198,9 +199,9 @@ export function KioskApp() {
       kioskApi.now().then(
         (r) => {
           skew.current = Date.parse(r.now) - Date.now();
-          setOffline(false);
+          setOffline(null);
         },
-        () => setOffline(true),
+        (e: unknown) => setOffline(e instanceof PunchApiError && e.status === 401 ? e.message : 'Serveur de pointage injoignable'),
       );
     sync();
     const s = window.setInterval(sync, 20_000);
@@ -466,7 +467,7 @@ export function KioskApp() {
           ))}
         </div>
         <div className="pc-error" role="alert">
-          {error?.text ?? (offline ? 'Serveur de pointage injoignable' : ' ')}
+          {error?.text ?? offline ?? ' '}
         </div>
         <div className="pc-keypad">
           {KEYS.map((k) =>

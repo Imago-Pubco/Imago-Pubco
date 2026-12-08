@@ -8,7 +8,8 @@ import crypto from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import type { OutboxMessage, PunchEmployee, PunchEvent, PunchSettings, WeekSchedule } from '../../src/modules/dev/punch/types.ts';
 
-export const DATA_DIR = path.resolve(import.meta.dirname, '../../data');
+/** data/ in the project; online, a Docker volume (PUNCH_DATA_DIR) so the punches survive updates. */
+export const DATA_DIR = process.env.PUNCH_DATA_DIR ? path.resolve(process.env.PUNCH_DATA_DIR) : path.resolve(import.meta.dirname, '../../data');
 fs.mkdirSync(DATA_DIR, { recursive: true });
 
 const db = new DatabaseSync(path.join(DATA_DIR, 'punch.sqlite'));
@@ -100,6 +101,20 @@ export function accessKey(): string {
 export function renewAccessKey(): string {
   const key = crypto.randomBytes(24).toString('base64url');
   db.prepare("INSERT INTO settings (key, value) VALUES ('_accessKey', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(JSON.stringify(key));
+  return key;
+}
+
+/** Key of the tablet kiosk (online): carried by the kiosk link, sent with each kiosk call. Created on first use. */
+export function kioskKey(): string {
+  const r = db.prepare("SELECT value FROM settings WHERE key = '_kioskKey'").get() as { value: string } | undefined;
+  if (r) return JSON.parse(r.value) as string;
+  return renewKioskKey();
+}
+
+/** New kiosk key: the tablet must open the new kiosk link. */
+export function renewKioskKey(): string {
+  const key = crypto.randomBytes(24).toString('base64url');
+  db.prepare("INSERT INTO settings (key, value) VALUES ('_kioskKey', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(JSON.stringify(key));
   return key;
 }
 

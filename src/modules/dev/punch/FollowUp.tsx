@@ -99,7 +99,10 @@ export function FollowUp() {
     load();
   };
 
-  const kioskUrl = state?.kioskUrls[0] ?? 'https://localhost:8443/';
+  const kioskUrl = state?.kioskUrls[0] ?? '/pointage/';
+  // Online, Imago's pages may not use the camera: the reference photo is taken on the punch card's own page, in a new tab.
+  const startEnroll = (e: PunchEmployee) =>
+    state?.online ? window.open(new URL(`${state.faceSetupUrl}&e=${encodeURIComponent(e.id)}`, window.location.origin).href, '_blank', 'noopener') : setEnrolling(e);
 
   return (
     <Page wide>
@@ -122,16 +125,18 @@ export function FollowUp() {
       {error && (
         <div className="card card-pad pc-offline">
           <strong>Serveur de pointage non disponible.</strong> {error}
-          <p className="muted" style={{ margin: '6px 0 0' }}>
-            Dans un terminal, à la racine du projet : <code>npm run pointage</code> (construit la borne et démarre le serveur https sur le port 8443).
-          </p>
+          {import.meta.env.DEV && (
+            <p className="muted" style={{ margin: '6px 0 0' }}>
+              Dans un terminal, à la racine du projet : <code>npm run pointage</code> (construit la borne et démarre le serveur https sur le port 8443).
+            </p>
+          )}
         </div>
       )}
 
       {state && (
         <>
           <div className="pc-grid pc-grid-top">
-            <KioskCard state={state} />
+            <KioskCard state={state} act={act} />
           </div>
 
           <div className="card" style={{ marginTop: 16 }}>
@@ -198,7 +203,7 @@ export function FollowUp() {
                               className="pc-tag pc-tag-warn pc-tag-btn"
                               onClick={(ev) => {
                                 ev.stopPropagation();
-                                setEnrolling(e);
+                                startEnroll(e);
                               }}
                             >
                               Prendre la photo de référence
@@ -268,7 +273,7 @@ export function FollowUp() {
                 events={state.events.filter((e) => e.employeeId === sel.id)}
                 act={act}
                 onEdit={() => setEditing(sel)}
-                onEnroll={() => setEnrolling(sel)}
+                onEnroll={() => startEnroll(sel)}
               />
             ) : null;
           })()}
@@ -320,7 +325,40 @@ export function FollowUp() {
 
 type Act = (fn: () => Promise<unknown>, ok?: string) => Promise<void>;
 
-function KioskCard({ state }: { state: AdminState }) {
+function KioskCard({ state, act }: { state: AdminState; act: Act }) {
+  const toast = useToast();
+  if (state.online) {
+    // Full address even when the server's APP_URL is not set (the link is then relative).
+    const link = new URL(state.kioskUrls[0] ?? '/pointage/', window.location.origin).href;
+    return (
+      <div className="card card-pad">
+        <h3 style={{ marginTop: 0 }}>Borne iPad</h3>
+        <p className="muted" style={{ marginTop: 0 }}>
+          Lien de la borne, à ouvrir <b>une seule fois</b> dans Safari sur l'iPad. Il fonctionne sur n'importe quel Wi-Fi, et sans compte Imago : il contient la clé
+          de la tablette.
+        </p>
+        <div className="pc-link-box">
+          <input className="input mono" readOnly value={link} onFocus={(e) => e.target.select()} />
+          <button className="btn" onClick={() => navigator.clipboard.writeText(link).then(() => toast('Lien copié'))}>
+            Copier
+          </button>
+          <button
+            className="btn btn-ghost"
+            onClick={() =>
+              window.confirm('Créer un nouveau lien de borne ? L’iPad devra ouvrir le nouveau lien : l’ancien ne fonctionnera plus.') &&
+              act(() => adminApi.renewKioskKey(), 'Nouveau lien de borne créé')
+            }
+          >
+            Nouveau lien
+          </button>
+        </div>
+        <p className="muted" style={{ fontSize: 13, marginBottom: 0 }}>
+          Sur l'iPad : ouvrez le lien, puis « Partager → Sur l'écran d'accueil » (la borne s'ouvre en plein écran, sa clé incluse). Pour la bloquer sur la borne :
+          Réglages › Accessibilité › Accès guidé, puis triple-clic sur le bouton latéral. Ne partagez pas ce lien : il permet de pointer.
+        </p>
+      </div>
+    );
+  }
   const lan = state.kioskUrls.slice(1);
   return (
     <div className="card card-pad">

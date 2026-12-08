@@ -17,6 +17,7 @@ import { broadcast } from './events.ts';
 import { syncMailbox } from './mailbox.ts';
 import { initialise } from './seed.ts';
 import { serveCommands, serveManifest, serveSignatureImage, sigCors } from './signatures.ts';
+import { configurePunch, punchApp, startPunch } from './punch/app.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const dist = path.resolve(here, '../dist');
@@ -69,6 +70,23 @@ app.use('/api/sig', sigCors);
 app.use(loadSession);
 app.use('/api', apiRouter());
 
+// Punch card (Système 1): the iPad kiosk and its API under /pointage. The kiosk opens with its own link (key in
+// ?borne=…), with no Imago account; the admin API needs an Imago session with the Punch card right.
+configurePunch({
+  online: true,
+  publicUrl: () => `${config.appUrl}/pointage`,
+  kioskUrls: (key) => [`${config.appUrl}/pointage/?borne=${key}`],
+  adminAllowed: (req) => !!req.auth?.can('dev.punchcard'),
+});
+app.use(
+  '/pointage',
+  (_req, res, next) => {
+    res.setHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=()'); // the kiosk's photo check
+    next();
+  },
+  punchApp,
+);
+
 // Outlook add-in: the manifest is generated (it carries this server's address); the add-in's own files are in public/addin.
 app.get('/addin/manifest.xml', serveManifest);
 app.get('/addin/commands.js', serveCommands(path.join(dist, 'addin', 'commands.js')));
@@ -108,6 +126,7 @@ async function start() {
   }
 
   startSalesMailboxTimer();
+  startPunch();
 
   const server = app.listen(config.port, () => {
     console.log(`[imago] listening on :${config.port}`);

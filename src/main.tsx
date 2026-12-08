@@ -26,6 +26,11 @@ const ready = !BROWSER_BACKEND
       await seed.ensureSeeded();
       await Promise.all([est.ensureEstimatingSeeded(), cmp.ensureComplianceSeeded(), it.ensureItAccess(), o365.ensureO365Seeded(), align.ensureAlignSeeded(), sales.ensureSalesSeeded()]);
       await rh.ensureRhAccess();
+      // Local dev convenience: with VITE_DEV_AUTOLOGIN=1 in .env.local (never committed), the dev server opens
+      // signed in as the demo administrator. Dev server only: never in a build.
+      if (import.meta.env.DEV && import.meta.env.VITE_DEV_AUTOLOGIN === '1' && !localStorage.getItem('imago:session')) {
+        localStorage.setItem('imago:session', 'u_admin');
+      }
       // Sandbox preview (built by the Sandbox runner, demo data only): open signed in, with exactly the rights of the
       // person who made the request, so they land in the app but can only open what their real access allows. Every
       // demo account is switched off, so nobody can sign in as the demo administrator instead. Browser backend only.

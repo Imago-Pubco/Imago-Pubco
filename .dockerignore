@@ -7,3 +7,5 @@ dist
 !.env.example
 *.log
 .local
+dist-pointage
+data

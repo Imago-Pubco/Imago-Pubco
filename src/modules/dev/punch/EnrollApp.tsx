@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { CheckCircle2 } from 'lucide-react';
 import { FaceCheck } from './FaceCheck';
+import { PUNCH_API } from './api.ts';
 import './punch.css';
 
 type Info = { name: string; firstName: string; hasFace: boolean; photo: string | null };
@@ -17,7 +18,7 @@ export function EnrollApp() {
   const [phase, setPhase] = useState<Phase>({ name: 'loading' });
 
   useEffect(() => {
-    fetch(`/punch-api/enroll/info?k=${encodeURIComponent(k)}&e=${encodeURIComponent(e)}`)
+    fetch(`${PUNCH_API}/enroll/info?k=${encodeURIComponent(k)}&e=${encodeURIComponent(e)}`)
       .then(async (r) => {
         const body = await r.json();
         if (!r.ok) throw new Error(body.error ?? 'Lien invalide');
@@ -27,7 +28,7 @@ export function EnrollApp() {
   }, [k, e]);
 
   const save = async (info: Info, descriptor: number[], photo: string) => {
-    const r = await fetch('/punch-api/enroll', {
+    const r = await fetch(`${PUNCH_API}/enroll`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ k, e, descriptor, photo }),

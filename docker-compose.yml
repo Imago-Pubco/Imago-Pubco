@@ -31,6 +31,8 @@ services:
     # updater (deploy/imago-update.sh). Created by deploy/install-updater.sh.
     volumes:
       - ./.update:/app/update
+      # Punch card (pointage): employees, punches and e-mails (SQLite). Kept across updates.
+      - punch_data:/app/punch-data
     depends_on:
       db:
         condition: service_healthy
@@ -66,3 +68,4 @@ services:
 volumes:
   db_data:
   sandbox_data:
+  punch_data:

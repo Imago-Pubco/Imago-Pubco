@@ -1,10 +1,9 @@
 {
   "name": "Pointage Pubco",
   "short_name": "Pointage",
-  "start_url": "/",
   "display": "fullscreen",
   "orientation": "any",
   "background_color": "#0f172a",
   "theme_color": "#0f172a",
-  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" }]
+  "icons": [{ "src": "/pointage/favicon.svg", "sizes": "any", "type": "image/svg+xml" }]
 }

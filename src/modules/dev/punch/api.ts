@@ -1,6 +1,7 @@
 /**
- * Calls to the punch server (server/punch). Same path everywhere: the kiosk is served by that server,
- * and the Imago admin page reaches it through the Vite proxy (/punch-api → https://localhost:8443).
+ * Calls to the punch card API (server/punch/app.ts), always under /pointage/punch-api:
+ *  - online, Imago serves it itself (https://<Imago>/pointage);
+ *  - in development, the local punch server (npm run pointage), reached through the Vite proxy (/pointage).
  */
 import type { OutboxMessage, PunchEmployee, PunchEvent, PunchKind, PunchSettings, WeekSchedule, WeekSummary } from './types.ts';
 
@@ -13,23 +14,46 @@ export class PunchApiError extends Error {
   }
 }
 
+export const PUNCH_API = '/pointage/punch-api';
+
+/**
+ * Key of the tablet kiosk: in its link (?borne=…), kept in the URL so « Sur l'écran d'accueil » keeps it,
+ * and saved on the tablet in case the page is reopened without it.
+ */
+export function kioskKey(): string {
+  const fromUrl = new URLSearchParams(window.location.search).get('borne');
+  try {
+    if (fromUrl) localStorage.setItem('pointage:borne', fromUrl);
+    return fromUrl ?? localStorage.getItem('pointage:borne') ?? '';
+  } catch {
+    return fromUrl ?? '';
+  }
+}
+
 async function call<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
   let res: Response;
+  const headers: Record<string, string> = { 'X-Imago': '1' };
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  if (path.startsWith('/kiosk/')) headers['X-Kiosk-Key'] = kioskKey();
   try {
-    res = await fetch('/punch-api' + path, {
-      method,
-      headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
-    });
+    res = await fetch(PUNCH_API + path, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined, credentials: 'same-origin' });
   } catch {
     throw new PunchApiError(0, 'Serveur de pointage injoignable');
   }
-  if (!res.ok) {
-    let msg = res.status === 502 || res.status === 504 ? 'Serveur de pointage arrêté (lancez npm run pointage)' : res.statusText;
-    try {
-      msg = ((await res.json()) as { error?: string }).error ?? msg;
-    } catch {
-      /* no JSON body */
+  const json = (res.headers.get('Content-Type') ?? '').includes('application/json');
+  if (!res.ok || !json) {
+    let msg =
+      res.status === 502 || res.status === 504 || (res.ok && !json)
+        ? 'Le serveur de pointage ne répond pas (en local : lancez npm run pointage)'
+        : res.status === 401 && !path.startsWith('/kiosk/')
+          ? 'Session Imago expirée : reconnectez-vous'
+          : res.statusText;
+    if (json) {
+      try {
+        msg = ((await res.json()) as { error?: string }).error ?? msg;
+      } catch {
+        /* no JSON body */
+      }
     }
     throw new PunchApiError(res.status, msg);
   }
@@ -65,7 +89,12 @@ export interface AdminState {
   weekStart: string;
   settings: PunchSettings;
   mail: { enabled: boolean; user: string };
+  /** Kiosk links: online, the one link to open on the tablet (it carries the kiosk key); locally, the LAN addresses. */
   kioskUrls: string[];
+  /** Served online by Imago (true) or by the local punch server (false). */
+  online: boolean;
+  /** Face setup page for an employee (add &e=<id>): used online, where Imago's own pages block the camera. */
+  faceSetupUrl: string;
   /** Protected live follow-up link for the administrator. */
   followUpLink: string;
   employees: PunchEmployee[];
@@ -98,6 +127,7 @@ export const adminApi = {
   resendMail: (id: string) => call<OutboxMessage>(`/admin/mails/${id}/resend`, 'POST'),
   sendDigest: () => call<{ ok: true }>('/admin/digest', 'POST'),
   renewKey: () => call<{ followUpLink: string }>('/admin/renew-key', 'POST'),
+  renewKioskKey: () => call<{ kioskUrls: string[] }>('/admin/renew-kiosk-key', 'POST'),
 };
 
 /* ---------- labels ---------- */

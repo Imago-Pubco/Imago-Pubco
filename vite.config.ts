@@ -13,7 +13,7 @@ export default defineConfig({
     proxy: {
       '/api': 'http://localhost:8080',
       // Punch card server (npm run pointage): self-signed HTTPS, local only.
-      '/punch-api': { target: 'https://localhost:8443', secure: false },
+      '/pointage': { target: 'https://localhost:8443', secure: false },
     },
   },
 });

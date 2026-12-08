@@ -4,7 +4,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
-RUN npm run build && npx tsc -p server
+RUN npm run build && npx vite build --config vite.pointage.config.ts && npx tsc -p server
 
 # --- Runtime stage: Node serves the API and the built front end ---
 FROM node:24-alpine
@@ -13,6 +13,10 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 COPY --from=build /app/dist ./dist
+# Punch card kiosk (served at /pointage); its punches live in the punch_data volume.
+COPY --from=build /app/dist-pointage ./dist-pointage
+RUN mkdir -p /app/punch-data && chown node:node /app/punch-data
+ENV PUNCH_DATA_DIR=/app/punch-data
 COPY server ./server
 # The server reuses shared types, permissions and reference data from src/.
 COPY src ./src
