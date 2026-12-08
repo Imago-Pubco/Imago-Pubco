@@ -1213,8 +1213,8 @@ export const HELP_A: HelpTopic[] = [
   /* ------------------------------------------------------------------ development */
   {
     id: 'dev.punch-card',
-    module: 'dev',
-    path: '/dev/punch-card',
+    module: 'punchcard',
+    path: '/punch-card',
     permission: 'dev.punchcard',
     title: bi('Punch card (en développement)', 'Punch card (in development)'),
     summary: bi(

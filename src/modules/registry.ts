@@ -16,12 +16,11 @@ import { alignModule } from './align';
 import { toolsModule } from './tools';
 import { pmModule } from './tools/pm';
 import { adminModule } from './admin';
-import { devModule } from './dev';
+import { punchCardModule } from './dev';
 import { sandboxModule } from './sandbox';
 import { databaseModule } from './database';
-import { testModule } from './test';
 
-export const modules: ModuleDef[] = [alignModule, o365Module, rhModule, accountingModule, salesModule, estimatingModule, databaseModule, workOrdersModule, shippingModule, testModule, pmModule, devModule, toolsModule, itModule, sandboxModule, adminModule];
+export const modules: ModuleDef[] = [alignModule, o365Module, rhModule, accountingModule, salesModule, estimatingModule, databaseModule, workOrdersModule, shippingModule, pmModule, punchCardModule, toolsModule, itModule, sandboxModule, adminModule];
 
 export function canAccessModule(module: ModuleDef, can: (permission: string) => boolean): boolean {
   return module.entryPermission === undefined || can(module.entryPermission);
