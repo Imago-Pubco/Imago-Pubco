@@ -1,8 +1,10 @@
 import { useMemo, useState } from 'react';
-import { KeyRound, Plus, Search, Trash2 } from 'lucide-react';
+import { FileDown, KeyRound, Plus, Search, Trash2 } from 'lucide-react';
 import { useAuth } from '@/auth/AuthContext';
 import { logAudit } from '@/data/stores';
 import { useI18n } from '@/i18n';
+import { useBranding } from '@/branding/BrandingContext';
+import { openLicenseReport } from '../licenseReport';
 import { Page } from '@/components/Page';
 import { Empty, Modal, PageHeader, useToast } from '@/components/ui';
 import { o365 } from '../connector';
@@ -15,7 +17,9 @@ export function Licenses() {
 }
 
 function LicensesFor({ tenant }: { tenant: O365Tenant }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
+  const toast = useToast();
+  const { branding } = useBranding();
   const lic = useTenantData(tenant.id, (id) => o365.listLicenses(id, true));
   const [open, setOpen] = useState<O365License | null>(null);
 
@@ -27,7 +31,20 @@ function LicensesFor({ tenant }: { tenant: O365Tenant }) {
         eyebrow={tenant.name}
         title={t('Licences', 'Licenses')}
         subtitle={t('Licences payantes seulement. Cliquez sur une licence pour voir à qui elle est attribuée.', 'Paid licenses only. Click a license to see who it is assigned to.')}
-        actions={<ReloadButton onClick={lic.reload} loading={lic.loading} />}
+        actions={
+          <>
+            <button
+              className="btn"
+              disabled={!rows.length}
+              onClick={() => {
+                if (!openLicenseReport({ tenant, lang, appName: branding.appName, logo: branding.logoStyle === 'normal' ? branding.logo : null, licenses: rows })) toast(t('Autorisez les fenêtres contextuelles pour exporter.', 'Allow pop-ups to export.'));
+              }}
+            >
+              <FileDown size={15} /> {t('Exporter en PDF', 'Export PDF')}
+            </button>
+            <ReloadButton onClick={lic.reload} loading={lic.loading} />
+          </>
+        }
       />
       {lic.error ? (
         <ErrorBox message={lic.error} onRetry={lic.reload} />
@@ -81,7 +98,8 @@ function LicensesFor({ tenant }: { tenant: O365Tenant }) {
 }
 
 function Holders({ tenant, license, onChanged }: { tenant: O365Tenant; license: O365License; onChanged: () => void }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
+  const { branding } = useBranding();
   const { user: me, can } = useAuth();
   const toast = useToast();
   const manage = can('o365.users.manage');
@@ -124,8 +142,18 @@ function Holders({ tenant, license, onChanged }: { tenant: O365Tenant; license: 
 
   return (
     <div className="stack">
-      <div className="muted small">
+      <div className="row row-wrap">
+      <div className="muted small spacer">
         {t(`${used} utilisateur(s) sur ${license.total} licence(s) · ${available} disponible(s)`, `${used} user(s) of ${license.total} license(s) · ${available} available`)}
+      </div>
+        <button
+          className="btn btn-sm"
+          onClick={() => {
+            if (!openLicenseReport({ tenant, lang, appName: branding.appName, logo: branding.logoStyle === 'normal' ? branding.logo : null, license, holders: holders.data ?? [] })) toast(t('Autorisez les fenêtres contextuelles pour exporter.', 'Allow pop-ups to export.'));
+          }}
+        >
+          <FileDown size={14} /> {t('Exporter en PDF', 'Export PDF')}
+        </button>
       </div>
       {manage && (
         <div className="row row-wrap">
