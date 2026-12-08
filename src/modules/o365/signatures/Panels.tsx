@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { ArrowDown, ArrowUp, Copy, Trash2 } from 'lucide-react';
 import { useI18n } from '@/i18n';
 import { THEMES, applyTheme, hasTheme, newBlock, removeTheme } from './defaults';
@@ -25,33 +24,6 @@ export function fieldBlock(key: keyof SigProfile): SigBlock {
     default:
       return newBlock.text(text);
   }
-}
-
-/** Every field in the directory, as chips that can be clicked (added to the signature) or dragged onto it. */
-export function FieldChips({ onPick, onDragField }: { onPick: (key: keyof SigProfile) => void; onDragField: (key: keyof SigProfile | null) => void }) {
-  const { lang, t } = useI18n();
-  return (
-    <div className="sg-chips" aria-label={t('Champs', 'Fields')}>
-      {SIG_VARIABLES.map((v) => (
-        <button
-          key={v.key}
-          type="button"
-          className="sg-chip"
-          draggable
-          title={t('Cliquer pour ajouter, ou glisser dans la signature', 'Click to add, or drag into the signature')}
-          onClick={() => onPick(v.key)}
-          onDragStart={(e) => {
-            e.dataTransfer.effectAllowed = 'copy';
-            e.dataTransfer.setData('text/plain', v.key);
-            onDragField(v.key);
-          }}
-          onDragEnd={() => onDragField(null)}
-        >
-          {lang === 'fr' ? v.fr : v.en}
-        </button>
-      ))}
-    </div>
-  );
 }
 
 /* ---------- Style tab ---------- */
@@ -213,18 +185,15 @@ export function DataPanel({
   change,
   profile,
   onPick,
-  onDragField,
 }: {
   design: SigDesign;
   change: Change;
   profile: Partial<SigProfile>;
   onPick: (key: keyof SigProfile) => void;
-  onDragField: (key: keyof SigProfile | null) => void;
 }) {
   const { t, lang } = useI18n();
   const base: SigSource = design.source ?? 'o365';
   const used = usedFields(design);
-  const [all, setAll] = useState(false);
   const name = (s: SigSource) => {
     const o = SIG_SOURCES.find((x) => x.key === s)!;
     return lang === 'fr' ? o.fr : o.en;
@@ -236,25 +205,45 @@ export function DataPanel({
       else delete next[key];
       return { ...d, fieldSource: Object.keys(next).length ? next : undefined };
     }, true);
-  const rows = SIG_VARIABLES.filter((v) => all || used.includes(v.key) || design.fieldSource?.[v.key]);
+  const rows = SIG_VARIABLES.filter((v) => used.includes(v.key) || design.fieldSource?.[v.key]);
 
   return (
     <div className="stack">
-      <div className="field">
-        <span>{t('1. D’où viennent les informations ?', '1. Where does the information come from?')}</span>
-        <div className="sg-sources" role="radiogroup">
+      <label className="field">
+        <span>{t('D’où viennent les informations ?', 'Where does the information come from?')}</span>
+        <select className="select" value={base} onChange={(e) => change((d) => ({ ...d, source: e.target.value as SigSource }), true)}>
           {SIG_SOURCES.map((s) => (
-            <button key={s.key} type="button" role="radio" aria-checked={base === s.key} className={`sg-source ${base === s.key ? 'on' : ''}`} onClick={() => change((d) => ({ ...d, source: s.key }), true)}>
-              <strong>{name(s.key)}</strong>
-              <span>{lang === 'fr' ? SOURCE_HELP[s.key].fr : SOURCE_HELP[s.key].en}</span>
-            </button>
+            <option key={s.key} value={s.key}>
+              {name(s.key)}
+            </option>
           ))}
-        </div>
-      </div>
+        </select>
+        <span className="faint small" style={{ fontWeight: 400 }}>
+          {lang === 'fr' ? SOURCE_HELP[base].fr : SOURCE_HELP[base].en}
+        </span>
+      </label>
+
+      <label className="field">
+        <span>{t('Ajouter un champ à la signature', 'Add a field to the signature')}</span>
+        <select
+          className="select"
+          value=""
+          onChange={(e) => {
+            if (e.target.value) onPick(e.target.value as keyof SigProfile);
+          }}
+        >
+          <option value="">{t('+ Choisir un champ…', '+ Choose a field…')}</option>
+          {SIG_VARIABLES.map((v) => (
+            <option key={v.key} value={v.key}>
+              {lang === 'fr' ? v.fr : v.en}
+            </option>
+          ))}
+        </select>
+      </label>
 
       <div className="field">
-        <span>{t('2. Champs de cette signature', '2. Fields in this signature')}</span>
-        {rows.length === 0 && <div className="faint small">{t('Aucun champ utilisé pour l’instant. Ajoutez-en ci-dessous.', 'No field used yet. Add some below.')}</div>}
+        <span>{t('Champs utilisés (source différente possible)', 'Fields in use (a different source is possible)')}</span>
+        {rows.length === 0 && <div className="faint small">{t('Aucun champ utilisé pour l’instant.', 'No field used yet.')}</div>}
         <div className="sg-fieldrows">
           {rows.map((v) => {
             const value = String(profile[v.key] ?? '').trim();
@@ -277,15 +266,6 @@ export function DataPanel({
             );
           })}
         </div>
-        <button type="button" className="btn btn-sm" style={{ alignSelf: 'flex-start' }} onClick={() => setAll(!all)}>
-          {all ? t('Seulement les champs utilisés', 'Used fields only') : t('Afficher tous les champs', 'Show all fields')}
-        </button>
-      </div>
-
-      <div className="field">
-        <span>{t('3. Ajouter un champ à la signature', '3. Add a field to the signature')}</span>
-        <FieldChips onPick={onPick} onDragField={onDragField} />
-        <div className="faint small">{t('Cliquez sur un champ, ou glissez-le à l’endroit voulu.', 'Click a field, or drag it where you want it.')}</div>
       </div>
     </div>
   );

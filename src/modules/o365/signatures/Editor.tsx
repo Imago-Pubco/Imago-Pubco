@@ -15,7 +15,7 @@ import { mergeProfile, toProfile } from './render';
 import { WithTenant, errMsg, useTenantData } from '../ui';
 import type { O365Tenant } from '../types';
 import { BLOCK_LABELS, PALETTE, SAMPLE_PROFILE, blockOfType, newId } from './defaults';
-import { allSlots, findBlock, mapBlocks, moveItem, newSection, parseSlot, sectionsOf, setColumns, setSlotBlocks, slotId, slotBlocks, withSections } from './layout';
+import { allSlots, findBlock, mapBlocks, moveItem, newSection, sectionsOf, setColumns, setSlotBlocks, slotId, slotBlocks, withSections } from './layout';
 import { SignatureCanvas, type SectionActions } from './Preview';
 import { DataPanel, SectionPanel, StylePanel, fieldBlock } from './Panels';
 import { SigRichEditor } from './SigRichEditor';
@@ -237,13 +237,6 @@ function EditorFor({ tenant }: { tenant: O365Tenant }) {
   };
 
   const sections = sectionsOf(design);
-  const slotLabel = (s: SigSlot) => {
-    const { section, col } = parseSlot(s);
-    const i = sections.findIndex((x) => x.id === section);
-    const multi = (sections[i]?.columns ?? 1) > 1;
-    return `${t('Section', 'Section')} ${i + 1}${multi ? ` · ${t('Colonne', 'Column')} ${col + 1}` : ''}`;
-  };
-  const visibleSlots = allSlots(design);
 
   const dropSection = (targetId: string, after: boolean) => {
     const dr = drag.current;
@@ -446,26 +439,6 @@ function EditorFor({ tenant }: { tenant: O365Tenant }) {
                 <div className="stack">
               <div className="row">
                 <strong className="sg-title">{label(sel.block.type)}</strong>
-                {visibleSlots.length > 1 && (
-                  <select
-                    className="select input-sm"
-                    title={t('Emplacement', 'Placement')}
-                    value={sel.slot}
-                    onChange={(e) => {
-                      const to = e.target.value as SigSlot;
-                      change((d) => {
-                        const f = find(d, sel.block.id)!;
-                        return setSlot(setSlot(d, f.slot, slotBlocks(d, f.slot).filter((x) => x.id !== sel.block.id)), to, [...slotBlocks(d, to), f.block]);
-                      }, true);
-                    }}
-                  >
-                    {visibleSlots.map((s) => (
-                      <option key={s} value={s}>
-                        {slotLabel(s)}
-                      </option>
-                    ))}
-                  </select>
-                )}
               </div>
               <BlockFields block={sel.block} onChange={updateBlock} />
               {sel.block.type !== 'spacer' && sel.block.type !== 'divider' && <CommonOptions block={sel.block} onChange={updateBlock} />}
@@ -484,7 +457,7 @@ function EditorFor({ tenant }: { tenant: O365Tenant }) {
                 </div>
               ))}
             {tab === 'style' && <StylePanel description={description} design={design} setDescription={(v) => (setDescription(v), setDirty(true))} change={change} />}
-            {tab === 'data' && <DataPanel design={design} change={change} profile={profile} onPick={(key) => addBlock('text', undefined, fieldBlock(key))} onDragField={(key) => (drag.current = key ? { kind: 'field', key } : null)} />}
+            {tab === 'data' && <DataPanel design={design} change={change} profile={profile} onPick={(key) => addBlock('text', undefined, fieldBlock(key))} />}
           </div>
         </aside>
       </div>
@@ -529,14 +502,9 @@ function CommonOptions({ block, onChange }: { block: SigBlock; onChange: (b: Sig
   );
 }
 
-/** A text field with quick buttons to insert directory fields. */
-const QUICK: (keyof SigProfile)[] = ['displayName', 'jobTitle', 'mail', 'businessPhone', 'mobilePhone', 'companyName'];
+/** A text field with a drop-down to insert a directory field. */
 function VarField({ value, onChange, multiline, placeholder }: { value: string; onChange: (v: string) => void; multiline?: boolean; placeholder?: string }) {
   const { t, lang } = useI18n();
-  const name = (k: keyof SigProfile) => {
-    const v = SIG_VARIABLES.find((x) => x.key === k)!;
-    return lang === 'fr' ? v.fr : v.en;
-  };
   return (
     <div className="stack" style={{ gap: 8 }}>
       {multiline ? (
@@ -544,29 +512,21 @@ function VarField({ value, onChange, multiline, placeholder }: { value: string; 
       ) : (
         <input className="input" value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
       )}
-      <div className="sg-chips">
-        <span className="small muted">{t('Insérer :', 'Insert:')}</span>
-        {QUICK.map((k) => (
-          <button key={k} type="button" className="sg-chip" onClick={() => onChange(`${value}{{${k}}}`)}>
-            {name(k)}
-          </button>
+      <select
+        className="select"
+        value=""
+        aria-label={t('Insérer un champ', 'Insert a field')}
+        onChange={(e) => {
+          if (e.target.value) onChange(`${value}{{${e.target.value}}}`);
+        }}
+      >
+        <option value="">{t('+ Insérer un champ (nom, courriel…)', '+ Insert a field (name, e-mail…)')}</option>
+        {SIG_VARIABLES.map((v) => (
+          <option key={v.key} value={v.key}>
+            {lang === 'fr' ? v.fr : v.en}
+          </option>
         ))}
-        <select
-          className="select input-sm sg-chip-more"
-          value=""
-          aria-label={t('Autres champs', 'More fields')}
-          onChange={(e) => {
-            if (e.target.value) onChange(`${value}{{${e.target.value}}}`);
-          }}
-        >
-          <option value="">{t('Autres…', 'More…')}</option>
-          {SIG_VARIABLES.filter((v) => !QUICK.includes(v.key)).map((v) => (
-            <option key={v.key} value={v.key}>
-              {name(v.key)}
-            </option>
-          ))}
-        </select>
-      </div>
+      </select>
     </div>
   );
 }
