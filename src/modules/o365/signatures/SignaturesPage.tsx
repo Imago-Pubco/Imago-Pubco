@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowDown, ArrowUp, BookOpen, Copy, Pencil, PenLine, Plus, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, BookOpen, Copy, Pencil, PenLine, Plus, ShieldCheck, Trash2, X } from 'lucide-react';
 import { useAuth } from '@/auth/AuthContext';
 import { uid, useCollection } from '@/data/db';
 import { logAudit } from '@/data/stores';
@@ -14,6 +14,7 @@ import { DeployTab, GUIDE_URL } from './DeployTab';
 import { PRESETS, SAMPLE_PROFILE } from './defaults';
 import { SignatureHtml, SignaturePreview } from './Preview';
 import { sigRules, sigTemplates } from './stores';
+import { validateRules, type RuleIssue } from './validate';
 import type { SigApplies, SigRule, SigTarget, SigTemplate } from './types';
 
 export function SignaturesPage() {
@@ -241,6 +242,17 @@ function Rules({ tenant }: { tenant: O365Tenant }) {
   const groups = useTenantData(tenant.id, o365.sigGroups);
   const departments = useMemo(() => [...new Set((users.data ?? []).map((u) => u.department).filter(Boolean))].sort(), [users.data]);
 
+  const [issues, setIssues] = useState<RuleIssue[] | null>(null);
+  const validate = () =>
+    setIssues(
+      validateRules(rules, templates, {
+        users: users.data?.map((u) => ({ id: u.id, displayName: u.displayName, department: u.department, accountEnabled: u.accountEnabled })),
+        groups: groups.data?.map((g) => ({ id: g.id })),
+      }),
+    );
+  const errors = issues?.filter((i) => i.level === 'error').length ?? 0;
+  const warns = issues?.filter((i) => i.level === 'warn').length ?? 0;
+
   const add = async () => {
     if (!templates.length) return toast(t('Créez d’abord un modèle.', 'Create a template first.'), 'err');
     const row: SigRule = { id: uid('sr_'), tenant: tenant.id, templateId: templates[0].id, targets: [{ kind: 'all' }], appliesTo: 'both', order: Math.max(0, ...rules.map((r) => r.order)) + 1, enabled: true };
@@ -267,6 +279,33 @@ function Rules({ tenant }: { tenant: O365Tenant }) {
           'Rules are read top to bottom: the first one that includes the person (and the message type) wins. Put specific rules (one person, one group) above general ones (everyone).',
         )}
       </div>
+
+      <div className="row row-wrap">
+        <button className="btn" onClick={validate}>
+          <ShieldCheck size={16} /> {t('Valider les règles', 'Check the rules')}
+        </button>
+        <span className="small muted">{t('Vérifie les erreurs et les règles qui se contredisent.', 'Looks for errors and rules that contradict each other.')}</span>
+      </div>
+      {issues && (
+        <div className={`card card-pad stack sig-check ${errors ? 'err' : warns ? 'warn' : 'ok'}`}>
+          <strong>
+            {!issues.length
+              ? t('✔ Tout est en ordre : aucune erreur, aucune contradiction.', '✔ All good: no errors, no contradictions.')
+              : t(`${errors} erreur(s), ${warns} avertissement(s), ${issues.length - errors - warns} remarque(s)`, `${errors} error(s), ${warns} warning(s), ${issues.length - errors - warns} note(s)`)}
+          </strong>
+          {issues.map((i, k) => (
+            <div key={k} className="row" style={{ alignItems: 'flex-start', gap: 8 }}>
+              <span className={`badge ${i.level === 'error' ? 'badge-err' : i.level === 'warn' ? 'badge-warn' : ''}`}>{i.level === 'error' ? t('Erreur', 'Error') : i.level === 'warn' ? t('Attention', 'Warning') : t('Info', 'Info')}</span>
+              <span className="small">{t(i.fr, i.en)}</span>
+            </div>
+          ))}
+          <div>
+            <button className="btn btn-ghost btn-sm" onClick={() => setIssues(null)}>
+              {t('Fermer', 'Close')}
+            </button>
+          </div>
+        </div>
+      )}
 
       {rules.length ? (
         rules.map((r, i) => (

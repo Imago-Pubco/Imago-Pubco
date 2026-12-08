@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
-  AlignCenter, AlignLeft, AlignRight, ArrowDown, ArrowLeft, ArrowUp, Columns2, Columns3, Copy, GripVertical, Rows3, Image as ImageIcon, Minus, MoveVertical, Phone, Plus, Redo2, Save, Scale, Settings2, Share2, Trash2, Type, Undo2, Upload,
+  AlignCenter, AlignLeft, AlignRight, ArrowLeft, Braces, Image as ImageIcon, Minus, MoveVertical, Phone, Plus, Redo2, Save, Scale, Share2, Trash2, Type, Undo2, Upload,
 } from 'lucide-react';
 import { useAuth } from '@/auth/AuthContext';
 import { logAudit } from '@/data/stores';
@@ -14,18 +14,19 @@ import { loadAllLocal } from './localProfile';
 import { mergeProfile, toProfile } from './render';
 import { WithTenant, errMsg, useTenantData } from '../ui';
 import type { O365Tenant } from '../types';
-import { BLOCK_LABELS, PALETTE, SAMPLE_PROFILE, THEMES, applyTheme, blockOfType, hasTheme, newId, removeTheme } from './defaults';
-import { MAX_COLS, allSlots, findBlock, mapBlocks, moveItem, newSection, parseSlot, sectionsOf, setColumns, setSlotBlocks, slotBlocks, withSections } from './layout';
-import { SignatureCanvas } from './Preview';
+import { BLOCK_LABELS, PALETTE, SAMPLE_PROFILE, blockOfType, newId } from './defaults';
+import { allSlots, findBlock, mapBlocks, moveItem, newSection, parseSlot, sectionsOf, setColumns, setSlotBlocks, slotId, slotBlocks, withSections } from './layout';
+import { SignatureCanvas, type SectionActions } from './Preview';
+import { DataPanel, SectionPanel, StylePanel, fieldBlock } from './Panels';
 import { SigRichEditor } from './SigRichEditor';
 import { sigTemplates } from './stores';
-import { SIG_FONTS, SIG_NETWORKS, SIG_SOURCES, SIG_VARIABLES, type SigAlign, type SigSource, type SigBlock, type SigBlockType, type SigDesign, type SigIcon, type SigLinkKind, type SigProfile, type SigSection, type SigSlot } from './types';
+import { SIG_NETWORKS, SIG_VARIABLES, type SigAlign, type SigBlock, type SigBlockType, type SigDesign, type SigIcon, type SigLinkKind, type SigProfile, type SigSlot } from './types';
 
 export function SignatureEditor() {
   return <WithTenant>{(tenant) => <EditorFor tenant={tenant} />}</WithTenant>;
 }
 
-type Drag = { kind: 'new'; type: SigBlockType } | { kind: 'move'; slot: SigSlot; id: string } | { kind: 'section'; columns: 1 | 2 | 3 };
+type Drag = { kind: 'new'; type: SigBlockType } | { kind: 'move'; slot: SigSlot; id: string } | { kind: 'section'; columns: 1 | 2 | 3 } | { kind: 'sectionMove'; id: string } | { kind: 'field'; key: keyof SigProfile };
 
 function find(d: SigDesign, id: string | null): { slot: SigSlot; index: number; block: SigBlock } | undefined {
   return (id && findBlock(d, id)) || undefined;
@@ -45,6 +46,8 @@ function EditorFor({ tenant }: { tenant: O365Tenant }) {
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
+  const [secSel, setSecSel] = useState<string | null>(null);
+  const [tab, setTab] = useState<'sel' | 'style' | 'data'>('sel');
   const loaded = useRef('');
   const users = useTenantData(tenant.id, o365.listUsers);
   const [sampleId, setSampleId] = useState('');
@@ -131,6 +134,16 @@ function EditorFor({ tenant }: { tenant: O365Tenant }) {
   };
 
   const sel = find(design, selected);
+  const selectBlock = (id: string | null) => {
+    setSelected(id);
+    setSecSel(null);
+    if (id) setTab('sel');
+  };
+  const selectSection = (id: string | null) => {
+    setSecSel(id);
+    setSelected(null);
+    if (id) setTab('sel');
+  };
   const setSlot = setSlotBlocks;
   const updateBlock = (b: SigBlock) => change((d) => mapBlocks(d, (list) => list.map((x) => (x.id === b.id ? b : x))));
   const remove = (blockId: string) => {
@@ -161,23 +174,28 @@ function EditorFor({ tenant }: { tenant: O365Tenant }) {
   };
 
   /** Adds a new block after the selected one (or at the end of the first column) and selects it. */
-  const addBlock = (type: SigBlockType, at?: { slot: SigSlot; index: number }) => {
-    const b = blockOfType(type);
-    const target = at ?? (sel ? { slot: sel.slot, index: sel.index + 1 } : { slot: allSlots(design)[0], index: slotBlocks(design, allSlots(design)[0]).length });
+  const addBlock = (type: SigBlockType, at?: { slot: SigSlot; index: number }, made?: SigBlock) => {
+    const b = made ?? blockOfType(type);
+    const target = at ?? (sel ? { slot: sel.slot, index: sel.index + 1 } : (() => {
+      const first = secSel ? slotId(secSel, 0) : allSlots(design)[0];
+      return { slot: first, index: slotBlocks(design, first).length };
+    })());
     change((d) => {
       const list = [...slotBlocks(d, target.slot)];
       list.splice(target.index, 0, b);
       return setSlot(d, target.slot, list);
     }, true);
-    setSelected(b.id);
+    selectBlock(b.id);
   };
 
   /** Adds an empty section after the given one (or at the end). */
   const addSection = (columns: 1 | 2 | 3, after?: string) => {
     const s = newSection(columns);
+    selectSection(s.id);
     change((d) => {
       const list = sectionsOf(d);
-      const i = after ? list.findIndex((x) => x.id === after) : -1;
+      const target = after ?? secSel;
+      const i = target ? list.findIndex((x) => x.id === target) : -1;
       const next = [...list];
       next.splice(i < 0 ? next.length : i + 1, 0, s);
       return withSections(d, next);
@@ -189,7 +207,8 @@ function EditorFor({ tenant }: { tenant: O365Tenant }) {
     drag.current = null;
     if (!dr) return;
     if (dr.kind === 'new') return addBlock(dr.type, { slot, index });
-    if (dr.kind === 'section') return addSection(dr.columns, parseSlot(slot).section);
+    if (dr.kind === 'field') return addBlock('text', { slot, index }, fieldBlock(dr.key));
+    if (dr.kind !== 'move') return;
     change((d) => {
       const from = find(d, dr.id);
       if (!from) return d;
@@ -225,6 +244,79 @@ function EditorFor({ tenant }: { tenant: O365Tenant }) {
     return `${t('Section', 'Section')} ${i + 1}${multi ? ` · ${t('Colonne', 'Column')} ${col + 1}` : ''}`;
   };
   const visibleSlots = allSlots(design);
+
+  const dropSection = (targetId: string, after: boolean) => {
+    const dr = drag.current;
+    drag.current = null;
+    if (!dr) return;
+    if (dr.kind === 'section') {
+      const created = newSection(dr.columns);
+      change((d) => {
+        const list = sectionsOf(d);
+        const i = list.findIndex((x) => x.id === targetId);
+        const n = [...list];
+        n.splice(i < 0 ? n.length : i + (after ? 1 : 0), 0, created);
+        return withSections(d, n);
+      }, true);
+      selectSection(created.id);
+    } else if (dr.kind === 'sectionMove') {
+      change((d) => {
+        const list = sectionsOf(d);
+        const moving = list.find((x) => x.id === dr.id);
+        if (!moving || dr.id === targetId) return d;
+        const rest = list.filter((x) => x.id !== dr.id);
+        const j = rest.findIndex((x) => x.id === targetId);
+        rest.splice(j < 0 ? rest.length : j + (after ? 1 : 0), 0, moving);
+        return withSections(d, rest);
+      }, true);
+    }
+  };
+
+  const secOps: SectionActions = {
+    move: (id, dir) =>
+      change((d) => {
+        const l = sectionsOf(d);
+        const i = l.findIndex((x) => x.id === id);
+        return i < 0 ? d : withSections(d, moveItem(l, i, i + dir));
+      }, true),
+    duplicate: (id) => {
+      const src = sections.find((x) => x.id === id);
+      if (!src) return;
+      const copy = newSection(src.columns, src.cols.map((c) => c.map((b) => ({ ...b, id: newId() }) as SigBlock)));
+      copy.widths = src.widths;
+      change((d) => {
+        const l = sectionsOf(d);
+        const n = [...l];
+        n.splice(l.findIndex((x) => x.id === id) + 1, 0, copy);
+        return withSections(d, n);
+      }, true);
+      selectSection(copy.id);
+    },
+    remove: (id) => {
+      change((d) => {
+        const l = sectionsOf(d);
+        return l.length < 2 ? d : withSections(d, l.filter((x) => x.id !== id));
+      }, true);
+      setSecSel(null);
+    },
+    setColumns: (id, n) => change((d) => withSections(d, sectionsOf(d).map((x) => (x.id === id ? setColumns(x, n) : x))), true),
+    resize: (id, col, w, first) =>
+      change(
+        (d) =>
+          withSections(
+            d,
+            sectionsOf(d).map((x) =>
+              x.id === id ? { ...x, widths: Array.from({ length: x.columns - 1 }, (_, j) => (j === col ? Math.min(Math.max(w, 40), 600) : x.widths?.[j] ?? 140)) } : x,
+            ),
+          ),
+        first,
+      ),
+    add: (n) => addSection(n),
+  };
+  const dragKind = () => {
+    const k = drag.current?.kind;
+    return !k ? null : k === 'section' || k === 'sectionMove' ? 'section' : k === 'field' ? 'field' : 'block';
+  };
   const label = (ty: SigBlockType) => (lang === 'fr' ? BLOCK_LABELS[ty].fr : BLOCK_LABELS[ty].en);
 
   const tools: Record<SigBlockType, React.ReactNode> = {
@@ -270,6 +362,7 @@ function EditorFor({ tenant }: { tenant: O365Tenant }) {
 
       <div className="sg-body">
         <nav className="sg-tools" aria-label={t('Éléments', 'Elements')}>
+          <div className="sg-tools-h">{t('Contenu', 'Content')}</div>
           {PALETTE.map((ty) => (
             <button
               key={ty}
@@ -290,7 +383,11 @@ function EditorFor({ tenant }: { tenant: O365Tenant }) {
               <span>{label(ty).replace(/ \(.*\)/, '')}</span>
             </button>
           ))}
-          <div className="sg-tools-sep" title={t('Sections', 'Sections')} />
+          <button type="button" className="sg-tool" title={t('Champs de l’annuaire : nom, courriel, téléphone…', 'Directory fields: name, e-mail, phone…')} onClick={() => setTab('data')}>
+            <Braces size={18} />
+            <span>{t('Champs (nom, courriel…)', 'Fields (name, e-mail…)')}</span>
+          </button>
+          <div className="sg-tools-h">{t('Sections', 'Sections')}</div>
           {([1, 2, 3] as const).map((n) => (
             <button
               key={n}
@@ -306,34 +403,47 @@ function EditorFor({ tenant }: { tenant: O365Tenant }) {
               onDragEnd={() => (drag.current = null)}
               onClick={() => addSection(n)}
             >
-              {n === 1 ? <Rows3 size={18} /> : n === 2 ? <Columns2 size={18} /> : <Columns3 size={18} />}
-              <span>{t(`Section ${n} col.`, `${n}-col section`)}</span>
+              <span className={`sg-glyph g${n}`}>
+                {Array.from({ length: n }, (_, i) => (
+                  <i key={i} />
+                ))}
+              </span>
+              <span>{t(`${n} colonne${n > 1 ? 's' : ''}`, `${n} column${n > 1 ? 's' : ''}`)}</span>
             </button>
           ))}
-          <span className="spacer" />
-          <button type="button" className={`sg-tool ${!selected ? 'on' : ''}`} title={t('Style général', 'General style')} onClick={() => setSelected(null)}>
-            <Settings2 size={18} />
-            <span>{t('Style', 'Style')}</span>
-          </button>
         </nav>
 
-        <section className="sg-stage" onClick={(e) => e.target === e.currentTarget && setSelected(null)}>
+        <section className="sg-stage" onClick={(e) => e.target === e.currentTarget && selectBlock(null)}>
           <SignatureCanvas
             design={design}
             profile={profile}
             selectedId={selected}
             selected={sel ? { index: sel.index, count: slotBlocks(design, sel.slot).length } : null}
-            onSelect={setSelected}
-            canDrop={() => !!drag.current}
+            onSelect={selectBlock}
+            sectionId={secSel}
+            onSelectSection={selectSection}
+            dragKind={dragKind}
             onDropAt={dropAt}
+            onDropSection={dropSection}
             onDragBlock={(bid) => (drag.current = bid && find(design, bid) ? { kind: 'move', slot: find(design, bid)!.slot, id: bid } : null)}
+            onDragSection={(sid) => (drag.current = sid ? { kind: 'sectionMove', id: sid } : null)}
             actions={{ move: (dir) => sel && move(sel.block.id, dir), duplicate: () => sel && duplicate(sel.block.id), remove: () => sel && remove(sel.block.id) }}
+            sectionActions={secOps}
           />
         </section>
 
         <aside className="sg-props">
-          {sel ? (
-            <div className="stack">
+          <div className="sg-tabs" role="tablist">
+            {([['sel', t('Sélection', 'Selection')], ['style', t('Style', 'Style')], ['data', t('Données', 'Data')]] as const).map(([k, name]) => (
+              <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>
+                {name}
+              </button>
+            ))}
+          </div>
+          <div className="sg-props-body">
+            {tab === 'sel' &&
+              (sel ? (
+                <div className="stack">
               <div className="row">
                 <strong className="sg-title">{label(sel.block.type)}</strong>
                 {visibleSlots.length > 1 && (
@@ -360,245 +470,24 @@ function EditorFor({ tenant }: { tenant: O365Tenant }) {
               <BlockFields block={sel.block} onChange={updateBlock} />
               {sel.block.type !== 'spacer' && sel.block.type !== 'divider' && <CommonOptions block={sel.block} onChange={updateBlock} />}
             </div>
-          ) : (
-            <GeneralStyle description={description} design={design} setDescription={(v) => (setDescription(v), setDirty(true))} change={change} />
-          )}
+              ) : secSel ? (
+                <SectionPanel design={design} id={secSel} actions={secOps} />
+              ) : (
+                <div className="sg-empty">
+                  <strong>{t('Rien de sélectionné', 'Nothing selected')}</strong>
+                  <ul>
+                    <li>{t('Cliquez sur un texte, une image ou une ligne de la signature pour le modifier.', 'Click a text, picture or line in the signature to edit it.')}</li>
+                    <li>{t('Cliquez dans une zone vide ou sur le numéro à gauche pour modifier une section.', 'Click an empty area, or the number on the left, to edit a section.')}</li>
+                    <li>{t('Glissez un élément depuis la colonne de gauche vers la signature.', 'Drag an element from the left column onto the signature.')}</li>
+                    <li>{t('Onglet « Données » : choisir les champs et d’où ils viennent.', '“Data” tab: pick the fields and where they come from.')}</li>
+                  </ul>
+                </div>
+              ))}
+            {tab === 'style' && <StylePanel description={description} design={design} setDescription={(v) => (setDescription(v), setDirty(true))} change={change} />}
+            {tab === 'data' && <DataPanel design={design} change={change} profile={profile} onPick={(key) => addBlock('text', undefined, fieldBlock(key))} onDragField={(key) => (drag.current = key ? { kind: 'field', key } : null)} />}
+          </div>
         </aside>
       </div>
-    </div>
-  );
-}
-
-/* ---------- sections ---------- */
-
-/** The stack of sections: add, reorder (drag or arrows), change columns and widths, duplicate, delete. */
-function SectionsPanel({ design, change }: { design: SigDesign; change: (fn: (d: SigDesign) => SigDesign, forcePush?: boolean) => void }) {
-  const { t } = useI18n();
-  const sections = sectionsOf(design);
-  const dragId = useRef<string | null>(null);
-  const [over, setOver] = useState<string | null>(null);
-  const set = (fn: (list: SigSection[]) => SigSection[]) => change((d) => withSections(d, fn(sectionsOf(d))), true);
-  const patch = (id: string, p: Partial<SigSection>) => set((l) => l.map((s) => (s.id === id ? { ...s, ...p } : s)));
-  const count = (s: SigSection) => s.cols.reduce((n, c) => n + c.length, 0);
-
-  return (
-    <div className="field">
-      <span>{t('Sections', 'Sections')}</span>
-      <div className="sg-sections">
-        {sections.map((s, i) => (
-          <div
-            key={s.id}
-            className={`sg-section ${over === s.id ? 'over' : ''}`}
-            draggable
-            onDragStart={(e) => {
-              if ((e.target as HTMLElement).closest('input,select')) return e.preventDefault();
-              dragId.current = s.id;
-              e.dataTransfer.effectAllowed = 'move';
-              e.dataTransfer.setData('text/plain', s.id);
-            }}
-            onDragOver={(e) => {
-              if (!dragId.current) return;
-              e.preventDefault();
-              setOver(s.id);
-            }}
-            onDragLeave={() => setOver((o) => (o === s.id ? null : o))}
-            onDrop={(e) => {
-              e.preventDefault();
-              const from = sections.findIndex((x) => x.id === dragId.current);
-              dragId.current = null;
-              setOver(null);
-              if (from >= 0 && from !== i) set((l) => moveItem(l, from, i));
-            }}
-            onDragEnd={() => {
-              dragId.current = null;
-              setOver(null);
-            }}
-          >
-            <div className="sg-section-head">
-              <GripVertical size={15} className="sg-grip" />
-              <strong>{t('Section', 'Section')} {i + 1}</strong>
-              <span className="faint small">{count(s)} {t('élément(s)', 'item(s)')}</span>
-              <span className="spacer" />
-              <button type="button" className="btn btn-ghost btn-icon btn-sm" title={t('Monter', 'Move up')} disabled={i === 0} onClick={() => set((l) => moveItem(l, i, i - 1))}>
-                <ArrowUp size={14} />
-              </button>
-              <button type="button" className="btn btn-ghost btn-icon btn-sm" title={t('Descendre', 'Move down')} disabled={i === sections.length - 1} onClick={() => set((l) => moveItem(l, i, i + 1))}>
-                <ArrowDown size={14} />
-              </button>
-              <button type="button" className="btn btn-ghost btn-icon btn-sm" title={t('Dupliquer', 'Duplicate')} onClick={() => set((l) => {
-                const copy = newSection(s.columns, s.cols.map((c) => c.map((b) => ({ ...b, id: newId() }) as SigBlock)));
-                copy.widths = s.widths;
-                const n = [...l];
-                n.splice(i + 1, 0, copy);
-                return n;
-              })}>
-                <Copy size={14} />
-              </button>
-              <button type="button" className="btn btn-ghost btn-icon btn-sm" title={t('Supprimer', 'Delete')} disabled={sections.length === 1} onClick={() => set((l) => l.filter((x) => x.id !== s.id))}>
-                <Trash2 size={14} />
-              </button>
-            </div>
-            <div className="sg-section-body">
-              <div className="sg-seg" role="group" aria-label={t('Colonnes', 'Columns')}>
-                {([1, 2, 3] as const).map((n) => (
-                  <button key={n} type="button" className={s.columns === n ? 'on' : ''} onClick={() => s.columns !== n && set((l) => l.map((x) => (x.id === s.id ? setColumns(x, n) : x)))}>
-                    {n} {n === 1 ? t('colonne', 'column') : t('colonnes', 'columns')}
-                  </button>
-                ))}
-              </div>
-              {s.columns > 1 && (
-                <div className="sg-widths">
-                  {Array.from({ length: s.columns - 1 }, (_, k) => (
-                    <label key={k} className="field">
-                      <span>{t('Largeur colonne', 'Column')} {k + 1} (px)</span>
-                      <input
-                        className="input"
-                        type="number"
-                        min={40}
-                        max={600}
-                        value={s.widths?.[k] ?? 140}
-                        onChange={(e) => patch(s.id, { widths: Array.from({ length: s.columns - 1 }, (_, j) => (j === k ? Number(e.target.value) || 140 : s.widths?.[j] ?? 140)) })}
-                      />
-                    </label>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-        ))}
-        <div className="row row-wrap">
-          {([1, 2, 3] as const).slice(0, MAX_COLS).map((n) => (
-            <button key={n} type="button" className="btn btn-sm" onClick={() => set((l) => [...l, newSection(n)])}>
-              <Plus size={14} /> {t(`Section ${n} col.`, `${n}-col section`)}
-            </button>
-          ))}
-        </div>
-        <div className="faint small">{t('Glissez les sections pour les réordonner. Glissez aussi du texte ou une image d’une colonne à l’autre.', 'Drag sections to reorder them. You can also drag text or images from one column to another.')}</div>
-      </div>
-    </div>
-  );
-}
-
-/* ---------- general style ---------- */
-
-function GeneralStyle({
-  description,
-  design,
-  setDescription,
-  change,
-}: {
-  description: string;
-  design: SigDesign;
-  setDescription: (v: string) => void;
-  change: (fn: (d: SigDesign) => SigDesign) => void;
-}) {
-  const { t, lang } = useI18n();
-  return (
-    <div className="stack">
-      <strong>{t('Style général', 'General style')}</strong>
-      <label className="field">
-        <span>{t('Description (interne)', 'Description (internal)')}</span>
-        <input className="input" value={description} onChange={(e) => setDescription(e.target.value)} />
-      </label>
-      <div className="field">
-        <span>{t('Thème', 'Theme')}</span>
-        <div className="sg-themes">
-          {THEMES.map((th) => (
-            <button key={th.key} type="button" className="sg-theme" title={lang === 'fr' ? th.fr : th.en} onClick={() => change((d) => applyTheme(d, th, lang === 'fr' ? 'fr' : 'en'))}>
-              <span style={{ background: th.bg }}>{th.emoji}</span>
-            </button>
-          ))}
-          {hasTheme(design) && (
-            <button type="button" className="btn btn-sm" onClick={() => change((d) => removeTheme(d))}>
-              {t('Retirer', 'Remove')}
-            </button>
-          )}
-        </div>
-      </div>
-      <label className="field">
-        <span>{t('Police', 'Font')}</span>
-        <select className="select" value={design.style.font} onChange={(e) => change((d) => ({ ...d, style: { ...d.style, font: e.target.value } }))}>
-          {SIG_FONTS.map((f) => (
-            <option key={f}>{f}</option>
-          ))}
-        </select>
-      </label>
-      <label className="field">
-        <span>{t('Taille du texte (px)', 'Text size (px)')}</span>
-        <input className="input" type="number" min={10} max={20} value={design.style.size} onChange={(e) => change((d) => ({ ...d, style: { ...d.style, size: Number(e.target.value) || 13 } }))} />
-      </label>
-      <div className="row row-wrap">
-        <label className="field">
-          <span>{t('Couleur du texte', 'Text colour')}</span>
-          <input className="input sig-color" type="color" value={design.style.color} onChange={(e) => change((d) => ({ ...d, style: { ...d.style, color: e.target.value } }))} />
-        </label>
-        <label className="field">
-          <span>{t('Couleur d’accent', 'Accent colour')}</span>
-          <input className="input sig-color" type="color" value={design.style.accent} onChange={(e) => change((d) => ({ ...d, style: { ...d.style, accent: e.target.value } }))} />
-        </label>
-      </div>
-      <SectionsPanel design={design} change={change} />
-      <SourceSettings design={design} change={change} />
-      <div className="small muted">
-        {t('Données de l’annuaire : ', 'Directory fields: ')}
-        {SIG_VARIABLES.map((v) => (
-          <code key={v.key} className="sig-var" title={lang === 'fr' ? v.fr : v.en}>{`{{${v.key}}}`}</code>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-/* ---------- where the placeholders get their values ---------- */
-
-function SourceSettings({ design, change }: { design: SigDesign; change: (fn: (d: SigDesign) => SigDesign, forcePush?: boolean) => void }) {
-  const { t, lang } = useI18n();
-  const [open, setOpen] = useState(false);
-  const base: SigSource = design.source ?? 'o365';
-  const label = (s: SigSource) => {
-    const o = SIG_SOURCES.find((x) => x.key === s)!;
-    return lang === 'fr' ? o.fr : o.en;
-  };
-  const setField = (key: keyof SigProfile, v: string) =>
-    change((d) => {
-      const next = { ...(d.fieldSource ?? {}) };
-      if (v) next[key] = v as SigSource;
-      else delete next[key];
-      return { ...d, fieldSource: Object.keys(next).length ? next : undefined };
-    });
-  const overrides = Object.keys(design.fieldSource ?? {}).length;
-  return (
-    <div className="stack" style={{ gap: 8 }}>
-      <label className="field">
-        <span>{t('Source des données', 'Data source')}</span>
-        <select className="select" value={base} onChange={(e) => change((d) => ({ ...d, source: e.target.value as SigSource }), true)}>
-          {SIG_SOURCES.map((s) => (
-            <option key={s.key} value={s.key}>{lang === 'fr' ? s.fr : s.en}</option>
-          ))}
-        </select>
-      </label>
-      <div className="faint small">
-        {t('« Profil Imago » = ce que chaque personne saisit dans Mon profil. « Sinon » = utilisé seulement quand la première source est vide.', '“Imago profile” = what each person types in My profile. “Else” = used only when the first source is empty.')}
-      </div>
-      <button type="button" className="btn btn-sm" style={{ alignSelf: 'flex-start' }} onClick={() => setOpen(!open)}>
-        {open ? t('Masquer', 'Hide') : t('Choisir champ par champ', 'Choose field by field')}
-        {overrides > 0 && ` (${overrides})`}
-      </button>
-      {open && (
-        <div className="stack" style={{ gap: 6 }}>
-          {SIG_VARIABLES.map((v) => (
-            <label key={v.key} className="row" style={{ gap: 8 }}>
-              <span className="small spacer">{lang === 'fr' ? v.fr : v.en}</span>
-              <select className="select input-sm" style={{ maxWidth: 210 }} value={design.fieldSource?.[v.key] ?? ''} onChange={(e) => setField(v.key, e.target.value)}>
-                <option value="">{t('Comme le défaut', 'Same as default')} ({label(base)})</option>
-                {SIG_SOURCES.map((s) => (
-                  <option key={s.key} value={s.key}>{lang === 'fr' ? s.fr : s.en}</option>
-                ))}
-              </select>
-            </label>
-          ))}
-        </div>
-      )}
     </div>
   );
 }
@@ -640,31 +529,44 @@ function CommonOptions({ block, onChange }: { block: SigBlock; onChange: (b: Sig
   );
 }
 
-/** A text field with a "insert variable" menu. */
+/** A text field with quick buttons to insert directory fields. */
+const QUICK: (keyof SigProfile)[] = ['displayName', 'jobTitle', 'mail', 'businessPhone', 'mobilePhone', 'companyName'];
 function VarField({ value, onChange, multiline, placeholder }: { value: string; onChange: (v: string) => void; multiline?: boolean; placeholder?: string }) {
   const { t, lang } = useI18n();
+  const name = (k: keyof SigProfile) => {
+    const v = SIG_VARIABLES.find((x) => x.key === k)!;
+    return lang === 'fr' ? v.fr : v.en;
+  };
   return (
-    <div className="sig-varfield">
+    <div className="stack" style={{ gap: 8 }}>
       {multiline ? (
         <textarea className="textarea" rows={3} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
       ) : (
         <input className="input" value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
       )}
-      <select
-        className="select input-sm"
-        value=""
-        title={t('Insérer une donnée de l’annuaire', 'Insert a directory field')}
-        onChange={(e) => {
-          if (e.target.value) onChange(`${value}{{${e.target.value}}}`);
-        }}
-      >
-        <option value="">{'{ }'}</option>
-        {SIG_VARIABLES.map((v) => (
-          <option key={v.key} value={v.key}>
-            {lang === 'fr' ? v.fr : v.en}
-          </option>
+      <div className="sg-chips">
+        <span className="small muted">{t('Insérer :', 'Insert:')}</span>
+        {QUICK.map((k) => (
+          <button key={k} type="button" className="sg-chip" onClick={() => onChange(`${value}{{${k}}}`)}>
+            {name(k)}
+          </button>
         ))}
-      </select>
+        <select
+          className="select input-sm sg-chip-more"
+          value=""
+          aria-label={t('Autres champs', 'More fields')}
+          onChange={(e) => {
+            if (e.target.value) onChange(`${value}{{${e.target.value}}}`);
+          }}
+        >
+          <option value="">{t('Autres…', 'More…')}</option>
+          {SIG_VARIABLES.filter((v) => !QUICK.includes(v.key)).map((v) => (
+            <option key={v.key} value={v.key}>
+              {name(v.key)}
+            </option>
+          ))}
+        </select>
+      </div>
     </div>
   );
 }

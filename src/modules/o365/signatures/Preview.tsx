@@ -1,9 +1,9 @@
 import { useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react';
-import { ArrowDown, ArrowUp, Copy, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Copy, GripVertical, Trash2 } from 'lucide-react';
 import { useI18n } from '@/i18n';
 import { BLOCK_LABELS } from './defaults';
+import { sectionsOf, slotBlocks } from './layout';
 import { renderSignature, toProfile } from './render';
-import { slotBlocks } from './layout';
 import { cleanPreview, cleanRich } from './sanitizeClient';
 import type { SigDesign, SigProfile, SigSlot } from './types';
 
@@ -26,14 +26,26 @@ export function SignaturePreview({ design, profile }: { design: SigDesign; profi
 }
 
 export type CanvasActions = { move: (dir: -1 | 1) => void; duplicate: () => void; remove: () => void };
+export type SectionActions = {
+  move: (id: string, dir: -1 | 1) => void;
+  duplicate: (id: string) => void;
+  remove: (id: string) => void;
+  setColumns: (id: string, n: 1 | 2 | 3) => void;
+  /** Column `col` gets a new width in pixels; `first` is true on the first call of one drag (undo checkpoint). */
+  resize: (id: string, col: number, width: number, first: boolean) => void;
+  add: (columns: 1 | 2 | 3) => void;
+};
 
 type Box = { left: number; top: number; width: number; height: number };
-type Line = { slot: SigSlot; index: number; left: number; top: number; width: number };
+type Line = { slot: string; index: number; left: number; top: number; width: number };
+type SecBox = Box & { id: string; cols: { left: number; right: number }[] };
 
 /**
- * The editor's artboard: the signature as it will look. A click selects a block, blocks drag straight to another
- * place (a blue line shows where they land) and the selected block carries a small toolbar.
- * Blocks with nothing to show appear as dashed placeholders so they stay reachable.
+ * The editor's artboard: the signature as it will look.
+ *  - A click selects a block (or, on empty space, the section); blocks drag to any column of any section.
+ *  - Every section has a handle on the left (drag to reorder), dashed borders show the structure and, between
+ *    columns, a grip resizes the column.
+ *  - The selected block or section carries a small toolbar.
  */
 export function SignatureCanvas({
   design,
@@ -41,27 +53,39 @@ export function SignatureCanvas({
   selectedId,
   selected,
   onSelect,
-  canDrop,
+  sectionId,
+  onSelectSection,
+  dragKind,
   onDropAt,
+  onDropSection,
   onDragBlock,
+  onDragSection,
   actions,
+  sectionActions,
 }: {
   design: SigDesign;
   profile: Partial<SigProfile>;
   selectedId: string | null;
   selected: { index: number; count: number } | null;
   onSelect: (id: string | null) => void;
-  /** True while something from the tool strip or from the artboard is being dragged. */
-  canDrop: () => boolean;
+  sectionId: string | null;
+  onSelectSection: (id: string | null) => void;
+  /** What is being dragged now: a block (from the strip or the artboard), a section (new or from the artboard), a field. */
+  dragKind: () => 'block' | 'section' | 'field' | null;
   onDropAt: (slot: SigSlot, index: number) => void;
-  /** A block of the artboard starts (id) or stops (null) being dragged. */
+  /** A section (new or moved) is dropped before or after the section `targetId`. */
+  onDropSection: (targetId: string, after: boolean) => void;
   onDragBlock: (id: string | null) => void;
+  onDragSection: (id: string | null) => void;
   actions: CanvasActions;
+  sectionActions: SectionActions;
 }) {
   const { lang, t } = useI18n();
   const outer = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState<Box | null>(null);
+  const [secs, setSecs] = useState<SecBox[]>([]);
   const [line, setLine] = useState<Line | null>(null);
+  const sections = sectionsOf(design);
 
   const html = useMemo(() => {
     const labels: Record<string, string> = Object.fromEntries(Object.entries(BLOCK_LABELS).map(([k, v]) => [k, `(${lang === 'fr' ? v.fr : v.en})`]));
@@ -72,11 +96,29 @@ export function SignatureCanvas({
   const safe = selectedId && /^[\w-]{1,40}$/.test(selectedId) ? selectedId : '';
   const measure = () => {
     const o = outer.current;
-    const el = safe ? o?.querySelector<HTMLElement>(`[data-sig-block="${safe}"]`) : null;
-    if (!o || !el) return setBox(null);
-    const r = el.getBoundingClientRect();
+    if (!o) return;
     const b = o.getBoundingClientRect();
-    setBox({ left: r.left - b.left, top: r.top - b.top, width: r.width, height: r.height });
+    const el = safe ? o.querySelector<HTMLElement>(`[data-sig-block="${safe}"]`) : null;
+    if (el) {
+      const r = el.getBoundingClientRect();
+      setBox({ left: r.left - b.left, top: r.top - b.top, width: r.width, height: r.height });
+    } else setBox(null);
+    setSecs(
+      Array.from(o.querySelectorAll<HTMLElement>('[data-sig-section]')).map((s) => {
+        const r = s.getBoundingClientRect();
+        return {
+          id: s.getAttribute('data-sig-section') ?? '',
+          left: r.left - b.left,
+          top: r.top - b.top,
+          width: r.width,
+          height: r.height,
+          cols: Array.from(s.querySelectorAll<HTMLElement>('[data-sig-slot]')).map((c) => {
+            const cr = c.getBoundingClientRect();
+            return { left: cr.left - b.left, right: cr.right - b.left };
+          }),
+        };
+      }),
+    );
   };
   useLayoutEffect(measure, [html, safe]);
 
@@ -99,14 +141,58 @@ export function SignatureCanvas({
     return { slot, index: list.length, left: r.left - base.left, top: r.bottom - base.top, width: r.width };
   };
 
+  /** Where a dragged section would land: before or after the section nearest to the pointer. */
+  const hitSection = (e: DragEvent): Line | null => {
+    const o = outer.current;
+    if (!o || !secs.length) return null;
+    const y = e.clientY - o.getBoundingClientRect().top;
+    let pick = secs[secs.length - 1];
+    let after = true;
+    for (const s of secs) {
+      if (y < s.top + s.height / 2) {
+        pick = s;
+        after = false;
+        break;
+      }
+    }
+    return { slot: pick.id, index: after ? 1 : 0, left: pick.left, top: after ? pick.top + pick.height : pick.top, width: pick.width };
+  };
+
+  const startResize = (e: React.MouseEvent, s: SecBox, col: number) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const sec = sections.find((x) => x.id === s.id);
+    const start = e.clientX;
+    const from = sec?.widths?.[col] ?? 140;
+    let first = true;
+    const move = (ev: MouseEvent) => {
+      sectionActions.resize(s.id, col, Math.round(from + ev.clientX - start), first);
+      first = false;
+    };
+    const up = () => {
+      window.removeEventListener('mousemove', move);
+      window.removeEventListener('mouseup', up);
+    };
+    window.addEventListener('mousemove', move);
+    window.addEventListener('mouseup', up);
+  };
+
+  const selSec = sectionId ? secs.find((s) => s.id === sectionId) : undefined;
+  const selIndex = sectionId ? sections.findIndex((s) => s.id === sectionId) : -1;
+  const selSection = selIndex >= 0 ? sections[selIndex] : undefined;
+
   return (
     <div className="sg-outer" ref={outer}>
       <div
         className="sig-mail sig-canvas sg-art"
         onClick={(e) => {
-          const el = (e.target as HTMLElement).closest('[data-sig-block]');
+          const el = e.target as HTMLElement;
           e.preventDefault(); // links on the artboard select, they do not open
-          onSelect(el?.getAttribute('data-sig-block') ?? null);
+          const blockId = el.closest('[data-sig-block]')?.getAttribute('data-sig-block');
+          if (blockId) return onSelect(blockId);
+          const sec = el.closest('[data-sig-section]')?.getAttribute('data-sig-section');
+          if (sec) return onSelectSection(sec);
+          onSelect(null);
         }}
         onDragStart={(e) => {
           const id = (e.target as HTMLElement).closest?.('[data-sig-block]')?.getAttribute('data-sig-block');
@@ -117,19 +203,23 @@ export function SignatureCanvas({
           onDragBlock(id);
         }}
         onDragOver={(e) => {
-          if (!canDrop()) return;
+          const k = dragKind();
+          if (!k) return;
           e.preventDefault();
-          setLine(hitAt(e));
+          setLine(k === 'section' ? hitSection(e) : hitAt(e));
         }}
         onDragLeave={(e) => {
           if (!outer.current?.contains(e.relatedTarget as Node)) setLine(null);
         }}
         onDrop={(e) => {
-          if (!canDrop()) return;
+          const k = dragKind();
+          if (!k) return;
           e.preventDefault();
-          const hit = hitAt(e) ?? line;
+          const hit = (k === 'section' ? hitSection(e) : hitAt(e)) ?? line;
           setLine(null);
-          if (hit) onDropAt(hit.slot, hit.index);
+          if (!hit) return;
+          if (k === 'section') onDropSection(hit.slot, hit.index === 1);
+          else onDropAt(hit.slot, hit.index);
         }}
         onDragEnd={() => {
           setLine(null);
@@ -141,6 +231,36 @@ export function SignatureCanvas({
         <div className="sig-mail-line short" />
         <div className="sig-mail-sign" dangerouslySetInnerHTML={{ __html: html }} />
       </div>
+
+      {/* structure: one outline and one handle per section, a grip between columns */}
+      {secs.map((s, i) => (
+        <div key={s.id}>
+          <div className={`sg-secbox ${s.id === sectionId ? 'on' : ''}`} style={{ left: s.left - 4, top: s.top - 4, width: s.width + 8, height: s.height + 8 }} />
+          <div
+            className={`sg-sechandle ${s.id === sectionId ? 'on' : ''}`}
+            style={{ top: s.top - 2 }}
+            draggable
+            title={t('Section — glisser pour déplacer, cliquer pour modifier', 'Section — drag to move, click to edit')}
+            onClick={() => onSelectSection(s.id)}
+            onDragStart={(e) => {
+              e.dataTransfer.effectAllowed = 'move';
+              e.dataTransfer.setData('text/plain', s.id);
+              onSelectSection(s.id);
+              onDragSection(s.id);
+            }}
+            onDragEnd={() => {
+              setLine(null);
+              onDragSection(null);
+            }}
+          >
+            <GripVertical size={13} />
+            <span>{i + 1}</span>
+          </div>
+          {s.cols.slice(0, -1).map((c, k) => (
+            <div key={k} className="sg-resize" title={t('Glisser pour changer la largeur', 'Drag to resize')} style={{ left: c.right + 4, top: s.top, height: s.height }} onMouseDown={(e) => startResize(e, s, k)} />
+          ))}
+        </div>
+      ))}
 
       {box && selected && (
         <div className="sg-sel" style={{ left: box.left, top: box.top, width: box.width, height: box.height }}>
@@ -160,7 +280,47 @@ export function SignatureCanvas({
           </div>
         </div>
       )}
+
+      {!box && selSec && selSection && (
+        <div className="sg-sel sg-sel-sec" style={{ left: selSec.left - 4, top: selSec.top - 4, width: selSec.width + 8, height: selSec.height + 8 }}>
+          <div className="sg-sel-bar" style={selSec.top < 40 ? { top: 'auto', bottom: -34 } : undefined}>
+            {([1, 2, 3] as const).map((n) => (
+              <button key={n} className={selSection.columns === n ? 'on' : ''} title={t(`${n} colonne${n > 1 ? 's' : ''}`, `${n} column${n > 1 ? 's' : ''}`)} onClick={() => sectionActions.setColumns(sectionId!, n)}>
+                {n}
+              </button>
+            ))}
+            <span className="sg-sel-sep" />
+            <button title={t('Monter', 'Move up')} disabled={selIndex === 0} onClick={() => sectionActions.move(sectionId!, -1)}>
+              <ArrowUp size={14} />
+            </button>
+            <button title={t('Descendre', 'Move down')} disabled={selIndex >= sections.length - 1} onClick={() => sectionActions.move(sectionId!, 1)}>
+              <ArrowDown size={14} />
+            </button>
+            <button title={t('Dupliquer', 'Duplicate')} onClick={() => sectionActions.duplicate(sectionId!)}>
+              <Copy size={14} />
+            </button>
+            <button title={t('Supprimer', 'Delete')} disabled={sections.length === 1} onClick={() => sectionActions.remove(sectionId!)}>
+              <Trash2 size={14} />
+            </button>
+          </div>
+        </div>
+      )}
+
       {line && <div className="sg-dropline" style={{ left: line.left, top: line.top - 1, width: line.width }} />}
+
+      <div className="sg-addsec">
+        <span>{t('Ajouter une section :', 'Add a section:')}</span>
+        {([1, 2, 3] as const).map((n) => (
+          <button key={n} type="button" className="btn btn-sm" onClick={() => sectionActions.add(n)}>
+            <span className={`sg-glyph g${n}`}>
+              {Array.from({ length: n }, (_, i) => (
+                <i key={i} />
+              ))}
+            </span>
+            {t(`${n} colonne${n > 1 ? 's' : ''}`, `${n} column${n > 1 ? 's' : ''}`)}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

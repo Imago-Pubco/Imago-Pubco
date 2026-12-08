@@ -246,3 +246,23 @@ test('sections: stacked, 1 to 3 columns, empty ones dropped from e-mail, old des
   assert.equal((ed.match(/data-sig-slot=/g) ?? []).length, 1 + 3 + 2);
   assert.equal(sectionsOf(base).length, 2); // legacy design: main + footer
 });
+
+test('validateRules: deleted template, nobody, hidden rule, overlapping rules, coverage', async () => {
+  const { validateRules } = await import('../src/modules/o365/signatures/validate.ts');
+  const tpl = (id: string) => ({ id, tenant: 't', name: id, description: '', design: PRESETS[0].design(), createdAt: '', updatedAt: '' }) as SigTemplate;
+  const rule = (id: string, order: number, templateId: string, targets: SigRule['targets'], extra: Partial<SigRule> = {}): SigRule => ({ id, tenant: 't', templateId, targets, appliesTo: 'both', order, enabled: true, ...extra });
+  const T = [tpl('a'), tpl('b')];
+  const msgs = (r: SigRule[]) => validateRules(r, T).map((i) => i.level + ':' + i.rules.join(','));
+  const G: SigRule['targets'] = [{ kind: 'group', value: 'g', label: 'G' }];
+  assert.deepEqual(validateRules([], T).map((i) => i.level), ['error']);
+  // everyone first hides the specific rule below it
+  assert.ok(msgs([rule('1', 1, 'a', [{ kind: 'all' }]), rule('2', 2, 'b', G)]).includes('error:1,2'));
+  // specific first, then everyone: intended pattern, only a warning about the overlap
+  const ok = msgs([rule('1', 1, 'b', G), rule('2', 2, 'a', [{ kind: 'all' }])]);
+  assert.ok(ok.includes('warn:1,2'));
+  assert.ok(!ok.some((m) => m.startsWith('error')));
+  assert.ok(msgs([rule('1', 1, 'zzz', [{ kind: 'all' }])]).includes('error:1'));
+  assert.ok(msgs([rule('1', 1, 'a', [])]).includes('error:1'));
+  assert.ok(msgs([rule('1', 1, 'a', [{ kind: 'all' }], { appliesTo: 'new' })]).includes('info:'));
+  assert.ok(msgs([rule('1', 1, 'a', [{ kind: 'all' }], { enabled: false })]).includes('info:1'));
+});

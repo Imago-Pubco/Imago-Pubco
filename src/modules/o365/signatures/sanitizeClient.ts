@@ -71,5 +71,5 @@ export function cleanRich(html: string): string {
 /** A finished signature (tables, inline styles) for display in the portal; block markers are kept for the editor canvas. */
 export function cleanPreview(html: string): string {
   richMode = false;
-  return purify.sanitize(html, { ADD_ATTR: ['data-sig-block', 'data-sig-slot', 'draggable', 'valign'], ALLOW_DATA_ATTR: false }) as unknown as string;
+  return purify.sanitize(html, { ADD_ATTR: ['data-sig-block', 'data-sig-slot', 'data-sig-section', 'draggable', 'valign'], ALLOW_DATA_ATTR: false }) as unknown as string;
 }

@@ -228,9 +228,10 @@ export function renderSignature(d: SigDesign, p: SigProfile, o: RenderOptions = 
     const empty = s.cols.every((blocks) => !renderBlocks(blocks, d, p, o));
     if (empty && !o.editor) continue;
     const pad = first ? 0 : 8;
+    const secAttr = o.editor && SAFE_ID.test(s.id) ? ` data-sig-section="${s.id}"` : '';
     first = false;
     if (s.columns === 1) {
-      rows.push(`<tr><td valign="top" style="padding:${pad}px 0 0 0">${cells[0].html}</td></tr>`);
+      rows.push(`<tr><td valign="top"${secAttr} style="padding:${pad}px 0 0 0">${cells[0].html}</td></tr>`);
     } else {
       const widths = s.widths ?? [];
       const tds = cells.map((c, i) => {
@@ -238,7 +239,7 @@ export function renderSignature(d: SigDesign, p: SigProfile, o: RenderOptions = 
         const w = Math.min(Math.max(Math.round(widths[i] ?? 140), 40), 600);
         return `<td valign="top" style="padding:0${last ? '' : ' 16px 0 0'};${last ? '' : `width:${w}px`}"${last ? '' : ` width="${w}"`}>${c.html}</td>`;
       });
-      rows.push(`<tr><td style="padding:${pad}px 0 0 0"><table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;width:100%"><tbody><tr>${tds.join('')}</tr></tbody></table></td></tr>`);
+      rows.push(`<tr><td${secAttr} style="padding:${pad}px 0 0 0"><table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;width:100%"><tbody><tr>${tds.join('')}</tr></tbody></table></td></tr>`);
     }
   }
   return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;${wrap}"><tbody>${rows.join('')}</tbody></table>`;
