@@ -24,7 +24,7 @@
     "@tiptap/react": "3.32.2",
     "@tiptap/starter-kit": "3.32.2",
     "@vladmandic/face-api": "1.7.15",
-    "dompurify": "3.4.17",
+    "dompurify": "^3.5.1",
     "express": "^5.2.1",
     "framer-motion": "^13.4.4",
     "jsbarcode": "^3.12.3",
