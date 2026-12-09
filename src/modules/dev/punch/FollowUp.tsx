@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ChevronLeft, ChevronRight, Download, ExternalLink, Mail, Pencil, Plus, Trash2, UserPlus, UserRound } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ExternalLink, Mail, Pencil, Plus, Trash2, UserPlus, UserRound } from 'lucide-react';
 import { Page } from '@/components/Page';
 import { Modal, PageHeader, useToast } from '@/components/ui';
-import { HOUR_THRESHOLDS, formatDuration } from './engine.ts';
+import { HOUR_THRESHOLDS, formatDuration, shiftDepartment } from './engine.ts';
 import { EmployeeForm } from './EmployeeForm';
 import { FaceCheck } from './FaceCheck';
-import { IDENTITY_LABEL, KIND_LABEL, STATUS_LABEL, adminApi, clockOf, downloadIpadProfile, type AdminState } from './api.ts';
-import type { IdentityCheck, OutboxMessage, PunchEmployee, PunchEvent, PunchKind } from './types.ts';
+import { IDENTITY_LABEL, KIND_LABEL, STATUS_LABEL, adminApi, presenceLabel, clockOf, type AdminState } from './api.ts';
+import { AGENCY_LABEL, DEPARTMENT_LABEL, JOB_LABEL, formatPhone, type IdentityCheck, type OutboxMessage, type PunchEmployee, type PunchEvent, type PunchKind } from './types.ts';
 import './punch.css';
 
 const POLL_MS = 5_000;
@@ -161,7 +161,7 @@ export function FollowUp() {
                     <th>Photo</th>
                     <th>Employé</th>
                     <th>Code</th>
-                    <th>Statut</th>
+                    <th>Présence</th>
                     <th>Aujourd'hui</th>
                     <th>Semaine</th>
                     <th style={{ minWidth: 170 }}>10 · 20 · 30 · 40 h</th>
@@ -210,12 +210,22 @@ export function FollowUp() {
                             </button>
                           )}
                           <div className="muted" style={{ fontSize: 12 }}>
-                            {[e.role, e.email].filter(Boolean).join(' · ') || '—'}
+                            {[e.agency ? AGENCY_LABEL[e.agency] : '', e.jobTitle ? JOB_LABEL[e.jobTitle] : '', e.role, e.phone ? formatPhone(e.phone) : '', e.email].filter(Boolean).join(' · ') || '—'}
                           </div>
                         </td>
                         <td className="mono pc-code">{e.phoneLast4}</td>
                         <td>
-                          {e.active ? <span className={`pc-status-pill pc-st-${s.status}`}>{STATUS_LABEL[s.status]}</span> : <span className="muted">Inactif</span>}
+                          {e.active ? (
+                            <>
+                              <span className={`pc-presence pc-pr-${s.presence.state}`}>{presenceLabel(s.presence).text}</span>
+                              <div className="muted" style={{ fontSize: 12 }}>
+                                {s.presence.state === 'present' ? `${STATUS_LABEL[s.status]} · ${presenceLabel(s.presence).detail}` : presenceLabel(s.presence).detail}
+                              </div>
+                              {shiftDepartment(evs, s) && <div className="pc-tag">{DEPARTMENT_LABEL[shiftDepartment(evs, s)!]}</div>}
+                            </>
+                          ) : (
+                            <span className="muted">Inactif</span>
+                          )}
                           {s.inPostShift && <div className="pc-tag pc-tag-warn">Après son quart</div>}
                         </td>
                         <td className="mono">{formatDuration(s.todayMinutes)}</td>
@@ -352,29 +362,8 @@ function KioskCard({ state, act }: { state: AdminState; act: Act }) {
             Nouveau lien
           </button>
         </div>
-        <div className="pc-mail-actions" style={{ marginTop: 10 }}>
-          <button
-            className="btn btn-primary"
-            onClick={() => {
-              const pw = window.prompt(
-                'Mot de passe pour retirer le profil de l’iPad (4 caractères au moins).\nLaissez vide pour ne pas en mettre. Gardez-le : il ne sera pas conservé.',
-                '',
-              );
-              if (pw === null) return;
-              downloadIpadProfile(pw.trim()).then(
-                () => toast('Profil iPad téléchargé'),
-                (e: unknown) => toast((e as Error).message, 'err'),
-              );
-            }}
-          >
-            <Download size={16} /> Profil iPad (icône fixe)
-          </button>
-        </div>
         <p className="muted" style={{ fontSize: 13, marginBottom: 0 }}>
-          Recommandé : le profil iPad installe une icône « Pointage » en plein écran, sans barre d'adresse, qui ne peut pas être supprimée (seulement en retirant le
-          profil, protégé par votre mot de passe). Envoyez le fichier à l'iPad (AirDrop ou courriel), puis Réglages › Profil téléchargé › Installer. Ensuite, Accès
-          guidé (Réglages › Accessibilité) bloque l'iPad sur la borne. Après « Nouveau lien », réinstallez le profil. Ne partagez ni le lien ni le fichier : ils
-          permettent de pointer.
+          Sur l'iPad, ouvrez ce lien une fois. Ne le partagez pas : il permet de pointer. Après « Nouveau lien », l'iPad doit ouvrir le nouveau lien.
         </p>
       </div>
     );
@@ -554,6 +543,7 @@ function EventRow({
             <span className={`pc-tag ${identityClass(event.identity)}`}>{IDENTITY_LABEL[event.identity]}</span>
             {event.faceDistance !== undefined && <span className="muted" style={{ fontSize: 12 }}> écart {event.faceDistance.toFixed(2)}</span>}
             {event.source === 'admin' && <span className="pc-tag pc-tag-muted">Corrigé</span>}
+            {event.department && <span className="pc-tag">{DEPARTMENT_LABEL[event.department]}</span>}
           </>
         ) : (
           <span className="pc-tag pc-tag-muted">Ajout manuel</span>

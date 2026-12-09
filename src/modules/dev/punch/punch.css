@@ -662,3 +662,93 @@
   user-select: text;
   -webkit-user-select: text;
 }
+
+/* Presence today (admin table): présent, prévu, en attente (2 h), absent */
+.pc-presence {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-weight: 600;
+  font-size: 13px;
+}
+.pc-pr-present {
+  background: rgba(22, 163, 74, 0.14);
+  color: #15803d;
+}
+.pc-pr-expected,
+.pc-pr-none {
+  background: rgba(148, 163, 184, 0.18);
+  color: #64748b;
+}
+.pc-pr-waiting {
+  background: rgba(217, 119, 6, 0.16);
+  color: #b45309;
+}
+.pc-pr-absent {
+  background: rgba(220, 38, 38, 0.14);
+  color: #b91c1c;
+}
+
+/* Kiosk choices: agency, job title, department (big touch buttons) */
+.pc-choice {
+  width: 100%;
+  display: grid;
+  gap: 8px;
+}
+.pc-choice-label {
+  font-size: clamp(15px, 2.4vh, 20px);
+  color: rgba(255, 255, 255, 0.85);
+  font-weight: 600;
+}
+.pc-choice-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+}
+.pc-choice-btn {
+  min-height: clamp(46px, 7vh, 64px);
+  border-radius: 14px;
+  border: 2px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  font: inherit;
+  font-size: clamp(15px, 2.3vh, 20px);
+  font-weight: 600;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  padding: 6px 10px;
+}
+.pc-choice-btn small {
+  font-size: 11px;
+  font-weight: 500;
+  opacity: 0.65;
+}
+.pc-choice-btn.on {
+  background: #16a34a;
+  border-color: #4ade80;
+}
+.pc-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+  font-size: clamp(16px, 2.8vh, 24px);
+}
+.pc-dept-chip,
+.pc-shift-chip {
+  display: inline-block;
+  margin-left: 10px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  font-size: 0.6em;
+  font-weight: 600;
+  vertical-align: middle;
+}
+
+.pc-signup-hint {
+  margin: 0;
+  width: 100%;
+  font-size: clamp(13px, 2vh, 16px);
+  color: #fcd34d;
+}

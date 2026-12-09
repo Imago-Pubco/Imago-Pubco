@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Modal } from '@/components/ui';
-import type { DayShift, PunchEmployee, WeekSchedule } from './types.ts';
+import { AGENCY_LABEL, JOB_LABEL, formatPhone, type Agency, type DayShift, type JobTitle, type PunchEmployee, type WeekSchedule } from './types.ts';
 import type { EmployeeInput } from './api.ts';
 
 const DAYS = ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'];
@@ -39,7 +39,10 @@ export function EmployeeForm({
   const [name, setName] = useState(employee?.name ?? '');
   const [code, setCode] = useState(employee?.phoneLast4 ?? '');
   const [email, setEmail] = useState(employee?.email ?? '');
+  const [phone, setPhone] = useState(employee?.phone ? formatPhone(employee.phone) : '');
   const [role, setRole] = useState(employee?.role ?? '');
+  const [agency, setAgency] = useState<Agency | ''>(employee?.agency ?? '');
+  const [jobTitle, setJobTitle] = useState<JobTitle | ''>(employee?.jobTitle ?? '');
   const [active, setActive] = useState(employee?.active ?? true);
   const [rows, setRows] = useState<Row[]>(() =>
     (employee?.schedule ?? DEFAULT_SCHEDULE).map((s) => ({
@@ -70,7 +73,7 @@ export function EmployeeForm({
     setSaving(true);
     setError(null);
     try {
-      await onSave({ name: name.trim(), phoneLast4: code.trim(), email: email.trim(), role: role.trim(), schedule, active });
+      await onSave({ name: name.trim(), phoneLast4: code.trim(), phone: phone.trim(), email: email.trim(), role: role.trim(), agency: agency || null, jobTitle: jobTitle || null, schedule, active });
       onClose();
     } catch (e) {
       setError((e as Error).message);
@@ -107,11 +110,37 @@ export function EmployeeForm({
           <input className="input" inputMode="numeric" maxLength={4} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} />
         </label>
         <label>
+          Téléphone (facultatif)
+          <input className="input" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
+        </label>
+        <label>
           Courriel (reçoit les messages des 10, 20 et 30 h)
           <input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
         </label>
         <label>
-          Poste
+          Agence
+          <select className="input" value={agency} onChange={(e) => setAgency(e.target.value as Agency | '')}>
+            <option value="">— à choisir sur la tablette —</option>
+            {(Object.keys(AGENCY_LABEL) as Agency[]).map((k) => (
+              <option key={k} value={k}>
+                {AGENCY_LABEL[k]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Fonction
+          <select className="input" value={jobTitle} onChange={(e) => setJobTitle(e.target.value as JobTitle | '')}>
+            <option value="">— à choisir sur la tablette —</option>
+            {(Object.keys(JOB_LABEL) as JobTitle[]).map((k) => (
+              <option key={k} value={k}>
+                {JOB_LABEL[k]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Note (poste précis, facultatif)
           <input className="input" value={role} onChange={(e) => setRole(e.target.value)} />
         </label>
         <label className="pc-check">

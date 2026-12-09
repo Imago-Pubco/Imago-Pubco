@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { CheckCircle2, Delete, ShieldAlert } from 'lucide-react';
-import { HOUR_THRESHOLDS, formatDuration } from './engine.ts';
+import { HOUR_THRESHOLDS, formatDuration, type StandardShift } from './engine.ts';
 import { FaceCheck, type FaceCheckResult } from './FaceCheck';
 import { KIND_LABEL, PunchApiError, STATUS_LABEL, clockOf, clockSecondsOf, kioskApi, type KioskView } from './api.ts';
-import type { PunchKind } from './types.ts';
+import { AGENCY_LABEL, DEPARTMENT_LABEL, JOB_LABEL, isEmail, normalizePhone, type Agency, type Department, type JobTitle, type PunchKind } from './types.ts';
 import './punch.css';
 
 const IDLE_MS = 30_000;
@@ -13,6 +13,7 @@ const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'clear', '0', 'back']
 
 type Step =
   | { name: 'code' }
+  | { name: 'profile'; view: KioskView; reference: number[] | null; photoCheck: boolean; error?: string }
   | { name: 'photo'; view: KioskView; reference: number[] | null }
   | { name: 'question'; view: KioskView; face: FaceCheckResult | null }
   | { name: 'punch'; view: KioskView; face: FaceCheckResult | null }
@@ -21,31 +22,105 @@ type Step =
   | { name: 'signupPhoto'; form: SignupData };
 
 interface SignupData {
+  agency: Agency | '';
+  jobTitle: JobTitle | '';
   name: string;
+  phone: string;
   code: string;
   email: string;
 }
+const EMPTY_SIGNUP: SignupData = { agency: '', jobTitle: '', name: '', phone: '', code: '', email: '' };
 
-/** New employee: name, last 4 phone digits, e-mail (optional). The identity photo comes next. */
+/** Big touch buttons, one of them chosen. */
+function Choice<T extends string>({ label, options, value, onChange, mark }: { label: string; options: Record<T, string>; value: T | '' | null; onChange: (v: T) => void; mark?: T | null }) {
+  return (
+    <div className="pc-choice">
+      <div className="pc-choice-label">{label}</div>
+      <div className="pc-choice-grid">
+        {(Object.keys(options) as T[]).map((k) => (
+          <button key={k} type="button" className={`pc-choice-btn ${value === k ? 'on' : ''}`} onClick={() => onChange(k)}>
+            {options[k]}
+            {mark === k && value !== k && <small>la dernière fois</small>}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Agency and job title, asked once to employees added before they existed. */
+function Profile({ firstName, error, onSave, onCancel }: { firstName: string; error?: string; onSave: (a: Agency, j: JobTitle) => void; onCancel: () => void }) {
+  const [agency, setAgency] = useState<Agency | ''>('');
+  const [job, setJob] = useState<JobTitle | ''>('');
+  return (
+    <div className="pc-emp pc-signup">
+      <div className="pc-hello pc-hello-sm">Bonjour {firstName}, complétez votre profil (une seule fois)</div>
+      <Choice label="Votre agence" options={AGENCY_LABEL} value={agency} onChange={setAgency} />
+      <Choice label="Votre fonction" options={JOB_LABEL} value={job} onChange={setJob} />
+      {error && <div className="pc-note pc-note-red">{error}</div>}
+      <div className="pc-actions">
+        <button className="pc-btn pc-btn-ghost" onClick={onCancel}>
+          Annuler
+        </button>
+        <button className="pc-btn pc-btn-in" disabled={!agency || !job} onClick={() => agency && job && onSave(agency, job)}>
+          Continuer
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** New employee: agency and job title first, then name, last 4 phone digits, e-mail. The identity photo comes next. */
 function Signup({ initial, error, onNext, onCancel }: { initial: SignupData; error?: string; onNext: (f: SignupData) => void; onCancel: () => void }) {
   const [f, setF] = useState(initial);
   const [local, setLocal] = useState<string | null>(null);
   const next = () => {
+    if (!f.agency) return setLocal('Choisissez votre agence.');
+    if (!f.jobTitle) return setLocal('Choisissez votre fonction.');
     const name = f.name.trim().replace(/\s+/g, ' ');
     if (name.split(' ').length < 2) return setLocal('Écrivez votre prénom et votre nom.');
-    if (!/^\d{4}$/.test(f.code)) return setLocal('Le code doit avoir 4 chiffres : les 4 derniers chiffres de votre téléphone.');
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email.trim())) return setLocal(f.email.trim() ? 'Le courriel n’est pas valide.' : 'Écrivez votre courriel : il sert à recevoir le suivi de vos heures.');
-    onNext({ name, code: f.code, email: f.email.trim() });
+    const phone = f.phone.trim() ? normalizePhone(f.phone) : '';
+    const email = f.email.trim();
+    if (phone === null) return setLocal('Le numéro de téléphone doit avoir 10 chiffres, par exemple 514 555-1234.');
+    if (email && !isEmail(email)) return setLocal('Le courriel n’est pas valide.');
+    if (!phone && !email) return setLocal('Écrivez votre téléphone ou votre courriel : au moins un des deux.');
+    if (!/^\d{4}$/.test(f.code)) return setLocal('Le code de pointage doit avoir 4 chiffres.');
+    onNext({ ...f, name, phone, email });
   };
   return (
     <div className="pc-emp pc-signup">
       <div className="pc-hello pc-hello-sm">Nouvel employé</div>
+      <Choice label="Votre agence" options={AGENCY_LABEL} value={f.agency} onChange={(agency) => setF({ ...f, agency })} />
+      <Choice label="Votre fonction" options={JOB_LABEL} value={f.jobTitle} onChange={(jobTitle) => setF({ ...f, jobTitle })} />
       <label>
         Prénom et nom
         <input className="pc-input" autoFocus autoComplete="off" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
       </label>
+      <p className="pc-signup-hint">Téléphone ou courriel : au moins un des deux.</p>
       <label>
-        4 derniers chiffres de votre téléphone (votre code de pointage)
+        Numéro de téléphone complet
+        <input
+          className="pc-input"
+          type="tel"
+          inputMode="tel"
+          autoComplete="off"
+          placeholder="514 555-1234"
+          value={f.phone}
+          onChange={(e) => {
+            const phone = e.target.value;
+            const d = normalizePhone(phone);
+            // The code follows the phone's last 4 digits, unless the employee typed another one.
+            const auto = !f.code || (f.phone && normalizePhone(f.phone)?.slice(-4) === f.code);
+            setF({ ...f, phone, code: d && auto ? d.slice(-4) : f.code });
+          }}
+        />
+      </label>
+      <label>
+        Courriel (pour recevoir le suivi de vos heures)
+        <input className="pc-input" type="email" autoComplete="off" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
+      </label>
+      <label>
+        Code de pointage (4 chiffres : les 4 derniers de votre téléphone, ou un code à vous)
         <input
           className="pc-input"
           inputMode="numeric"
@@ -54,10 +129,6 @@ function Signup({ initial, error, onNext, onCancel }: { initial: SignupData; err
           value={f.code}
           onChange={(e) => setF({ ...f, code: e.target.value.replace(/\D/g, '').slice(0, 4) })}
         />
-      </label>
-      <label>
-        Courriel (pour recevoir le suivi de vos heures)
-        <input className="pc-input" type="email" autoComplete="off" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
       </label>
       {(local || error) && <div className="pc-note pc-note-red">{local ?? error}</div>}
       <div className="pc-actions">
@@ -176,6 +247,10 @@ export function KioskApp() {
   const [error, setError] = useState<{ text: string; id: number } | null>(null);
   /** Why the server cannot be used: unreachable, or this tablet is not recognised (online kiosk without its key). */
   const [offline, setOffline] = useState<string | null>(null);
+  /** Pubco standard shift going on now (day / evening), shown at the top. */
+  const [shift, setShift] = useState<StandardShift | null>(null);
+  /** Department chosen for the entry being punched. */
+  const [dept, setDept] = useState<Department | null>(null);
 
   const skew = useRef(0); // server time − device time (the iPad clock can be off)
   const lastTouch = useRef(Date.now());
@@ -191,6 +266,7 @@ export function KioskApp() {
     setCode('');
     setActiveCode('');
     setError(null);
+    setDept(null);
   }, []);
 
   // Server clock every 20 s; device clock every second; back to the keypad after 30 s untouched.
@@ -199,6 +275,7 @@ export function KioskApp() {
       kioskApi.now().then(
         (r) => {
           skew.current = Date.parse(r.now) - Date.now();
+          setShift(r.shift);
           setOffline(null);
         },
         (e: unknown) => setOffline(e instanceof PunchApiError && e.status === 401 ? e.message : 'Serveur de pointage injoignable'),
@@ -211,6 +288,7 @@ export function KioskApp() {
         lastTouch.current = Date.now();
         setStep((st) => (st.name === 'photo' || st.name === 'signupPhoto' ? st : { name: 'code' }));
         setCode('');
+        setDept(null);
       }
     }, 1000);
     return () => {
@@ -251,8 +329,9 @@ export function KioskApp() {
         setCode('');
         touch();
         const { reference, photoCheck, ...view } = r;
-        if (photoCheck) setStep({ name: 'photo', view, reference });
-        else setStep(view.question && !view.question.answer ? { name: 'question', view, face: null } : { name: 'punch', view, face: null });
+        setDept(null);
+        if (view.needsProfile) setStep({ name: 'profile', view, reference, photoCheck });
+        else proceed(view, reference, photoCheck);
       },
       (e: Error) => {
         if (cancelled) return;
@@ -277,6 +356,22 @@ export function KioskApp() {
     return () => window.clearTimeout(t);
   }, [step.name, reset]);
 
+  /** After the code (and the profile if it was missing): photo, then the 30 h question if unanswered, then the buttons. */
+  function proceed(view: KioskView, reference: number[] | null, photoCheck: boolean) {
+    if (photoCheck) setStep({ name: 'photo', view, reference });
+    else setStep(view.question && !view.question.answer ? { name: 'question', view, face: null } : { name: 'punch', view, face: null });
+  }
+
+  const saveProfile = async (st: { view: KioskView; reference: number[] | null; photoCheck: boolean }, agency: Agency, jobTitle: JobTitle) => {
+    touch();
+    try {
+      const view = await kioskApi.profile({ code: activeCode, agency, jobTitle });
+      proceed(view, st.reference, st.photoCheck);
+    } catch (e) {
+      setStep({ name: 'profile', ...st, error: (e as Error).message });
+    }
+  };
+
   const afterPhoto = (view: KioskView, face: FaceCheckResult) => {
     touch();
     setStep(view.question && !view.question.answer ? { name: 'question', view, face } : { name: 'punch', view, face });
@@ -288,7 +383,10 @@ export function KioskApp() {
       const r = await kioskApi.register({
         name: form.name,
         phoneLast4: form.code,
+        phone: form.phone,
         email: form.email,
+        agency: form.agency as Agency,
+        jobTitle: form.jobTitle as JobTitle,
         ...(face.descriptor ? { descriptor: face.descriptor } : {}),
         ...(face.photo ? { photo: face.photo } : {}),
       });
@@ -319,6 +417,7 @@ export function KioskApp() {
       const r = await kioskApi.punch({
         code: activeCode,
         kind,
+        ...(kind === 'in' && dept ? { department: dept } : {}),
         ...(face?.descriptor ? { descriptor: face.descriptor } : {}),
         ...(face?.photo ? { photo: face.photo } : {}),
         ...(face ? { faceStatus: face.identity } : {}),
@@ -327,7 +426,7 @@ export function KioskApp() {
       setStep({
         name: 'done',
         text: `${KIND_LABEL[kind]} enregistrée à ${clockOf(at)}`,
-        sub: `${formatDuration(r.summary.workedMinutes)} cette semaine`,
+        sub: [kind === 'in' && dept ? DEPARTMENT_LABEL[dept] : '', `${formatDuration(r.summary.workedMinutes)} cette semaine`].filter(Boolean).join(' · '),
       });
     } catch (e) {
       showError((e as Error).message);
@@ -345,6 +444,9 @@ export function KioskApp() {
         {step.sub && <p>{step.sub}</p>}
       </div>
     );
+  } else if (step.name === 'profile') {
+    const st = step;
+    main = <Profile firstName={st.view.employee.firstName} error={st.error} onCancel={reset} onSave={(a, j) => saveProfile(st, a, j)} />;
   } else if (step.name === 'signup') {
     main = (
       <Signup
@@ -395,7 +497,10 @@ export function KioskApp() {
     main = (
       <div className="pc-emp">
         <div className="pc-hello">Bonjour {view.employee.firstName}</div>
-        <div className={`pc-status pc-st-${s.status}`}>{STATUS_LABEL[s.status]}</div>
+        <div className={`pc-status pc-st-${s.status}`}>
+          {STATUS_LABEL[s.status]}
+          {view.department && <span className="pc-dept-chip">{DEPARTMENT_LABEL[view.department]}</span>}
+        </div>
         <div className="pc-hours">
           <div>
             <span>Aujourd'hui</span>
@@ -444,10 +549,13 @@ export function KioskApp() {
             {error.text}
           </div>
         )}
+        {s.nextAllowed.includes('in') && (
+          <Choice label="Dans quel département travaillez-vous aujourd’hui ?" options={DEPARTMENT_LABEL} value={dept} mark={view.lastDepartment} onChange={(d) => (touch(), setDept(d))} />
+        )}
         <div className="pc-actions">
           {s.nextAllowed.map((k) => (
-            <button key={k} className={`pc-btn pc-btn-${k}`} onClick={() => punch(k, face)}>
-              {KIND_LABEL[k]}
+            <button key={k} className={`pc-btn pc-btn-${k}`} disabled={k === 'in' && !dept} onClick={() => punch(k, face)}>
+              {k === 'in' && !dept ? 'Choisissez le département' : KIND_LABEL[k]}
             </button>
           ))}
         </div>
@@ -460,7 +568,7 @@ export function KioskApp() {
     main = (
       <div className="pc-keypad-screen">
         <div className="pc-bigclock">{clockSecondsOf(now)}</div>
-        <p className="pc-prompt">Entrez les 4 derniers chiffres de votre téléphone</p>
+        <p className="pc-prompt">Entrez votre code de pointage (4 chiffres)</p>
         <div key={error?.id ?? 'dots'} className={`pc-dots ${error ? 'pc-shake' : ''}`}>
           {[0, 1, 2, 3].map((i) => (
             <span key={i} className={`pc-dot ${i < code.length ? 'on' : ''}`} />
@@ -486,7 +594,7 @@ export function KioskApp() {
             ),
           )}
         </div>
-        <button className="pc-link" onClick={() => (touch(), setStep({ name: 'signup', form: { name: '', code: '', email: '' } }))}>
+        <button className="pc-link" onClick={() => (touch(), setStep({ name: 'signup', form: EMPTY_SIGNUP }))}>
           Nouvel employé ? Inscrivez-vous ici
         </button>
       </div>
@@ -496,7 +604,14 @@ export function KioskApp() {
   return (
     <div className="pc-kiosk" onPointerDown={touch}>
       <div className="pc-kiosk-top">
-        <span className="pc-kiosk-brand">Pubco · Pointage</span>
+        <span className="pc-kiosk-brand">
+          Pubco · Pointage
+          {shift && (
+            <span className="pc-shift-chip">
+              {shift.label} · {shift.start} – {shift.end}
+            </span>
+          )}
+        </span>
         <div className="pc-kiosk-corner">{clockOf(now)}</div>
       </div>
       <div className="pc-kiosk-main">{main}</div>

@@ -7,6 +7,8 @@ import {
   frenchDayLabel,
   hhmmToMinute,
   minuteToHhmm,
+  shiftDepartment,
+  standardShiftAt,
   weekStartOf,
 } from '../src/modules/dev/punch/engine.ts';
 import { planMails } from '../src/modules/dev/punch/notify.ts';
@@ -45,6 +47,9 @@ const EMP: PunchEmployee = {
   active: true,
   photo: null,
   hasFace: false,
+  phone: '5145551234',
+  agency: 'margarita',
+  jobTitle: 'assemblage',
 };
 const SETTINGS: PunchSettings = {
   id: 'settings',
@@ -224,6 +229,32 @@ test('inPostShift: after the shift end while working, false when off or before t
   assert.equal(week(fullDay(1), at(1, 17)).inPostShift, false);
   assert.equal(week([ev('in', at(1, 8))], at(1, 9)).inPostShift, false);
   assert.equal(week([ev('in', at(0, 12))], at(0, 13)).inPostShift, true);
+});
+
+test('presence: planned employee is prévu, then en attente for 2 h, then absent', () => {
+  // Monday, shift at 08:00, no punch
+  assert.deepEqual(week([], at(1, 7, 30)).presence, { state: 'expected', arrivedAt: null, plannedAt: '08:00' });
+  assert.equal(week([], at(1, 8)).presence.state, 'waiting');
+  assert.equal(week([], at(1, 9, 59)).presence.state, 'waiting');
+  assert.equal(week([], at(1, 10)).presence.state, 'absent');
+  assert.equal(week([], at(1, 15)).presence.state, 'absent');
+});
+
+test('presence: punching in makes the employee présent at any time, even late or on a day off', () => {
+  assert.deepEqual(week([ev('in', at(1, 8, 4))], at(1, 9)).presence, { state: 'present', arrivedAt: '08:04', plannedAt: null });
+  // came 3 h late: absent before, présent from the punch on
+  assert.equal(week([ev('in', at(1, 11))], at(1, 10, 30)).presence.state, 'absent');
+  assert.equal(week([ev('in', at(1, 11))], at(1, 11, 1)).presence.state, 'present');
+  // gone home: still présent for today
+  assert.equal(week(fullDay(1), at(1, 18)).presence.state, 'present');
+  // Sunday: not planned, but came
+  assert.equal(week([ev('in', at(0, 9))], at(0, 10)).presence.state, 'present');
+  assert.equal(week([], at(0, 10)).presence.state, 'none');
+});
+
+test('presence: still in from yesterday counts as présent; yesterday alone does not', () => {
+  assert.deepEqual(week([ev('in', at(1, 22))], at(2, 1)).presence, { state: 'present', arrivedAt: null, plannedAt: null });
+  assert.equal(week(fullDay(1), at(2, 11)).presence.state, 'absent');
 });
 
 /* ---------- E-mails ---------- */
@@ -406,4 +437,31 @@ test('no early 30 h question when the rest of the shift stays under 30 h, or whe
   const s2 = week([...fullDay(1), ...fullDay(2), ...fullDay(3), ev('in', at(4, 8, 30))], now2);
   assert.ok(s2.workedMinutes < 30 * 60);
   assert.ok(planMails(mailArgs(s2, now2)).every((m) => m.kind !== 'hours_30'));
+});
+
+/* ---------- Pubco standard shifts and the shift's department ---------- */
+
+test('standard shifts: day and evening, Friday hours, nothing on weekends', () => {
+  // Week of Sunday 22 November 2026: day 1 = Monday, day 5 = Friday, day 6 = Saturday
+  assert.equal(standardShiftAt(at(1, 6, 30))?.label, 'Quart de jour'); // an hour early still counts
+  assert.deepEqual(standardShiftAt(at(1, 10)), { kind: 'day', label: 'Quart de jour', start: '07:00', end: '16:00' });
+  assert.deepEqual(standardShiftAt(at(4, 16)), { kind: 'evening', label: 'Quart de soir', start: '16:00', end: '22:30' });
+  assert.equal(standardShiftAt(at(1, 22, 30)), null);
+  assert.deepEqual(standardShiftAt(at(5, 12, 59)), { kind: 'day', label: 'Quart de jour', start: '07:00', end: '13:00' });
+  assert.deepEqual(standardShiftAt(at(5, 13)), { kind: 'evening', label: 'Quart de soir', start: '13:00', end: '23:30' });
+  assert.equal(standardShiftAt(at(6, 10)), null);
+});
+
+test('shift department: chosen at the last entry, kept through a pause, none when not present', () => {
+  const iso = (ms: number) => new Date(ms).toISOString();
+  const evs = [
+    { kind: 'in' as const, at: iso(at(1, 8)), department: 'monnaie' as const },
+    { kind: 'out' as const, at: iso(at(1, 16)) },
+    { kind: 'in' as const, at: iso(at(2, 8)), department: 'bat_zonnic' as const },
+    { kind: 'pause_start' as const, at: iso(at(2, 10)) },
+    { kind: 'pause_end' as const, at: iso(at(2, 10, 15)) },
+  ];
+  const engine = evs.map((x) => ev(x.kind, Date.parse(x.at)));
+  assert.equal(shiftDepartment(evs, week(engine, at(2, 11))), 'bat_zonnic');
+  assert.equal(shiftDepartment(evs.slice(0, 2), week(engine.slice(0, 2), at(2, 11))), null); // Tuesday: not come yet
 });

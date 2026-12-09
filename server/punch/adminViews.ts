@@ -3,7 +3,7 @@
  * and the protected live follow-up page. Plain functions: they get the data, they return text or HTML.
  */
 import { formatDuration } from '../../src/modules/dev/punch/engine.ts';
-import type { OutboxMessage, PunchEmployee, PunchEvent, WeekSummary } from '../../src/modules/dev/punch/types.ts';
+import { AGENCY_LABEL, DEPARTMENT_LABEL, JOB_LABEL, type Department, type OutboxMessage, type Presence, type PunchEmployee, type PunchEvent, type WeekSummary, type WorkStatus } from '../../src/modules/dev/punch/types.ts';
 
 export interface EmployeeLine {
   employee: PunchEmployee;
@@ -11,6 +11,8 @@ export interface EmployeeLine {
   /** This week's 30 h question, if it was sent. */
   question: OutboxMessage | null;
   lastEvent: PunchEvent | null;
+  /** Department of today's shift (chosen at the entry), when « présent ». */
+  department: Department | null;
   /** Protected link to set up the reference face (only when missing). */
   faceLink: string | null;
 }
@@ -38,6 +40,11 @@ const IDENTITY = {
 const firstName = (n: string) => n.trim().split(/\s+/)[0] ?? n;
 const when = (iso: string) => new Date(iso).toLocaleString('fr-CA', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
+/** « Placement Margarita · Préposé à l’assemblage », with the free « poste » text if any. */
+function profileText(e: PunchEmployee): string {
+  return [e.agency ? AGENCY_LABEL[e.agency] : '', e.jobTitle ? JOB_LABEL[e.jobTitle] : '', e.role ?? ''].filter(Boolean).join(' · ');
+}
+
 function answerText(q: OutboxMessage | null): string {
   if (!q) return 'question des 30 h pas encore posée';
   if (q.answer === 'yes') return `veut dépasser 40 h : OUI — « ${q.justification ?? ''} »`;
@@ -60,7 +67,7 @@ export function digestMail(args: { lines: EmployeeLine[]; sinceIso: string | nul
     out.push(`■ ${b.label} — ${group.length} employé${group.length > 1 ? 's' : ''}`);
     for (const l of group) {
       const s = l.summary;
-      out.push(`- ${l.employee.name}${l.employee.role ? ` (${l.employee.role})` : ''} : ${formatDuration(s.workedMinutes)} faites, ${formatDuration(s.projectedMinutes)} prévues, ${STATUS[s.status]}${s.inPostShift ? ' après son quart' : ''}`);
+      out.push(`- ${l.employee.name}${profileText(l.employee) ? ` (${profileText(l.employee)})` : ''}${l.department ? `, ${DEPARTMENT_LABEL[l.department]}` : ''} : ${formatDuration(s.workedMinutes)} faites, ${formatDuration(s.projectedMinutes)} prévues, ${STATUS[s.status]}${s.inPostShift ? ' après son quart' : ''}`);
       out.push(`    ${answerText(l.question)}`);
       if (l.lastEvent && (l.lastEvent.identity === 'mismatch' || l.lastEvent.identity === 'no_camera' || l.lastEvent.identity === 'no_reference')) {
         out.push(`    dernier pointage : ${IDENTITY[l.lastEvent.identity]} (${when(l.lastEvent.at)})`);
@@ -149,6 +156,23 @@ img.av,span.av{width:44px;height:44px;border-radius:50%;object-fit:cover;display
 </style></head><body><main>${body}</main></body></html>`;
 }
 
+/** Presence today: Présent (and at work / on pause / gone), Prévu, En attente (2 h), Absent. */
+function presenceTag(p: Presence, status: WorkStatus): string {
+  const work = status === 'working' ? 'au travail' : status === 'pause' ? 'en pause' : 'sorti';
+  switch (p.state) {
+    case 'present':
+      return `<span class="tag">Présent</span> <span class="muted">${work}${p.arrivedAt ? ` · arrivé à ${p.arrivedAt}` : ''}</span>`;
+    case 'expected':
+      return `<span class="tag grey">Prévu</span> <span class="muted">à ${esc(p.plannedAt ?? '')}</span>`;
+    case 'waiting':
+      return `<span class="tag warn">En attente</span> <span class="muted">prévu à ${esc(p.plannedAt ?? '')}</span>`;
+    case 'absent':
+      return `<span class="tag red">Absent</span> <span class="muted">prévu à ${esc(p.plannedAt ?? '')}</span>`;
+    default:
+      return '<span class="tag grey">—</span>';
+  }
+}
+
 export function followUpPage(args: { lines: EmployeeLine[]; nowIso: string; today: PunchEvent[]; names: Map<string, string> }) {
   const { lines, nowIso, today, names } = args;
   const kind = { in: 'Entrée', pause_start: 'Pause', pause_end: 'Fin de pause', out: 'Sortie' } as const;
@@ -174,8 +198,8 @@ export function followUpPage(args: { lines: EmployeeLine[]; nowIso: string; toda
         const face = l.faceLink ? `<a class="btn" href="${esc(l.faceLink)}">Configurer le visage</a>` : '';
         return `<tr>
 <td>${l.employee.photo ? `<img class="av" src="${l.employee.photo}" alt="">` : '<span class="av"></span>'}</td>
-<td><b>${esc(l.employee.name)}</b><div class="muted">${esc(l.employee.role ?? '')}</div>${face}</td>
-<td>${s.status === 'working' ? '<span class="tag">Au travail</span>' : s.status === 'pause' ? '<span class="tag warn">En pause</span>' : '<span class="tag grey">Absent</span>'}${s.inPostShift ? ' <span class="tag warn">après son quart</span>' : ''}</td>
+<td><b>${esc(l.employee.name)}</b><div class="muted">${esc(profileText(l.employee))}</div>${face}</td>
+<td>${presenceTag(s.presence, s.status)}${l.department ? `<div class="muted">${esc(DEPARTMENT_LABEL[l.department])}</div>` : ''}${s.inPostShift ? ' <span class="tag warn">après son quart</span>' : ''}</td>
 <td class="mono">${formatDuration(s.todayMinutes)}</td>
 <td class="mono"><b>${formatDuration(s.workedMinutes)}</b><div class="bar"><i class="${s.workedMinutes >= 2400 ? 'over' : ''}" style="width:${pct}%"></i></div></td>
 <td class="mono">${formatDuration(s.projectedMinutes)}</td>
@@ -196,7 +220,7 @@ export function followUpPage(args: { lines: EmployeeLine[]; nowIso: string; toda
     'Suivi du pointage',
     `<h1>Suivi du pointage</h1><div class="muted">Mis à jour ${esc(when(nowIso))} · la page se rafraîchit toute seule toutes les 30 secondes</div>
 <div class="card"><h2>Employés de la semaine, par tranche d'heures</h2><div class="wrap"><table>
-<tr><th></th><th>Employé</th><th>Statut</th><th>Aujourd'hui</th><th>Semaine</th><th>Prévu</th><th>Dépasser 40 h ?</th><th>Dernier pointage</th></tr>
+<tr><th></th><th>Employé</th><th>Présence</th><th>Aujourd'hui</th><th>Semaine</th><th>Prévu</th><th>Dépasser 40 h ?</th><th>Dernier pointage</th></tr>
 ${rows.join('') || '<tr><td colspan="8" class="muted">Aucun employé actif.</td></tr>'}</table></div></div>
 <div class="card"><h2>Pointages d'aujourd'hui</h2><div class="wrap"><table><tr><th>Heure</th><th>Employé</th><th>Pointage</th><th>Identité</th></tr>
 ${todayRows || '<tr><td colspan="4" class="muted">Aucun pointage aujourd’hui.</td></tr>'}</table></div></div>`,

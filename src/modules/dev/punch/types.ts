@@ -26,13 +26,56 @@ export interface DayShift {
 /** Week template, index 0 = Sunday … 6 = Saturday; null = day off. */
 export type WeekSchedule = (DayShift | null)[];
 
+/* ---------- Pubco organisation: agencies, job titles, departments ---------- */
+
+/** Who employs the person: the placement agency, or Pubco itself. Pablo will manage the list later. */
+export const AGENCY_LABEL = { margarita: 'Placement Margarita', pubco: 'Employé Pubco' } as const;
+export type Agency = keyof typeof AGENCY_LABEL;
+
+/** Job title, chosen once at sign-up. */
+export const JOB_LABEL = { assemblage: 'Préposé à l’assemblage', entrepot: 'Préposé à l’entrepôt', autre: 'Autre' } as const;
+export type JobTitle = keyof typeof JOB_LABEL;
+
+/** Department, chosen at each real shift entry (not after a pause). It can change during the week. */
+export const DEPARTMENT_LABEL = {
+  entrepot: 'Entrepôt',
+  monnaie: 'Monnaie',
+  religieux: 'Religieux',
+  bat_zonnic: 'BAT · Zonnic',
+  bat_marlboro: 'BAT · Marlboro',
+  presentoir: 'Présentoir',
+  injection: 'Injection plastique',
+  finition: 'Finition',
+  numerique: 'Numérique',
+} as const;
+export type Department = keyof typeof DEPARTMENT_LABEL;
+
+/** Phone number as digits: 10 digits, or 11 starting with 1 (the leading 1 is dropped). null if invalid. */
+export function normalizePhone(v: string): string | null {
+  const d = v.replace(/\D/g, '');
+  if (d.length === 11 && d.startsWith('1')) return d.slice(1);
+  return d.length === 10 ? d : null;
+}
+/** « 514 555-1234 ». */
+export const formatPhone = (d: string) => (d.length === 10 ? `${d.slice(0, 3)} ${d.slice(3, 6)}-${d.slice(6)}` : d);
+export const isEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
+
+export const isAgency = (v: unknown): v is Agency => typeof v === 'string' && v in AGENCY_LABEL;
+export const isJobTitle = (v: unknown): v is JobTitle => typeof v === 'string' && v in JOB_LABEL;
+export const isDepartment = (v: unknown): v is Department => typeof v === 'string' && v in DEPARTMENT_LABEL;
+
 export interface PunchEmployee {
   id: string;
   name: string;
   /** Last 4 digits of the phone number: the code typed on the tablet. Unique among active employees. */
   phoneLast4: string;
+  /** Full phone number, digits only ('' if not given). Phone or e-mail: at least one. */
+  phone: string;
   email: string;
   role?: string;
+  /** null for employees added before agencies existed: the tablet asks them once. */
+  agency: Agency | null;
+  jobTitle: JobTitle | null;
   schedule: WeekSchedule;
   active: boolean;
   /** ID photo taken at the first punch (small JPEG data URL), shown to the admin next to the code. Never a punch photo. */
@@ -68,6 +111,8 @@ export interface PunchEvent {
   source: 'kiosk' | 'admin';
   /** Admin note, e.g. why a punch was corrected. */
   note?: string;
+  /** Entries only: the department chosen on the tablet for this shift. */
+  department?: Department;
 }
 
 /** Face reference of an employee: a 128-number descriptor, never a picture. id = employeeId. */
@@ -129,8 +174,28 @@ export interface UpcomingShift {
   minutes: number;
 }
 
+/**
+ * Today's presence:
+ *  - present: punched in today (or still in from before), whatever the time;
+ *  - expected: planned today, shift not started yet;
+ *  - waiting: planned, shift started less than 2 h ago, not punched in yet;
+ *  - absent: planned, shift started 2 h ago or more, still not punched in;
+ *  - none: not planned today and not come.
+ */
+export type PresenceState = 'present' | 'expected' | 'waiting' | 'absent' | 'none';
+export interface Presence {
+  state: PresenceState;
+  /** 'HH:MM' of today's first entry (present only; null when still in from the day before). */
+  arrivedAt: string | null;
+  /** 'HH:MM' of today's planned start (expected, waiting, absent). */
+  plannedAt: string | null;
+}
+/** How long a planned employee stays « en attente » before being « absent ». */
+export const WAITING_MINUTES = 120;
+
 export interface WeekSummary {
   status: WorkStatus;
+  presence: Presence;
   /** Total worked this week, ongoing segment included up to `now`. */
   workedMinutes: number;
   todayMinutes: number;

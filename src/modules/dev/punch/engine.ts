@@ -6,12 +6,16 @@ import type {
   DayShift,
   DaySummary,
   EngineEvent,
+  Department,
+  Presence,
+  PunchEvent,
   PunchKind,
   UpcomingShift,
   WeekInput,
   WeekSummary,
   WorkStatus,
 } from './types.ts';
+import { WAITING_MINUTES } from './types.ts';
 
 /** Hour thresholds that trigger an e-mail. */
 export const HOUR_THRESHOLDS = [10, 20, 30, 40];
@@ -150,7 +154,7 @@ export function computeWeek(input: WeekInput): WeekSummary {
   const limit = Math.min(now, weekEnd);
 
   const inWeek = input.events
-    .filter((e) => e.at >= weekStart && e.at < weekEnd)
+    .filter((e) => e.at >= weekStart && e.at < weekEnd && e.at <= now) // a punch not reached yet (edited ahead) does not count
     .sort((a, b) => a.at - b.at);
   const { segments, status } = replay(inWeek);
 
@@ -219,12 +223,26 @@ export function computeWeek(input: WeekInput): WeekSummary {
     });
   }
 
+  // Presence today: any entry today (or still in) is « présent »; otherwise planned → en attente 2 h, then absent.
+  const firstIn = segments.find((sg) => sg.start <= limit && dateKey(sg.start) === todayKey);
+  let presence: Presence;
+  if (firstIn || status !== 'off') {
+    presence = { state: 'present', arrivedAt: firstIn ? minuteToHhmm(minuteOfDay(firstIn.start)) : null, plannedAt: null };
+  } else if (todayShift && now < weekEnd) {
+    const startMin = hhmmToMinute(todayShift.start);
+    const state = nowMod < startMin ? 'expected' : nowMod < startMin + WAITING_MINUTES ? 'waiting' : 'absent';
+    presence = { state, arrivedAt: null, plannedAt: todayShift.start };
+  } else {
+    presence = { state: 'none', arrivedAt: null, plannedAt: null };
+  }
+
   const inPostShift =
     status !== 'off' &&
     (todayShift === null || nowMod > hhmmToMinute(todayShift.end));
 
   return {
     status,
+    presence,
     workedMinutes,
     todayMinutes,
     days,
@@ -235,4 +253,45 @@ export function computeWeek(input: WeekInput): WeekSummary {
     inPostShift,
     nextAllowed: nextAllowedFor(status),
   };
+}
+
+/* ---------- Pubco standard shifts ---------- */
+
+export interface StandardShift {
+  kind: 'day' | 'evening';
+  label: string;
+  start: string;
+  end: string;
+}
+
+/**
+ * Pubco's predefined shifts. Day: Monday to Thursday 07:00–16:00, Friday 07:00–13:00.
+ * Evening: Monday to Thursday 16:00–22:30, Friday 13:00–23:30. Nothing on weekends.
+ */
+export function standardShiftsOf(ms: number): StandardShift[] {
+  const wd = new Date(ms).getDay();
+  if (wd >= 1 && wd <= 4)
+    return [
+      { kind: 'day', label: 'Quart de jour', start: '07:00', end: '16:00' },
+      { kind: 'evening', label: 'Quart de soir', start: '16:00', end: '22:30' },
+    ];
+  if (wd === 5)
+    return [
+      { kind: 'day', label: 'Quart de jour', start: '07:00', end: '13:00' },
+      { kind: 'evening', label: 'Quart de soir', start: '13:00', end: '23:30' },
+    ];
+  return [];
+}
+
+/** The standard shift going on at `ms` (or starting within the hour), null outside them. */
+export function standardShiftAt(ms: number): StandardShift | null {
+  const m = minuteOfDay(ms);
+  return standardShiftsOf(ms).find((s) => m >= hhmmToMinute(s.start) - 60 && m < hhmmToMinute(s.end)) ?? null;
+}
+
+/** Department of today's shift: the one chosen at the last entry, while the employee is « présent ». */
+export function shiftDepartment(events: Pick<PunchEvent, 'kind' | 'at' | 'department'>[], summary: WeekSummary): Department | null {
+  if (summary.presence.state !== 'present') return null;
+  const lastIn = events.filter((x) => x.kind === 'in').sort((a, b) => a.at.localeCompare(b.at)).at(-1);
+  return lastIn?.department ?? null;
 }

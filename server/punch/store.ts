@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
-import type { OutboxMessage, PunchEmployee, PunchEvent, PunchSettings, WeekSchedule } from '../../src/modules/dev/punch/types.ts';
+import { isAgency, isDepartment, isJobTitle, type Agency, type Department, type JobTitle, type OutboxMessage, type PunchEmployee, type PunchEvent, type PunchSettings, type WeekSchedule } from '../../src/modules/dev/punch/types.ts';
 
 /** data/ in the project; online, a Docker volume (PUNCH_DATA_DIR) so the punches survive updates. */
 export const DATA_DIR = process.env.PUNCH_DATA_DIR ? path.resolve(process.env.PUNCH_DATA_DIR) : path.resolve(import.meta.dirname, '../../data');
@@ -64,6 +64,14 @@ db.exec(`
 if (!(db.prepare('PRAGMA table_info(employees)').all() as { name: string }[]).some((c) => c.name === 'to_approve')) {
   db.exec('ALTER TABLE employees ADD COLUMN to_approve INTEGER NOT NULL DEFAULT 0');
 }
+// Added later: agency and job title of the employee, department chosen at each entry.
+const addColumn = (table: string, column: string, type: string) => {
+  if (!(db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).some((c) => c.name === column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+};
+addColumn('employees', 'agency', 'TEXT');
+addColumn('employees', 'phone', "TEXT NOT NULL DEFAULT ''");
+addColumn('employees', 'job_title', 'TEXT');
+addColumn('events', 'department', 'TEXT');
 
 export const newId = (prefix: string) => prefix + crypto.randomBytes(8).toString('hex');
 
@@ -141,14 +149,20 @@ interface EmployeeRow {
   photo: string | null;
   face: string | null;
   to_approve: number;
+  phone: string;
+  agency: string | null;
+  job_title: string | null;
 }
 
 const toEmployee = (r: EmployeeRow): PunchEmployee => ({
   id: r.id,
   name: r.name,
   phoneLast4: r.phone_last4,
+  phone: r.phone ?? '',
   email: r.email,
   role: r.role || undefined,
+  agency: isAgency(r.agency) ? r.agency : null,
+  jobTitle: isJobTitle(r.job_title) ? r.job_title : null,
   schedule: JSON.parse(r.schedule) as WeekSchedule,
   active: r.active === 1,
   photo: r.photo,
@@ -184,8 +198,11 @@ export function setFace(id: string, face: number[] | null, photo: string | null)
 export interface EmployeeInput {
   name: string;
   phoneLast4: string;
+  phone: string;
   email: string;
   role?: string;
+  agency: Agency | null;
+  jobTitle: JobTitle | null;
   schedule: WeekSchedule;
   active: boolean;
   /** Signed up on the tablet: shown to the administrator as « à valider ». */
@@ -198,12 +215,15 @@ export function codeTaken(code: string, exceptId?: string): boolean {
 
 export function createEmployee(e: EmployeeInput): PunchEmployee {
   const id = newId('emp_');
-  db.prepare('INSERT INTO employees (id, name, phone_last4, email, role, schedule, active, to_approve, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
+  db.prepare('INSERT INTO employees (id, name, phone_last4, phone, email, role, agency, job_title, schedule, active, to_approve, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
     id,
     e.name,
     e.phoneLast4,
+    e.phone,
     e.email,
     e.role ?? '',
+    e.agency,
+    e.jobTitle,
     JSON.stringify(e.schedule),
     e.active ? 1 : 0,
     e.toApprove ? 1 : 0,
@@ -213,15 +233,29 @@ export function createEmployee(e: EmployeeInput): PunchEmployee {
 }
 
 export function updateEmployee(id: string, e: EmployeeInput) {
-  db.prepare('UPDATE employees SET name = ?, phone_last4 = ?, email = ?, role = ?, schedule = ?, active = ?, to_approve = 0 WHERE id = ?').run(
+  db.prepare('UPDATE employees SET name = ?, phone_last4 = ?, phone = ?, email = ?, role = ?, agency = ?, job_title = ?, schedule = ?, active = ?, to_approve = 0 WHERE id = ?').run(
     e.name,
     e.phoneLast4,
+    e.phone,
     e.email,
     e.role ?? '',
+    e.agency,
+    e.jobTitle,
     JSON.stringify(e.schedule),
     e.active ? 1 : 0,
     id,
   );
+}
+
+/** The employee completes their profile on the tablet (employees added before agencies existed). */
+export function setProfile(id: string, agency: Agency, jobTitle: JobTitle) {
+  db.prepare('UPDATE employees SET agency = ?, job_title = ? WHERE id = ?').run(agency, jobTitle, id);
+}
+
+/** Department chosen at the employee's most recent entry, to show it first on the tablet. */
+export function lastDepartment(id: string): Department | null {
+  const r = db.prepare("SELECT department FROM events WHERE employee_id = ? AND kind = 'in' AND department IS NOT NULL ORDER BY at DESC LIMIT 1").get(id) as { department: string } | undefined;
+  return r && isDepartment(r.department) ? r.department : null;
 }
 
 /** The administrator accepts an employee who signed up on the tablet. */
@@ -247,6 +281,7 @@ interface EventRow {
   face_distance: number | null;
   source: PunchEvent['source'];
   note: string | null;
+  department: string | null;
 }
 
 const localDate = (iso: string) => {
@@ -264,6 +299,7 @@ const toEvent = (r: EventRow): PunchEvent => ({
   ...(r.face_distance !== null ? { faceDistance: r.face_distance } : {}),
   source: r.source,
   ...(r.note ? { note: r.note } : {}),
+  ...(isDepartment(r.department) ? { department: r.department } : {}),
 });
 
 /** Events with from <= at < to (ISO strings compare in time order). */
@@ -276,7 +312,7 @@ export function listEvents(fromIso: string, toIso: string, employeeId?: string):
 
 export function insertEvent(e: Omit<PunchEvent, 'id' | 'date'>): PunchEvent {
   const id = newId('pe_');
-  db.prepare('INSERT INTO events (id, employee_id, at, kind, identity, face_distance, source, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(
+  db.prepare('INSERT INTO events (id, employee_id, at, kind, identity, face_distance, source, note, department) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
     id,
     e.employeeId,
     e.at,
@@ -285,6 +321,7 @@ export function insertEvent(e: Omit<PunchEvent, 'id' | 'date'>): PunchEvent {
     e.faceDistance ?? null,
     e.source,
     e.note ?? null,
+    e.department ?? null,
   );
   return { ...e, id, date: localDate(e.at) };
 }

@@ -11,9 +11,9 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import nodemailer from 'nodemailer';
-import { computeWeek, dateKey, weekStartOf } from '../../src/modules/dev/punch/engine.ts';
+import { computeWeek, dateKey, shiftDepartment, standardShiftAt, weekStartOf } from '../../src/modules/dev/punch/engine.ts';
 import { planMails, type NewMail } from '../../src/modules/dev/punch/notify.ts';
-import { ANSWER_LINK, type PunchEmployee, type PunchKind, type WeekSchedule, type WeekSummary } from '../../src/modules/dev/punch/types.ts';
+import { AGENCY_LABEL, ANSWER_LINK, JOB_LABEL, formatPhone, isAgency, isDepartment, isEmail, isJobTitle, normalizePhone, type PunchEmployee, type PunchKind, type WeekSchedule, type WeekSummary } from '../../src/modules/dev/punch/types.ts';
 import * as store from './store.ts';
 import { digestMail, facesMail, followUpPage, page, type EmployeeLine } from './adminViews.ts';
 
@@ -188,6 +188,7 @@ function employeeLines(at: number): EmployeeLine[] {
         summary,
         question: store.mailByKey(`${employee.id}|${weekStart}|hours_30`) ?? null,
         lastEvent: evs[evs.length - 1] ?? null,
+        department: shiftDepartment(evs, summary),
         faceLink: employee.hasFace || !settings().photoCheck ? null : faceLink(employee.id),
       };
     });
@@ -279,10 +280,18 @@ function employeeByCode(req: Request, res: Response) {
 
 function kioskView(employeeId: string) {
   const employee = store.getEmployee(employeeId)!;
-  const { summary, weekStart } = weekOf(employee.id, employee.schedule, now());
+  const at = now();
+  const { summary, weekStart } = weekOf(employee.id, employee.schedule, at);
   const q30 = store.mailByKey(`${employee.id}|${weekStart}|hours_30`);
+  const evs = store.listEvents(new Date(weekStartOf(at)).toISOString(), new Date(at + 1).toISOString(), employee.id);
   return {
-    employee: { id: employee.id, firstName: firstName(employee.name) },
+    employee: { id: employee.id, firstName: firstName(employee.name), agency: employee.agency, jobTitle: employee.jobTitle },
+    /** Department of the shift going on (chosen at the entry); null when not in. */
+    department: summary.status === 'off' ? null : shiftDepartment(evs, summary),
+    /** Department of the last entry, shown first when choosing again. */
+    lastDepartment: store.lastDepartment(employee.id),
+    /** Agency or job title missing (employee added before they existed): asked once on the tablet. */
+    needsProfile: !employee.agency || !employee.jobTitle,
     summary,
     question: q30 ? { mailId: q30.id, answer: q30.answer, justification: q30.justification } : null,
     needsReference: settings().photoCheck && !employee.hasFace,
@@ -304,8 +313,23 @@ app.use('/punch-api/kiosk', (req, res, next) => {
 });
 
 app.get('/punch-api/kiosk/now', (_req, res) => {
-  res.json({ now: new Date(now()).toISOString(), photoCheck: settings().photoCheck });
+  const at = now();
+  res.json({ now: new Date(at).toISOString(), photoCheck: settings().photoCheck, shift: standardShiftAt(at) });
 });
+
+/** Agency and job title, for employees added before they existed (asked once, after the code). */
+app.post(
+  '/punch-api/kiosk/profile',
+  wrap(async (req, res) => {
+    const employee = employeeByCode(req, res);
+    if (!employee) return;
+    const { agency, jobTitle } = req.body ?? {};
+    if (!isAgency(agency)) return bad(res, 400, 'Choisissez votre agence');
+    if (!isJobTitle(jobTitle)) return bad(res, 400, 'Choisissez votre fonction');
+    store.setProfile(employee.id, agency, jobTitle);
+    res.json(kioskView(employee.id));
+  }),
+);
 
 app.post(
   '/punch-api/kiosk/identify',
@@ -333,11 +357,18 @@ app.post(
     if (recent.length >= 10) return bad(res, 429, 'Trop d’inscriptions, demandez à l’administrateur');
     const b = req.body ?? {};
     const name = String(b.name ?? '').trim().replace(/\s+/g, ' ').slice(0, 80);
-    const code = String(b.phoneLast4 ?? '').trim();
     const email = String(b.email ?? '').trim().slice(0, 120);
+    const rawPhone = String(b.phone ?? '').trim();
+    const phone = rawPhone ? normalizePhone(rawPhone) : '';
+    // The code is the last 4 digits of the phone when one is given.
+    const code = String(b.phoneLast4 ?? '').trim() || (phone ? phone.slice(-4) : '');
+    if (!isAgency(b.agency)) return bad(res, 400, 'Choisissez votre agence');
+    if (!isJobTitle(b.jobTitle)) return bad(res, 400, 'Choisissez votre fonction');
     if (name.split(' ').length < 2 || name.length < 4) return bad(res, 400, 'Écrivez votre prénom et votre nom');
+    if (phone === null) return bad(res, 400, 'Numéro de téléphone invalide : 10 chiffres');
     if (!/^\d{4}$/.test(code)) return bad(res, 400, 'Le code doit avoir 4 chiffres');
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return bad(res, 400, email ? 'Courriel invalide' : 'Écrivez votre courriel');
+    if (email && !isEmail(email)) return bad(res, 400, 'Courriel invalide');
+    if (!phone && !email) return bad(res, 400, 'Écrivez votre téléphone ou votre courriel (au moins un des deux)');
     if (store.codeTaken(code)) return bad(res, 409, 'Ce code est déjà utilisé : demandez à l’administrateur');
     const d = b.descriptor;
     const descriptor = Array.isArray(d) && d.length === 128 && d.every((v: unknown) => typeof v === 'number' && Number.isFinite(v)) ? (d as number[]) : null;
@@ -348,8 +379,11 @@ app.post(
     const employee = store.createEmployee({
       name,
       phoneLast4: code,
+      phone,
       email,
       role: '',
+      agency: b.agency,
+      jobTitle: b.jobTitle,
       schedule: [null, DEFAULT_SHIFT, DEFAULT_SHIFT, DEFAULT_SHIFT, DEFAULT_SHIFT, DEFAULT_SHIFT, null],
       active: true,
       toApprove: true,
@@ -368,7 +402,10 @@ app.post(
             'Bonjour,',
             '',
             `${name} s'est inscrit sur la tablette de pointage le ${new Date(at).toLocaleString('fr-CA', { dateStyle: 'long', timeStyle: 'short' })}.`,
+            `Agence : ${AGENCY_LABEL[b.agency as keyof typeof AGENCY_LABEL]}`,
+            `Fonction : ${JOB_LABEL[b.jobTitle as keyof typeof JOB_LABEL]}`,
             `Code de pointage : ${code}`,
+            `Téléphone : ${phone ? formatPhone(phone) : 'aucun'}`,
             `Courriel : ${email || 'aucun'}`,
             `Photo d'identité : ${descriptor ? 'prise' : 'non prise'}`,
             '',
@@ -394,6 +431,9 @@ app.post(
     if (!employee) return;
     const kind = req.body?.kind as PunchKind;
     if (!KINDS.includes(kind)) return bad(res, 400, 'Pointage inconnu');
+    // A real entry (not a return from pause) says in which department the shift is worked.
+    const department = req.body?.department;
+    if (kind === 'in' && !isDepartment(department)) return bad(res, 400, 'Choisissez votre département');
     const at = now();
     const { summary, weekStart } = weekOf(employee.id, employee.schedule, at);
     if (!summary.nextAllowed.includes(kind)) return bad(res, 409, 'Ce pointage n’est pas possible maintenant');
@@ -417,7 +457,7 @@ app.post(
         identity = req.body?.faceStatus === 'mismatch' ? 'mismatch' : 'no_camera';
       }
     }
-    const event = store.insertEvent({ employeeId: employee.id, at: new Date(at).toISOString(), kind, identity, faceDistance, source: 'kiosk' });
+    const event = store.insertEvent({ employeeId: employee.id, at: new Date(at).toISOString(), kind, identity, faceDistance, source: 'kiosk', ...(kind === 'in' ? { department } : {}) });
     await runNotifier();
     res.json({ event, ...kioskView(employee.id) });
   }),
@@ -548,7 +588,10 @@ function parseEmployee(body: unknown, exceptId?: string): store.EmployeeInput | 
   const email = String(b.email ?? '').trim();
   if (!name) return 'Nom requis';
   if (!/^\d{4}$/.test(phoneLast4)) return 'Le code doit avoir 4 chiffres';
-  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return 'Courriel invalide';
+  if (email && !isEmail(email)) return 'Courriel invalide';
+  const rawPhone = String(b.phone ?? '').trim();
+  const phone = rawPhone ? normalizePhone(rawPhone) : '';
+  if (phone === null) return 'Numéro de téléphone invalide : 10 chiffres';
   const active = b.active !== false;
   if (active && store.codeTaken(phoneLast4, exceptId)) return 'Ce code est déjà utilisé par un autre employé actif';
   const schedule = b.schedule;
@@ -567,7 +610,17 @@ function parseEmployee(body: unknown, exceptId?: string): store.EmployeeInput | 
           d.pauses.every((p: { at: unknown; minutes: unknown }) => typeof p.at === 'string' && hhmm.test(p.at) && Number(p.minutes) > 0 && Number(p.minutes) <= 120)),
     );
   if (!valid) return 'Horaire invalide';
-  return { name, phoneLast4, email, role: String(b.role ?? '').trim(), schedule: schedule as WeekSchedule, active };
+  return {
+    name,
+    phoneLast4,
+    phone,
+    email,
+    role: String(b.role ?? '').trim(),
+    agency: isAgency(b.agency) ? b.agency : null,
+    jobTitle: isJobTitle(b.jobTitle) ? b.jobTitle : null,
+    schedule: schedule as WeekSchedule,
+    active,
+  };
 }
 
 admin.get('/state', (req, res) => {
@@ -724,66 +777,6 @@ admin.post('/renew-key', (_req, res) => {
 admin.post('/renew-kiosk-key', (_req, res) => {
   store.renewKioskKey();
   res.json({ kioskUrls: host.kioskUrls(store.kioskKey()) });
-});
-
-/**
- * iPad profile (.mobileconfig): installs a full-screen « Pointage » icon that opens the kiosk link (key included),
- * with no address bar, and that cannot be deleted on its own: only by removing the profile, which can be
- * protected by a password. Nothing is stored: the file is made from the current kiosk link at each download.
- */
-const xml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-admin.post('/ipad-profile', (req, res) => {
-  const password = String(req.body?.removalPassword ?? '');
-  if (password && password.length < 4) return bad(res, 400, 'Mot de passe de retrait trop court (4 caractères au moins)');
-  const link = new URL(host.kioskUrls(store.kioskKey())[0] ?? '/pointage/', `${req.protocol}://${req.get('host')}`).href;
-  const id = 'ca.pubco.pointage';
-  const uuid = () => crypto.randomUUID().toUpperCase();
-  const removal = password
-    ? `
-    <dict>
-      <key>PayloadType</key><string>com.apple.profileRemovalPassword</string>
-      <key>PayloadIdentifier</key><string>${id}.removal</string>
-      <key>PayloadUUID</key><string>${uuid()}</string>
-      <key>PayloadVersion</key><integer>1</integer>
-      <key>PayloadDisplayName</key><string>Mot de passe de retrait</string>
-      <key>RemovalPassword</key><string>${xml(password)}</string>
-    </dict>`
-    : '';
-  const profile = `<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>PayloadType</key><string>Configuration</string>
-  <key>PayloadIdentifier</key><string>${id}</string>
-  <key>PayloadUUID</key><string>${uuid()}</string>
-  <key>PayloadVersion</key><integer>1</integer>
-  <key>PayloadDisplayName</key><string>Pointage Pubco</string>
-  <key>PayloadOrganization</key><string>Pubco</string>
-  <key>PayloadDescription</key><string>Borne de pointage : icône fixe en plein écran.</string>
-  <key>PayloadRemovalDisallowed</key><false/>
-  <key>PayloadContent</key>
-  <array>
-    <dict>
-      <key>PayloadType</key><string>com.apple.webClip.managed</string>
-      <key>PayloadIdentifier</key><string>${id}.webclip</string>
-      <key>PayloadUUID</key><string>${uuid()}</string>
-      <key>PayloadVersion</key><integer>1</integer>
-      <key>PayloadDisplayName</key><string>Pointage</string>
-      <key>Label</key><string>Pointage</string>
-      <key>URL</key><string>${xml(link)}</string>
-      <key>FullScreen</key><true/>
-      <key>IsRemovable</key><false/>
-      <key>IgnoreManifestScope</key><true/>
-      <key>Precomposed</key><true/>
-    </dict>${removal}
-  </array>
-</dict>
-</plist>
-`;
-  res.setHeader('Content-Type', 'application/x-apple-aspen-config');
-  res.setHeader('Content-Disposition', 'attachment; filename="Pointage-Pubco.mobileconfig"');
-  res.setHeader('Cache-Control', 'no-store');
-  res.send(profile);
 });
 
 admin.post(
