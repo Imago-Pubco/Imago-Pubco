@@ -71,9 +71,13 @@
       if (both[1]) body.mailbox = both[1];
       if (token) headers.Authorization = 'Bearer ' + token;
       else body.email = Office.context.mailbox.userProfile.emailAddress;
+      var how = (token ? 'jeton' : 'sans jeton') + (body.mailbox ? ', boîte ' + body.mailbox : '');
       return fetch(endpoint(), { method: 'POST', headers: headers, body: JSON.stringify(body) }).then(function (res) {
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        return res.json();
+        if (res.ok) return res.json();
+        // Say why (the server's error code) so an administrator can tell a missing sign-in from an unknown mailbox.
+        return res.json().catch(function () { return {}; }).then(function (j) {
+          throw new Error('HTTP ' + res.status + (j && j.error ? ' ' + j.error : '') + ' (' + how + ')');
+        });
       });
     });
   }
@@ -121,8 +125,8 @@
         if (!out || !out.html) notify(item, 'Aucune signature n’est assignée à votre compte.');
         event.completed();
       },
-      function () {
-        notify(item, 'Impossible de récupérer la signature. Réessayez plus tard ou contactez votre administrateur.');
+      function (err) {
+        notify(item, 'Impossible de récupérer la signature. Réessayez plus tard ou contactez votre administrateur. [' + (err && err.message ? err.message : 'erreur réseau') + ']');
         event.completed();
       },
     );
