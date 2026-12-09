@@ -130,6 +130,33 @@ export const adminApi = {
   renewKioskKey: () => call<{ kioskUrls: string[] }>('/admin/renew-kiosk-key', 'POST'),
 };
 
+/** iPad profile (.mobileconfig) with the kiosk icon; saved by the browser as a file. */
+export async function downloadIpadProfile(removalPassword: string): Promise<void> {
+  const res = await fetch(PUNCH_API + '/admin/ipad-profile', {
+    method: 'POST',
+    headers: { 'X-Imago': '1', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ removalPassword }),
+    credentials: 'same-origin',
+  });
+  if (!res.ok) {
+    let msg = res.statusText;
+    try {
+      msg = ((await res.json()) as { error?: string }).error ?? msg;
+    } catch {
+      /* no JSON body */
+    }
+    throw new PunchApiError(res.status, msg);
+  }
+  const url = URL.createObjectURL(new Blob([await res.blob()], { type: 'application/x-apple-aspen-config' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'Pointage-Pubco.mobileconfig';
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
 /* ---------- labels ---------- */
 
 const pad = (n: number) => String(n).padStart(2, '0');

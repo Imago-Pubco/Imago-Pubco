@@ -726,6 +726,66 @@ admin.post('/renew-kiosk-key', (_req, res) => {
   res.json({ kioskUrls: host.kioskUrls(store.kioskKey()) });
 });
 
+/**
+ * iPad profile (.mobileconfig): installs a full-screen « Pointage » icon that opens the kiosk link (key included),
+ * with no address bar, and that cannot be deleted on its own: only by removing the profile, which can be
+ * protected by a password. Nothing is stored: the file is made from the current kiosk link at each download.
+ */
+const xml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+admin.post('/ipad-profile', (req, res) => {
+  const password = String(req.body?.removalPassword ?? '');
+  if (password && password.length < 4) return bad(res, 400, 'Mot de passe de retrait trop court (4 caractères au moins)');
+  const link = new URL(host.kioskUrls(store.kioskKey())[0] ?? '/pointage/', `${req.protocol}://${req.get('host')}`).href;
+  const id = 'ca.pubco.pointage';
+  const uuid = () => crypto.randomUUID().toUpperCase();
+  const removal = password
+    ? `
+    <dict>
+      <key>PayloadType</key><string>com.apple.profileRemovalPassword</string>
+      <key>PayloadIdentifier</key><string>${id}.removal</string>
+      <key>PayloadUUID</key><string>${uuid()}</string>
+      <key>PayloadVersion</key><integer>1</integer>
+      <key>PayloadDisplayName</key><string>Mot de passe de retrait</string>
+      <key>RemovalPassword</key><string>${xml(password)}</string>
+    </dict>`
+    : '';
+  const profile = `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>PayloadType</key><string>Configuration</string>
+  <key>PayloadIdentifier</key><string>${id}</string>
+  <key>PayloadUUID</key><string>${uuid()}</string>
+  <key>PayloadVersion</key><integer>1</integer>
+  <key>PayloadDisplayName</key><string>Pointage Pubco</string>
+  <key>PayloadOrganization</key><string>Pubco</string>
+  <key>PayloadDescription</key><string>Borne de pointage : icône fixe en plein écran.</string>
+  <key>PayloadRemovalDisallowed</key><false/>
+  <key>PayloadContent</key>
+  <array>
+    <dict>
+      <key>PayloadType</key><string>com.apple.webClip.managed</string>
+      <key>PayloadIdentifier</key><string>${id}.webclip</string>
+      <key>PayloadUUID</key><string>${uuid()}</string>
+      <key>PayloadVersion</key><integer>1</integer>
+      <key>PayloadDisplayName</key><string>Pointage</string>
+      <key>Label</key><string>Pointage</string>
+      <key>URL</key><string>${xml(link)}</string>
+      <key>FullScreen</key><true/>
+      <key>IsRemovable</key><false/>
+      <key>IgnoreManifestScope</key><true/>
+      <key>Precomposed</key><true/>
+    </dict>${removal}
+  </array>
+</dict>
+</plist>
+`;
+  res.setHeader('Content-Type', 'application/x-apple-aspen-config');
+  res.setHeader('Content-Disposition', 'attachment; filename="Pointage-Pubco.mobileconfig"');
+  res.setHeader('Cache-Control', 'no-store');
+  res.send(profile);
+});
+
 admin.post(
   '/mails/:id/resend',
   wrap(async (req, res) => {
