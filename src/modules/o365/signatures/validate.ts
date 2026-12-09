@@ -11,11 +11,12 @@ export interface RuleIssue {
 
 export interface ValidateContext {
   /** Known when the directory could be read; checks that need them are skipped otherwise. */
-  users?: { id: string; displayName: string; department?: string; accountEnabled?: boolean }[];
+  users?: { id: string; displayName: string; department?: string; accountEnabled?: boolean; mail?: string; userPrincipalName?: string }[];
   groups?: { id: string }[];
 }
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+const domainsOf = (u: { mail?: string; userPrincipalName?: string }) => [u.mail, u.userPrincipalName].map((m) => (m ?? '').trim().toLowerCase().split('@')[1]).filter(Boolean);
 const sameTarget = (a: SigTarget, b: SigTarget) => a.kind === b.kind && ('value' in a && 'value' in b ? same(a.value, b.value) : true);
 const covers = (a: SigRule['appliesTo'], b: SigRule['appliesTo']) => a === 'both' || a === b;
 const overlapKinds = (a: SigRule['appliesTo'], b: SigRule['appliesTo']) => a === 'both' || b === 'both' || a === b;
@@ -30,6 +31,10 @@ function targetCovers(a: SigTarget, b: SigTarget, ctx: ValidateContext): boolean
     const u = ctx.users?.find((x) => same(x.id, b.value));
     return !!u?.department && same(u.department, a.value);
   }
+  if (a.kind === 'domain' && b.kind === 'user') {
+    const u = ctx.users?.find((x) => same(x.id, b.value));
+    return !!u && domainsOf(u).some((d) => same(d, a.value));
+  }
   return false;
 }
 
@@ -39,9 +44,9 @@ function targetsMayOverlap(a: SigTarget, b: SigTarget, ctx: ValidateContext): bo
   if (sameTarget(a, b)) return true;
   const user = a.kind === 'user' ? a : b.kind === 'user' ? b : null;
   const other = user === a ? b : a;
-  if (user && other.kind === 'department') return targetCovers(other, user, ctx);
+  if (user && (other.kind === 'department' || other.kind === 'domain')) return targetCovers(other, user, ctx);
   if (user && other.kind === 'user') return false;
-  if (a.kind === 'department' && b.kind === 'department') return false;
+  if (a.kind === b.kind && (a.kind === 'department' || a.kind === 'domain')) return false;
   if (user) return other.kind === 'group'; // a person may be in a group: unknown here
   return a.kind !== b.kind || a.kind === 'group'; // group vs department, group vs group: can share members
 }
@@ -70,6 +75,7 @@ export function validateRules(rulesIn: SigRule[], templates: SigTemplate[], ctx:
         else if (u.accountEnabled === false) add('warn', [n], `La règle ${n} vise ${label(tg)}, dont le compte est désactivé.`, `Rule ${n} targets ${labelEn(tg)}, whose account is disabled.`);
       }
       if (tg.kind === 'group' && ctx.groups && !ctx.groups.some((g) => same(g.id, tg.value))) add('error', [n], `La règle ${n} vise le groupe ${label(tg)}, qui n’existe plus.`, `Rule ${n} targets group ${labelEn(tg)}, which no longer exists.`);
+      if (tg.kind === 'domain' && ctx.users && !ctx.users.some((u) => domainsOf(u).some((d) => same(d, tg.value)))) add('warn', [n], `Personne n’a une adresse @${tg.value} (règle ${n}).`, `Nobody has an @${tg.value} address (rule ${n}).`);
       if (tg.kind === 'department' && ctx.users && !ctx.users.some((u) => u.department && same(u.department, tg.value))) add('warn', [n], `Aucune personne n’est dans le département ${label(tg)} (règle ${n}).`, `Nobody is in the department ${labelEn(tg)} (rule ${n}).`);
     });
     if (!r.enabled) add('info', [n], `La règle ${n} est désactivée : elle est ignorée.`, `Rule ${n} is switched off: it is skipped.`);

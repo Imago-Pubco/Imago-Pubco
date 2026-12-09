@@ -240,13 +240,14 @@ function Rules({ tenant }: { tenant: O365Tenant }) {
   const templates = useMemo(() => allTemplates.filter((x) => x.tenant === tenant.id), [allTemplates, tenant.id]);
   const users = useTenantData(tenant.id, o365.listUsers);
   const groups = useTenantData(tenant.id, o365.sigGroups);
+  const domains = useMemo(() => [...new Set((users.data ?? []).flatMap((u) => [u.mail, u.userPrincipalName]).map((m) => (m ?? '').toLowerCase().split('@')[1]).filter(Boolean))].sort(), [users.data]);
   const departments = useMemo(() => [...new Set((users.data ?? []).map((u) => u.department).filter(Boolean))].sort(), [users.data]);
 
   const [issues, setIssues] = useState<RuleIssue[] | null>(null);
   const validate = () =>
     setIssues(
       validateRules(rules, templates, {
-        users: users.data?.map((u) => ({ id: u.id, displayName: u.displayName, department: u.department, accountEnabled: u.accountEnabled })),
+        users: users.data?.map((u) => ({ id: u.id, displayName: u.displayName, department: u.department, accountEnabled: u.accountEnabled, mail: u.mail, userPrincipalName: u.userPrincipalName })),
         groups: groups.data?.map((g) => ({ id: g.id })),
       }),
     );
@@ -363,6 +364,7 @@ function Rules({ tenant }: { tenant: O365Tenant }) {
                 users={(users.data ?? []).filter((u) => u.accountEnabled).map((u) => ({ id: u.id, label: u.displayName }))}
                 groups={(groups.data ?? []).map((g) => ({ id: g.id, label: g.displayName }))}
                 departments={departments}
+                domains={domains}
                 onAdd={(tg) => !r.targets.some((x) => sameTarget(x, tg)) && patch(r, { targets: [...r.targets, tg] })}
               />
             </div>
@@ -397,6 +399,8 @@ function targetLabel(tg: SigTarget, t: ReturnType<typeof useI18n>['t']) {
       return `${t('Personne', 'Person')} : ${tg.label}`;
     case 'department':
       return `${t('Département', 'Department')} : ${tg.label}`;
+    case 'domain':
+      return `${t('Domaine', 'Domain')} : @${tg.value}`;
   }
 }
 
@@ -404,16 +408,18 @@ function AddTarget({
   users,
   groups,
   departments,
+  domains,
   onAdd,
 }: {
   users: { id: string; label: string }[];
   groups: { id: string; label: string }[];
   departments: string[];
+  domains: string[];
   onAdd: (t: SigTarget) => void;
 }) {
   const { t } = useI18n();
   const [kind, setKind] = useState('');
-  const options = kind === 'user' ? users : kind === 'group' ? groups : kind === 'department' ? departments.map((d) => ({ id: d, label: d })) : [];
+  const options = kind === 'user' ? users : kind === 'group' ? groups : kind === 'department' ? departments.map((d) => ({ id: d, label: d })) : kind === 'domain' ? domains.map((d) => ({ id: d, label: '@' + d })) : [];
   return (
     <>
       <select className="select input-sm" value={kind} onChange={(e) => (e.target.value === 'all' ? (onAdd({ kind: 'all' }), setKind('')) : setKind(e.target.value))}>
@@ -421,6 +427,7 @@ function AddTarget({
         <option value="all">{t('Tout le monde', 'Everyone')}</option>
         <option value="group">{t('Un groupe', 'A group')}</option>
         <option value="department">{t('Un département', 'A department')}</option>
+        <option value="domain">{t('Un domaine de courriel (@…)', 'An e-mail domain (@…)')}</option>
         <option value="user">{t('Une personne', 'A person')}</option>
       </select>
       {kind && kind !== 'all' && (
@@ -430,7 +437,7 @@ function AddTarget({
           autoFocus
           onChange={(e) => {
             const o = options.find((x) => x.id === e.target.value);
-            if (o) onAdd({ kind: kind as 'group' | 'user' | 'department', value: o.id, label: o.label });
+            if (o) onAdd({ kind: kind as 'group' | 'user' | 'department' | 'domain', value: o.id, label: o.label });
             setKind('');
           }}
         >

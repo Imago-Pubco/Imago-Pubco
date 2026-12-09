@@ -5,7 +5,12 @@ export interface Resolvable {
   department?: string;
   /** Entra object ids of every group the person belongs to (nested groups included). */
   groupIds: string[];
+  /** Domains of the person's e-mail address and sign-in name, lower case, without the @. */
+  domains?: string[];
 }
+
+/** The domain of an e-mail address, lower case ('' if there is none). */
+export const domainOf = (mail: string | undefined) => (mail ?? '').trim().toLowerCase().split('@')[1] ?? '';
 
 export type ComposeKind = 'new' | 'reply';
 
@@ -23,6 +28,8 @@ export function ruleMatches(rule: SigRule, who: Resolvable): boolean {
         return who.groupIds.some((g) => same(g, t.value));
       case 'department':
         return !!who.department && same(t.value, who.department);
+      case 'domain':
+        return !!who.domains?.some((d) => same(d, t.value.replace(/^@/, '')));
     }
   });
 }

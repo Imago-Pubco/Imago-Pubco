@@ -14,7 +14,7 @@ import type { O365Tenant } from '../src/modules/o365/types.ts';
 import { renderSignature, mergeProfile, toProfile, IMAGE_PATH } from '../src/modules/o365/signatures/render.ts';
 import { SIG_VARIABLES } from '../src/modules/o365/signatures/types.ts';
 import type { User } from '../src/data/types.ts';
-import { pickChoices, pickTemplate, type ComposeKind } from '../src/modules/o365/signatures/resolve.ts';
+import { domainOf, pickChoices, pickTemplate, type ComposeKind } from '../src/modules/o365/signatures/resolve.ts';
 import type { SigProfile, SigRule, SigSettings, SigTemplate } from '../src/modules/o365/signatures/types.ts';
 import { config } from './config.ts';
 import { sanitizeSigHtml } from './sigSanitize.ts';
@@ -243,7 +243,7 @@ export async function buildSignature(tenant: Tenant, p: Person, kind: ComposeKin
     rules.filter((r) => r.tenant === tenant.id),
     templates.filter((t) => t.tenant === tenant.id),
   );
-  const who = { id: p.user.id, department: p.user.department, groupIds: p.groupIds };
+  const who = { id: p.user.id, department: p.user.department, groupIds: p.groupIds, domains: [domainOf(p.user.mail), domainOf(p.user.userPrincipalName)].filter(Boolean) };
   const mine = rules.filter((r) => r.tenant === tenant.id);
   const tpls = templates.filter((t) => t.tenant === tenant.id);
   const local = await localFor(p.user.mail, p.user.userPrincipalName);

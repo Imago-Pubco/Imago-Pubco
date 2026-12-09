@@ -98,7 +98,9 @@ export type SigTarget =
   | { kind: 'all' }
   | { kind: 'group'; value: string; label: string }
   | { kind: 'user'; value: string; label: string }
-  | { kind: 'department'; value: string; label: string };
+  | { kind: 'department'; value: string; label: string }
+  /** Everyone whose e-mail address (or sign-in name) ends in @value. */
+  | { kind: 'domain'; value: string; label: string };
 
 export type SigApplies = 'new' | 'reply' | 'both';
 

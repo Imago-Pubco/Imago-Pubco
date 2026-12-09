@@ -278,3 +278,11 @@ test('resolve: optional rules are offered, never applied automatically', () => {
   assert.equal(pickTemplate(who, 'new', rules, templates)?.template.id, 'main');
   assert.deepEqual(pickChoices(who, 'new', rules, templates).map((c) => [c.template.id, c.auto]), [['main', true], ['alt', false]]);
 });
+
+test('resolve: a domain target matches the e-mail or sign-in domain', () => {
+  const r = rule('d', 1, 'a', [{ kind: 'domain', value: 'pubco.ca', label: '@pubco.ca' }]);
+  assert.equal(ruleMatches(r, { id: 'u', groupIds: [], domains: ['pubco.ca'] }), true);
+  assert.equal(ruleMatches(r, { id: 'u', groupIds: [], domains: ['Autre.com', 'PUBCO.ca'] }), true);
+  assert.equal(ruleMatches(r, { id: 'u', groupIds: [], domains: ['autre.com'] }), false);
+  assert.equal(ruleMatches(r, { id: 'u', groupIds: [] }), false);
+});
