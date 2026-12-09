@@ -49,7 +49,7 @@ const EMP: PunchEmployee = {
   hasFace: false,
   phone: '5145551234',
   agency: 'margarita',
-  jobTitle: 'assemblage',
+  jobTitle: 'emballage',
 };
 const SETTINGS: PunchSettings = {
   id: 'settings',

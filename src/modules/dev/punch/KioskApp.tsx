@@ -3,10 +3,9 @@ import { CheckCircle2, Delete, ShieldAlert } from 'lucide-react';
 import { HOUR_THRESHOLDS, formatDuration, type StandardShift } from './engine.ts';
 import { FaceCheck, type FaceCheckResult } from './FaceCheck';
 import { KIND_LABEL, PunchApiError, STATUS_LABEL, clockOf, clockSecondsOf, kioskApi, type KioskView } from './api.ts';
-import { AGENCY_LABEL, DEPARTMENT_LABEL, JOB_LABEL, isEmail, normalizePhone, type Agency, type Department, type JobTitle, type PunchKind } from './types.ts';
+import { AGENCY_LABEL, DEPARTMENT_LABEL, JOB_LABEL, KIOSK_JOBS, departmentsFor, isEmail, normalizePhone, type Agency, type Department, type JobTitle, type PunchKind } from './types.ts';
 import './punch.css';
 
-const IDLE_MS = 30_000;
 const CONFIRM_MS = 3_500;
 const WEEK_MAX_H = 45;
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'clear', '0', 'back'];
@@ -31,96 +30,149 @@ interface SignupData {
 }
 const EMPTY_SIGNUP: SignupData = { agency: '', jobTitle: '', name: '', phone: '', code: '', email: '' };
 
-/** Big touch buttons, one of them chosen. */
-function Choice<T extends string>({ label, options, value, onChange, mark }: { label: string; options: Record<T, string>; value: T | '' | null; onChange: (v: T) => void; mark?: T | null }) {
+/** One question per page: big buttons, a tap goes to the next page. */
+function PickPage<T extends string>({ title, question, options, onPick, back, backLabel }: { title: string; question: string; options: { key: T; label: string }[]; onPick: (v: T) => void; back: () => void; backLabel: string }) {
   return (
-    <div className="pc-choice">
-      <div className="pc-choice-label">{label}</div>
-      <div className="pc-choice-grid">
-        {(Object.keys(options) as T[]).map((k) => (
-          <button key={k} type="button" className={`pc-choice-btn ${value === k ? 'on' : ''}`} onClick={() => onChange(k)}>
-            {options[k]}
-            {mark === k && value !== k && <small>la dernière fois</small>}
+    <div className="pc-emp pc-signup">
+      <div className="pc-hello pc-hello-sm">{title}</div>
+      <div className="pc-choice-label">{question}</div>
+      <div className="pc-pick">
+        {options.map((o) => (
+          <button key={o.key} type="button" className="pc-pick-btn" onClick={() => onPick(o.key)}>
+            {o.label}
           </button>
         ))}
       </div>
+      <button className="pc-link" onClick={back}>
+        {backLabel}
+      </button>
     </div>
   );
 }
 
-/** Agency and job title, asked once to employees added before they existed. */
-function Profile({ firstName, error, onSave, onCancel }: { firstName: string; error?: string; onSave: (a: Agency, j: JobTitle) => void; onCancel: () => void }) {
-  const [agency, setAgency] = useState<Agency | ''>('');
-  const [job, setJob] = useState<JobTitle | ''>('');
+const AGENCY_OPTIONS = (Object.keys(AGENCY_LABEL) as Agency[]).map((key) => ({ key, label: AGENCY_LABEL[key] }));
+const JOB_OPTIONS = KIOSK_JOBS.map((key) => ({ key, label: JOB_LABEL[key] }));
+
+/** Departments of the job title; the two BAT products are grouped under « British American Tobacco (BAT) ». */
+function DepartmentChoice({ job, value, mark, onChange }: { job: JobTitle | null; value: Department | null; mark: Department | null; onChange: (d: Department) => void }) {
+  const list = departmentsFor(job);
+  const btn = (d: Department, label: string = DEPARTMENT_LABEL[d]) => (
+    <button key={d} type="button" className={`pc-choice-btn ${value === d ? 'on' : ''}`} onClick={() => onChange(d)}>
+      {label}
+      {mark === d && value !== d && <small>la dernière fois</small>}
+    </button>
+  );
   return (
-    <div className="pc-emp pc-signup">
-      <div className="pc-hello pc-hello-sm">Bonjour {firstName}, complétez votre profil (une seule fois)</div>
-      <Choice label="Votre agence" options={AGENCY_LABEL} value={agency} onChange={setAgency} />
-      <Choice label="Votre fonction" options={JOB_LABEL} value={job} onChange={setJob} />
-      {error && <div className="pc-note pc-note-red">{error}</div>}
-      <div className="pc-actions">
-        <button className="pc-btn pc-btn-ghost" onClick={onCancel}>
-          Annuler
-        </button>
-        <button className="pc-btn pc-btn-in" disabled={!agency || !job} onClick={() => agency && job && onSave(agency, job)}>
-          Continuer
-        </button>
+    <div className="pc-choice">
+      <div className="pc-choice-label">Dans quel département travaillez-vous aujourd’hui ?</div>
+      <div className="pc-choice-grid">
+        {list.map((d) =>
+          d === 'bat_marlboro' && list.includes('bat_zonnic') ? null : d === 'bat_zonnic' || d === 'bat_marlboro' ? (
+            <div key="bat" className="pc-choice-group">
+              <div className="pc-choice-group-label">British American Tobacco (BAT)</div>
+              <div className="pc-choice-grid">
+                {list.includes('bat_zonnic') && btn('bat_zonnic', 'Produits Zonnic')}
+                {list.includes('bat_marlboro') && btn('bat_marlboro', 'Marlboro')}
+              </div>
+            </div>
+          ) : (
+            btn(d)
+          ),
+        )}
       </div>
     </div>
   );
 }
 
-/** New employee: agency and job title first, then name, last 4 phone digits, e-mail. The identity photo comes next. */
+/** Agency, then job title: asked once to employees added before they existed. */
+function Profile({ firstName, error, onSave, onCancel }: { firstName: string; error?: string; onSave: (a: Agency, j: JobTitle) => void; onCancel: () => void }) {
+  const [agency, setAgency] = useState<Agency | null>(null);
+  const title = `Bonjour ${firstName}, complétez votre profil (une seule fois)`;
+  return (
+    <>
+      {!agency ? (
+        <PickPage title={title} question="Vous êtes :" options={AGENCY_OPTIONS} onPick={setAgency} back={onCancel} backLabel="Annuler" />
+      ) : (
+        <PickPage title={title} question="Votre fonction :" options={JOB_OPTIONS} onPick={(j) => onSave(agency, j)} back={() => setAgency(null)} backLabel="Retour" />
+      )}
+      {error && <div className="pc-note pc-note-red">{error}</div>}
+    </>
+  );
+}
+
+/**
+ * New employee, one page at a time: 1. agency (or Pubco employee), 2. job title, 3. information.
+ * Pubco employees give their phone or e-mail (at least one) for their hours follow-up; agency employees don't.
+ * The identity photo comes next.
+ */
 function Signup({ initial, error, onNext, onCancel }: { initial: SignupData; error?: string; onNext: (f: SignupData) => void; onCancel: () => void }) {
   const [f, setF] = useState(initial);
+  const [page, setPage] = useState<'agency' | 'job' | 'info'>(initial.agency && initial.jobTitle ? 'info' : 'agency');
   const [local, setLocal] = useState<string | null>(null);
+  const pubco = f.agency === 'pubco';
+  if (page === 'agency')
+    return <PickPage title="Nouvel employé" question="Vous êtes :" options={AGENCY_OPTIONS} onPick={(agency) => (setF({ ...f, agency }), setPage('job'))} back={onCancel} backLabel="Annuler" />;
+  if (page === 'job')
+    return (
+      <PickPage
+        title={`Nouvel employé · ${AGENCY_LABEL[f.agency as Agency]}`}
+        question="Votre fonction :"
+        options={JOB_OPTIONS}
+        onPick={(jobTitle) => (setF({ ...f, jobTitle }), setPage('info'))}
+        back={() => setPage('agency')}
+        backLabel="Retour"
+      />
+    );
+
   const next = () => {
-    if (!f.agency) return setLocal('Choisissez votre agence.');
-    if (!f.jobTitle) return setLocal('Choisissez votre fonction.');
     const name = f.name.trim().replace(/\s+/g, ' ');
     if (name.split(' ').length < 2) return setLocal('Écrivez votre prénom et votre nom.');
-    const phone = f.phone.trim() ? normalizePhone(f.phone) : '';
-    const email = f.email.trim();
+    const phone = pubco && f.phone.trim() ? normalizePhone(f.phone) : '';
+    const email = pubco ? f.email.trim() : '';
     if (phone === null) return setLocal('Le numéro de téléphone doit avoir 10 chiffres, par exemple 514 555-1234.');
     if (email && !isEmail(email)) return setLocal('Le courriel n’est pas valide.');
-    if (!phone && !email) return setLocal('Écrivez votre téléphone ou votre courriel : au moins un des deux.');
+    if (pubco && !phone && !email) return setLocal('Écrivez votre téléphone ou votre courriel : au moins un des deux.');
     if (!/^\d{4}$/.test(f.code)) return setLocal('Le code de pointage doit avoir 4 chiffres.');
     onNext({ ...f, name, phone, email });
   };
   return (
     <div className="pc-emp pc-signup">
-      <div className="pc-hello pc-hello-sm">Nouvel employé</div>
-      <Choice label="Votre agence" options={AGENCY_LABEL} value={f.agency} onChange={(agency) => setF({ ...f, agency })} />
-      <Choice label="Votre fonction" options={JOB_LABEL} value={f.jobTitle} onChange={(jobTitle) => setF({ ...f, jobTitle })} />
+      <div className="pc-hello pc-hello-sm">
+        {AGENCY_LABEL[f.agency as Agency]} · {JOB_LABEL[f.jobTitle as JobTitle]}
+      </div>
       <label>
         Prénom et nom
         <input className="pc-input" autoFocus autoComplete="off" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
       </label>
-      <p className="pc-signup-hint">Téléphone ou courriel : au moins un des deux.</p>
+      {pubco && (
+        <>
+          <p className="pc-signup-hint">Téléphone ou courriel : au moins un des deux.</p>
+          <label>
+            Numéro de téléphone complet
+            <input
+              className="pc-input"
+              type="tel"
+              inputMode="tel"
+              autoComplete="off"
+              placeholder="514 555-1234"
+              value={f.phone}
+              onChange={(e) => {
+                const phone = e.target.value;
+                const d = normalizePhone(phone);
+                // The code follows the phone's last 4 digits, unless the employee typed another one.
+                const auto = !f.code || (f.phone && normalizePhone(f.phone)?.slice(-4) === f.code);
+                setF({ ...f, phone, code: d && auto ? d.slice(-4) : f.code });
+              }}
+            />
+          </label>
+          <label>
+            Courriel (pour recevoir le suivi de vos heures)
+            <input className="pc-input" type="email" autoComplete="off" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
+          </label>
+        </>
+      )}
       <label>
-        Numéro de téléphone complet
-        <input
-          className="pc-input"
-          type="tel"
-          inputMode="tel"
-          autoComplete="off"
-          placeholder="514 555-1234"
-          value={f.phone}
-          onChange={(e) => {
-            const phone = e.target.value;
-            const d = normalizePhone(phone);
-            // The code follows the phone's last 4 digits, unless the employee typed another one.
-            const auto = !f.code || (f.phone && normalizePhone(f.phone)?.slice(-4) === f.code);
-            setF({ ...f, phone, code: d && auto ? d.slice(-4) : f.code });
-          }}
-        />
-      </label>
-      <label>
-        Courriel (pour recevoir le suivi de vos heures)
-        <input className="pc-input" type="email" autoComplete="off" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
-      </label>
-      <label>
-        Code de pointage (4 chiffres : les 4 derniers de votre téléphone, ou un code à vous)
+        {pubco ? 'Code de pointage (4 chiffres : les 4 derniers de votre téléphone, ou un code à vous)' : 'Code de pointage : 4 chiffres de votre choix (à retenir)'}
         <input
           className="pc-input"
           inputMode="numeric"
@@ -132,8 +184,8 @@ function Signup({ initial, error, onNext, onCancel }: { initial: SignupData; err
       </label>
       {(local || error) && <div className="pc-note pc-note-red">{local ?? error}</div>}
       <div className="pc-actions">
-        <button className="pc-btn pc-btn-ghost" onClick={onCancel}>
-          Annuler
+        <button className="pc-btn pc-btn-ghost" onClick={() => (setLocal(null), setPage('job'))}>
+          Retour
         </button>
         <button className="pc-btn pc-btn-in" onClick={next}>
           Continuer : photo
@@ -269,7 +321,7 @@ export function KioskApp() {
     setDept(null);
   }, []);
 
-  // Server clock every 20 s; device clock every second; back to the keypad after 30 s untouched.
+  // Server clock every 20 s; device clock every second. No time limit on the steps: a screen stays until the employee finishes or cancels.
   useEffect(() => {
     const sync = () =>
       kioskApi.now().then(
@@ -284,12 +336,6 @@ export function KioskApp() {
     const s = window.setInterval(sync, 20_000);
     const t = window.setInterval(() => {
       setNow(new Date(Date.now() + skew.current));
-      if (Date.now() - lastTouch.current > IDLE_MS) {
-        lastTouch.current = Date.now();
-        setStep((st) => (st.name === 'photo' || st.name === 'signupPhoto' ? st : { name: 'code' }));
-        setCode('');
-        setDept(null);
-      }
     }, 1000);
     return () => {
       window.clearInterval(s);
@@ -550,7 +596,7 @@ export function KioskApp() {
           </div>
         )}
         {s.nextAllowed.includes('in') && (
-          <Choice label="Dans quel département travaillez-vous aujourd’hui ?" options={DEPARTMENT_LABEL} value={dept} mark={view.lastDepartment} onChange={(d) => (touch(), setDept(d))} />
+          <DepartmentChoice job={view.employee.jobTitle} value={dept} mark={view.lastDepartment} onChange={(d) => (touch(), setDept(d))} />
         )}
         <div className="pc-actions">
           {s.nextAllowed.map((k) => (

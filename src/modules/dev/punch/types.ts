@@ -32,16 +32,18 @@ export type WeekSchedule = (DayShift | null)[];
 export const AGENCY_LABEL = { margarita: 'Placement Margarita', pubco: 'Employé Pubco' } as const;
 export type Agency = keyof typeof AGENCY_LABEL;
 
-/** Job title, chosen once at sign-up. */
-export const JOB_LABEL = { assemblage: 'Préposé à l’assemblage', entrepot: 'Préposé à l’entrepôt', autre: 'Autre' } as const;
+/** Job title, chosen once at sign-up. « Autre » is set in Imago only, never offered on the tablet. */
+export const JOB_LABEL = { emballage: 'Préposé à l’emballage', finition: 'Préposé à la finition', autre: 'Autre' } as const;
 export type JobTitle = keyof typeof JOB_LABEL;
+/** Job titles offered on the tablet. */
+export const KIOSK_JOBS: JobTitle[] = ['emballage', 'finition'];
 
 /** Department, chosen at each real shift entry (not after a pause). It can change during the week. */
 export const DEPARTMENT_LABEL = {
   entrepot: 'Entrepôt',
   monnaie: 'Monnaie',
   religieux: 'Religieux',
-  bat_zonnic: 'BAT · Zonnic',
+  bat_zonnic: 'BAT · produits Zonnic',
   bat_marlboro: 'BAT · Marlboro',
   presentoir: 'Présentoir',
   injection: 'Injection plastique',
@@ -49,6 +51,14 @@ export const DEPARTMENT_LABEL = {
   numerique: 'Numérique',
 } as const;
 export type Department = keyof typeof DEPARTMENT_LABEL;
+
+/** Departments offered at the entry, by job title (« Autre »: all of them). */
+export const JOB_DEPARTMENTS: Record<JobTitle, Department[]> = {
+  emballage: ['monnaie', 'religieux', 'bat_zonnic', 'bat_marlboro', 'presentoir'],
+  finition: ['entrepot', 'injection', 'finition', 'numerique'],
+  autre: Object.keys(DEPARTMENT_LABEL) as Department[],
+};
+export const departmentsFor = (job: JobTitle | null): Department[] => JOB_DEPARTMENTS[job ?? 'autre'];
 
 /** Phone number as digits: 10 digits, or 11 starting with 1 (the leading 1 is dropped). null if invalid. */
 export function normalizePhone(v: string): string | null {
@@ -62,6 +72,7 @@ export const isEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
 
 export const isAgency = (v: unknown): v is Agency => typeof v === 'string' && v in AGENCY_LABEL;
 export const isJobTitle = (v: unknown): v is JobTitle => typeof v === 'string' && v in JOB_LABEL;
+export const isKioskJob = (v: unknown): v is JobTitle => isJobTitle(v) && KIOSK_JOBS.includes(v);
 export const isDepartment = (v: unknown): v is Department => typeof v === 'string' && v in DEPARTMENT_LABEL;
 
 export interface PunchEmployee {
@@ -241,7 +252,7 @@ export interface OutboxMessage {
   justification: string | null;
   answeredAt: string | null;
   createdAt: string;
-  /** 'pending' until the server tried to send it; 'disabled' when no Gmail account is configured. */
+  /** 'pending' until the server tried to send it; 'disabled' when no Gmail account is configured or the employee has no e-mail (kiosk only). */
   status: 'pending' | 'sent' | 'failed' | 'disabled' | 'grouped';
   sentAt: string | null;
   error: string | null;

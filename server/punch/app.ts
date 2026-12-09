@@ -13,7 +13,7 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import nodemailer from 'nodemailer';
 import { computeWeek, dateKey, shiftDepartment, standardShiftAt, weekStartOf } from '../../src/modules/dev/punch/engine.ts';
 import { planMails, type NewMail } from '../../src/modules/dev/punch/notify.ts';
-import { AGENCY_LABEL, ANSWER_LINK, JOB_LABEL, formatPhone, isAgency, isDepartment, isEmail, isJobTitle, normalizePhone, type PunchEmployee, type PunchKind, type WeekSchedule, type WeekSummary } from '../../src/modules/dev/punch/types.ts';
+import { AGENCY_LABEL, ANSWER_LINK, JOB_LABEL, formatPhone, isAgency, isDepartment, departmentsFor, isEmail, isJobTitle, isKioskJob, normalizePhone, type PunchEmployee, type PunchKind, type WeekSchedule, type WeekSummary } from '../../src/modules/dev/punch/types.ts';
 import * as store from './store.ts';
 import { digestMail, facesMail, followUpPage, page, type EmployeeLine } from './adminViews.ts';
 
@@ -85,7 +85,8 @@ async function sendPending(mailId: string) {
   const mail = store.mailById(mailId);
   if (!mail || mail.status === 'sent') return;
   if (!transport) return store.setMailStatus(mail.id, 'disabled', 'Aucun compte Gmail configuré (.env.punch)');
-  if (!mail.to) return store.setMailStatus(mail.id, 'failed', 'Aucune adresse de destinataire');
+  // No e-mail (agency employees): nothing is sent; the 30 h question is still asked on the tablet until answered.
+  if (!mail.to) return store.setMailStatus(mail.id, 'disabled', 'Pas de courriel : question et suivi sur la borne seulement');
   try {
     await transport.sendMail({ from: { name: smtp.fromName, address: smtp.user }, to: mail.to, subject: mail.subject, text: mail.body });
     store.setMailStatus(mail.id, 'sent', null);
@@ -325,7 +326,7 @@ app.post(
     if (!employee) return;
     const { agency, jobTitle } = req.body ?? {};
     if (!isAgency(agency)) return bad(res, 400, 'Choisissez votre agence');
-    if (!isJobTitle(jobTitle)) return bad(res, 400, 'Choisissez votre fonction');
+    if (!isKioskJob(jobTitle)) return bad(res, 400, 'Choisissez votre fonction');
     store.setProfile(employee.id, agency, jobTitle);
     res.json(kioskView(employee.id));
   }),
@@ -357,18 +358,20 @@ app.post(
     if (recent.length >= 10) return bad(res, 429, 'Trop d’inscriptions, demandez à l’administrateur');
     const b = req.body ?? {};
     const name = String(b.name ?? '').trim().replace(/\s+/g, ' ').slice(0, 80);
-    const email = String(b.email ?? '').trim().slice(0, 120);
-    const rawPhone = String(b.phone ?? '').trim();
+    const email = b.agency === 'pubco' ? String(b.email ?? '').trim().slice(0, 120) : '';
+    const rawPhone = b.agency === 'pubco' ? String(b.phone ?? '').trim() : '';
     const phone = rawPhone ? normalizePhone(rawPhone) : '';
     // The code is the last 4 digits of the phone when one is given.
     const code = String(b.phoneLast4 ?? '').trim() || (phone ? phone.slice(-4) : '');
     if (!isAgency(b.agency)) return bad(res, 400, 'Choisissez votre agence');
-    if (!isJobTitle(b.jobTitle)) return bad(res, 400, 'Choisissez votre fonction');
+    if (!isKioskJob(b.jobTitle)) return bad(res, 400, 'Choisissez votre fonction');
+    // Agency employees have no personal follow-up: no phone or e-mail asked.
+    const pubco = b.agency === 'pubco';
     if (name.split(' ').length < 2 || name.length < 4) return bad(res, 400, 'Écrivez votre prénom et votre nom');
     if (phone === null) return bad(res, 400, 'Numéro de téléphone invalide : 10 chiffres');
     if (!/^\d{4}$/.test(code)) return bad(res, 400, 'Le code doit avoir 4 chiffres');
     if (email && !isEmail(email)) return bad(res, 400, 'Courriel invalide');
-    if (!phone && !email) return bad(res, 400, 'Écrivez votre téléphone ou votre courriel (au moins un des deux)');
+    if (pubco && !phone && !email) return bad(res, 400, 'Écrivez votre téléphone ou votre courriel (au moins un des deux)');
     if (store.codeTaken(code)) return bad(res, 409, 'Ce code est déjà utilisé : demandez à l’administrateur');
     const d = b.descriptor;
     const descriptor = Array.isArray(d) && d.length === 128 && d.every((v: unknown) => typeof v === 'number' && Number.isFinite(v)) ? (d as number[]) : null;
@@ -433,7 +436,7 @@ app.post(
     if (!KINDS.includes(kind)) return bad(res, 400, 'Pointage inconnu');
     // A real entry (not a return from pause) says in which department the shift is worked.
     const department = req.body?.department;
-    if (kind === 'in' && !isDepartment(department)) return bad(res, 400, 'Choisissez votre département');
+    if (kind === 'in' && !(isDepartment(department) && departmentsFor(employee.jobTitle).includes(department))) return bad(res, 400, 'Choisissez votre département');
     const at = now();
     const { summary, weekStart } = weekOf(employee.id, employee.schedule, at);
     if (!summary.nextAllowed.includes(kind)) return bad(res, 409, 'Ce pointage n’est pas possible maintenant');
@@ -777,6 +780,66 @@ admin.post('/renew-key', (_req, res) => {
 admin.post('/renew-kiosk-key', (_req, res) => {
   store.renewKioskKey();
   res.json({ kioskUrls: host.kioskUrls(store.kioskKey()) });
+});
+
+/**
+ * iPad profile (.mobileconfig): installs a full-screen « Pointage » icon that opens the kiosk link (key included),
+ * with no address bar, and that cannot be deleted on its own: only by removing the profile, which can be
+ * protected by a password. Nothing is stored: the file is made from the current kiosk link at each download.
+ */
+const xml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+admin.post('/ipad-profile', (req, res) => {
+  const password = String(req.body?.removalPassword ?? '');
+  if (password && password.length < 4) return bad(res, 400, 'Mot de passe de retrait trop court (4 caractères au moins)');
+  const link = new URL(host.kioskUrls(store.kioskKey())[0] ?? '/pointage/', `${req.protocol}://${req.get('host')}`).href;
+  const id = 'ca.pubco.pointage';
+  const uuid = () => crypto.randomUUID().toUpperCase();
+  const removal = password
+    ? `
+    <dict>
+      <key>PayloadType</key><string>com.apple.profileRemovalPassword</string>
+      <key>PayloadIdentifier</key><string>${id}.removal</string>
+      <key>PayloadUUID</key><string>${uuid()}</string>
+      <key>PayloadVersion</key><integer>1</integer>
+      <key>PayloadDisplayName</key><string>Mot de passe de retrait</string>
+      <key>RemovalPassword</key><string>${xml(password)}</string>
+    </dict>`
+    : '';
+  const profile = `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>PayloadType</key><string>Configuration</string>
+  <key>PayloadIdentifier</key><string>${id}</string>
+  <key>PayloadUUID</key><string>${uuid()}</string>
+  <key>PayloadVersion</key><integer>1</integer>
+  <key>PayloadDisplayName</key><string>Pointage Pubco</string>
+  <key>PayloadOrganization</key><string>Pubco</string>
+  <key>PayloadDescription</key><string>Borne de pointage : icône fixe en plein écran.</string>
+  <key>PayloadRemovalDisallowed</key><false/>
+  <key>PayloadContent</key>
+  <array>
+    <dict>
+      <key>PayloadType</key><string>com.apple.webClip.managed</string>
+      <key>PayloadIdentifier</key><string>${id}.webclip</string>
+      <key>PayloadUUID</key><string>${uuid()}</string>
+      <key>PayloadVersion</key><integer>1</integer>
+      <key>PayloadDisplayName</key><string>Pointage</string>
+      <key>Label</key><string>Pointage</string>
+      <key>URL</key><string>${xml(link)}</string>
+      <key>FullScreen</key><true/>
+      <key>IsRemovable</key><false/>
+      <key>IgnoreManifestScope</key><true/>
+      <key>Precomposed</key><true/>
+    </dict>${removal}
+  </array>
+</dict>
+</plist>
+`;
+  res.setHeader('Content-Type', 'application/x-apple-aspen-config');
+  res.setHeader('Content-Disposition', 'attachment; filename="Pointage-Pubco.mobileconfig"');
+  res.setHeader('Cache-Control', 'no-store');
+  res.send(profile);
 });
 
 admin.post(

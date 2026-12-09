@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ChevronLeft, ChevronRight, ExternalLink, Mail, Pencil, Plus, Trash2, UserPlus, UserRound } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Download, ExternalLink, Mail, Pencil, Plus, Trash2, UserPlus, UserRound } from 'lucide-react';
 import { Page } from '@/components/Page';
 import { Modal, PageHeader, useToast } from '@/components/ui';
 import { HOUR_THRESHOLDS, formatDuration, shiftDepartment } from './engine.ts';
 import { EmployeeForm } from './EmployeeForm';
 import { FaceCheck } from './FaceCheck';
-import { IDENTITY_LABEL, KIND_LABEL, STATUS_LABEL, adminApi, presenceLabel, clockOf, type AdminState } from './api.ts';
+import { IDENTITY_LABEL, KIND_LABEL, STATUS_LABEL, adminApi, presenceLabel, clockOf, downloadIpadProfile, type AdminState } from './api.ts';
 import { AGENCY_LABEL, DEPARTMENT_LABEL, JOB_LABEL, formatPhone, type IdentityCheck, type OutboxMessage, type PunchEmployee, type PunchEvent, type PunchKind } from './types.ts';
 import './punch.css';
 
@@ -362,8 +362,28 @@ function KioskCard({ state, act }: { state: AdminState; act: Act }) {
             Nouveau lien
           </button>
         </div>
+        <div className="pc-mail-actions" style={{ marginTop: 10 }}>
+          <button
+            className="btn btn-primary"
+            onClick={() => {
+              const pw = window.prompt(
+                'Mot de passe pour retirer le profil de l’iPad (4 caractères au moins).\nLaissez vide pour ne pas en mettre. Gardez-le : il ne sera pas conservé.',
+                '',
+              );
+              if (pw === null) return;
+              downloadIpadProfile(pw.trim()).then(
+                () => toast('Profil iPad téléchargé'),
+                (e: unknown) => toast((e as Error).message, 'err'),
+              );
+            }}
+          >
+            <Download size={16} /> Profil iPad (icône fixe)
+          </button>
+        </div>
         <p className="muted" style={{ fontSize: 13, marginBottom: 0 }}>
-          Sur l'iPad, ouvrez ce lien une fois. Ne le partagez pas : il permet de pointer. Après « Nouveau lien », l'iPad doit ouvrir le nouveau lien.
+          Le profil iPad met une icône « Pointage » sur l'écran d'accueil de l'iPad : elle ouvre directement la borne en plein écran, sans envoyer le lien par
+          courriel. Ouvrez le fichier sur l'iPad (AirDrop, ou téléchargé dans Imago sur l'iPad), puis Réglages › Profil téléchargé › Installer. L'icône ouvre
+          toujours la borne en ligne à jour. Après « Nouveau lien », réinstallez le profil. Ne partagez ni le lien ni le fichier : ils permettent de pointer.
         </p>
       </div>
     );
