@@ -334,6 +334,9 @@ function Rules({ tenant }: { tenant: O365Tenant }) {
                   <option value="reply">{t('Réponses et transferts seulement', 'Replies and forwards only')}</option>
                 </select>
               </label>
+              <label className="row small" title={t('Jamais appliquée automatiquement : la personne la choisit dans Outlook (bouton « Choisir une signature »).', 'Never applied automatically: the person picks it in Outlook (“Choose a signature” button).')}>
+                <input type="checkbox" checked={!!r.optional} onChange={(e) => patch(r, { optional: e.target.checked })} /> {t('Au choix de la personne', 'Optional (person chooses)')}
+              </label>
               <span className="spacer" />
               <button className="btn btn-ghost btn-icon btn-sm" disabled={i === 0} onClick={() => swap(i, -1)} title={t('Monter', 'Move up')}>
                 <ArrowUp size={15} />

@@ -111,6 +111,8 @@ export interface SigRule {
   appliesTo: SigApplies;
   order: number;
   enabled: boolean;
+  /** Never applied automatically: the signature is only offered, in the add-in, to the people the rule includes. */
+  optional?: boolean;
 }
 
 export interface SigSettings {

@@ -76,7 +76,7 @@ export function validateRules(rulesIn: SigRule[], templates: SigTemplate[], ctx:
   });
 
   // Contradictions between active rules.
-  const active = rules.map((r, i) => ({ r, n: i + 1 })).filter((x) => x.r.enabled && tpl.has(x.r.templateId) && x.r.targets.length);
+  const active = rules.map((r, i) => ({ r, n: i + 1 })).filter((x) => x.r.enabled && !x.r.optional && tpl.has(x.r.templateId) && x.r.targets.length);
   active.forEach((b, bi) => {
     const earlier = active.slice(0, bi);
     const hidden = earlier.find((a) => covers(a.r.appliesTo, b.r.appliesTo) && b.r.targets.every((tb) => a.r.targets.some((ta) => targetCovers(ta, tb, ctx))));

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, createSign } from 'node:crypto';
 import { renderSignature, toProfile } from '../src/modules/o365/signatures/render.ts';
-import { pickTemplate, ruleMatches } from '../src/modules/o365/signatures/resolve.ts';
+import { pickChoices, pickTemplate, ruleMatches } from '../src/modules/o365/signatures/resolve.ts';
 import { PRESETS, SAMPLE_PROFILE } from '../src/modules/o365/signatures/defaults.ts';
 import type { SigRule, SigTemplate } from '../src/modules/o365/signatures/types.ts';
 
@@ -265,4 +265,16 @@ test('validateRules: deleted template, nobody, hidden rule, overlapping rules, c
   assert.ok(msgs([rule('1', 1, 'a', [])]).includes('error:1'));
   assert.ok(msgs([rule('1', 1, 'a', [{ kind: 'all' }], { appliesTo: 'new' })]).includes('info:'));
   assert.ok(msgs([rule('1', 1, 'a', [{ kind: 'all' }], { enabled: false })]).includes('info:1'));
+});
+
+test('resolve: optional rules are offered, never applied automatically', () => {
+  const templates = [tpl('main'), tpl('alt'), tpl('other')];
+  const rules = [
+    { ...rule('r1', 1, 'alt', [{ kind: 'all' }]), optional: true },
+    rule('r2', 2, 'main', [{ kind: 'all' }]),
+    { ...rule('r3', 3, 'other', [{ kind: 'user', value: 'U9', label: '' }]), optional: true },
+  ];
+  const who = { id: 'U1', groupIds: [] };
+  assert.equal(pickTemplate(who, 'new', rules, templates)?.template.id, 'main');
+  assert.deepEqual(pickChoices(who, 'new', rules, templates).map((c) => [c.template.id, c.auto]), [['main', true], ['alt', false]]);
 });

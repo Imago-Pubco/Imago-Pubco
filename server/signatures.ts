@@ -14,7 +14,7 @@ import type { O365Tenant } from '../src/modules/o365/types.ts';
 import { renderSignature, mergeProfile, toProfile, IMAGE_PATH } from '../src/modules/o365/signatures/render.ts';
 import { SIG_VARIABLES } from '../src/modules/o365/signatures/types.ts';
 import type { User } from '../src/data/types.ts';
-import { pickTemplate, type ComposeKind } from '../src/modules/o365/signatures/resolve.ts';
+import { pickChoices, pickTemplate, type ComposeKind } from '../src/modules/o365/signatures/resolve.ts';
 import type { SigProfile, SigRule, SigSettings, SigTemplate } from '../src/modules/o365/signatures/types.ts';
 import { config } from './config.ts';
 import { sanitizeSigHtml } from './sigSanitize.ts';
@@ -231,9 +231,11 @@ export interface BuiltSignature {
   templateName: string | null;
   ruleId: string | null;
   groupsError?: string;
+  /** Everything this person may pick from (automatic one first), when asked for. */
+  choices?: { id: string; name: string; auto: boolean; html: string }[];
 }
 
-export async function buildSignature(tenant: Tenant, p: Person, kind: ComposeKind, baseUrl: string): Promise<BuiltSignature> {
+export async function buildSignature(tenant: Tenant, p: Person, kind: ComposeKind, baseUrl: string, withChoices = false): Promise<BuiltSignature> {
   const [templates, rules] = await Promise.all([db.listDocs<SigTemplate>('o365.sigTemplates'), db.listDocs<SigRule>('o365.sigRules')]);
   const hit = pickTemplate(
     { id: p.user.id, department: p.user.department, groupIds: p.groupIds },
@@ -241,16 +243,19 @@ export async function buildSignature(tenant: Tenant, p: Person, kind: ComposeKin
     rules.filter((r) => r.tenant === tenant.id),
     templates.filter((t) => t.tenant === tenant.id),
   );
-  if (!hit) return { html: null, templateName: null, ruleId: null, groupsError: p.groupsError };
-  const d = hit.template.design;
-  const usesLocal = d.source && d.source !== 'o365' ? true : Object.values(d.fieldSource ?? {}).some((s) => s !== 'o365');
-  const profile = usesLocal ? mergeProfile(toProfile(p.user), await localFor(p.user.mail, p.user.userPrincipalName), d) : toProfile(p.user);
-  return {
-    html: renderSignature(d, profile, { baseUrl, sanitize: sanitizeSigHtml }),
-    templateName: hit.template.name,
-    ruleId: hit.rule.id,
-    groupsError: p.groupsError,
+  const who = { id: p.user.id, department: p.user.department, groupIds: p.groupIds };
+  const mine = rules.filter((r) => r.tenant === tenant.id);
+  const tpls = templates.filter((t) => t.tenant === tenant.id);
+  const local = await localFor(p.user.mail, p.user.userPrincipalName);
+  const render = (tpl: SigTemplate) => {
+    const d = tpl.design;
+    const usesLocal = d.source && d.source !== 'o365' ? true : Object.values(d.fieldSource ?? {}).some((s) => s !== 'o365');
+    const profile = usesLocal ? mergeProfile(toProfile(p.user), local, d) : toProfile(p.user);
+    return renderSignature(d, profile, { baseUrl, sanitize: sanitizeSigHtml });
   };
+  const choices = withChoices ? pickChoices(who, kind, mine, tpls).map((c) => ({ id: c.template.id, name: c.template.name, auto: c.auto, html: render(c.template) })) : undefined;
+  if (!hit) return { html: null, templateName: null, ruleId: null, groupsError: p.groupsError, choices };
+  return { html: render(hit.template), templateName: hit.template.name, ruleId: hit.rule.id, groupsError: p.groupsError, choices };
 }
 
 /** Admin test: what would this person get, right now, from the real pipeline. */
@@ -303,14 +308,18 @@ export function sigPublicRouter(baseUrl: (req: Request) => string) {
         who = email;
       }
       if (!tenant) return res.status(403).json({ error: 'unknown_tenant' });
+      // A shared mailbox: the signature is the mailbox's own, not the signed-in delegate's. Only with a verified token,
+      // and only for an address of the same tenant (the directory lookup fails otherwise).
+      const mailbox = String(req.body?.mailbox ?? '').trim().toLowerCase();
+      if (bearer && /^[^\s@]+@[^\s@]+$/.test(mailbox) && mailbox.length <= 254) who = mailbox;
       let out: BuiltSignature;
       try {
-        out = await buildSignature(tenant, await person(tenant, who), kind, baseUrl(req));
+        out = await buildSignature(tenant, await person(tenant, who), kind, baseUrl(req), req.body?.list === true);
       } catch (e) {
         if (e instanceof HttpError && e.status === 404) return res.status(404).json({ error: 'unknown_user' });
         throw e;
       }
-      res.json({ html: out.html, name: out.templateName });
+      res.json({ html: out.html, name: out.templateName, choices: out.choices });
     }),
   );
   return r;
@@ -410,7 +419,7 @@ export const serveManifest: RequestHandler = (_req, res) => {
   xmlns:mailappor="http://schemas.microsoft.com/office/mailappversionoverrides/1.0"
   xsi:type="MailApp">
   <Id>${ADDIN_ID}</Id>
-  <Version>1.0.0.0</Version>
+  <Version>1.1.0.0</Version>
   <ProviderName>Imago</ProviderName>
   <DefaultLocale>fr-CA</DefaultLocale>
   <DisplayName DefaultValue="Signatures Imago"/>
@@ -457,6 +466,7 @@ export const serveManifest: RequestHandler = (_req, res) => {
             </Runtime>
           </Runtimes>
           <DesktopFormFactor>
+            <SupportsSharedFolders>true</SupportsSharedFolders>
             <FunctionFile resid="Commands.Url"/>
             <ExtensionPoint xsi:type="LaunchEvent">
               <LaunchEvents>
@@ -483,6 +493,21 @@ export const serveManifest: RequestHandler = (_req, res) => {
                       <FunctionName>insertSignature</FunctionName>
                     </Action>
                   </Control>
+                  <Control xsi:type="Button" id="imagoChooseSignature">
+                    <Label resid="Choose.Label"/>
+                    <Supertip>
+                      <Title resid="Choose.Label"/>
+                      <Description resid="Choose.Tip"/>
+                    </Supertip>
+                    <Icon>
+                      <bt:Image size="16" resid="Icon.16"/>
+                      <bt:Image size="32" resid="Icon.32"/>
+                      <bt:Image size="80" resid="Icon.80"/>
+                    </Icon>
+                    <Action xsi:type="ShowTaskpane">
+                      <SourceLocation resid="Taskpane.Url"/>
+                    </Action>
+                  </Control>
                 </Group>
               </OfficeTab>
             </ExtensionPoint>
@@ -505,6 +530,7 @@ export const serveManifest: RequestHandler = (_req, res) => {
           <bt:Image id="Icon.80" DefaultValue="${u('icon-80.png')}"/>
         </bt:Images>
         <bt:Urls>
+          <bt:Url id="Taskpane.Url" DefaultValue="${u('taskpane.html')}"/>
           <bt:Url id="Commands.Url" DefaultValue="${u('commands.html')}"/>
           <bt:Url id="WebViewRuntime.Url" DefaultValue="${u('commands.html')}"/>
           <bt:Url id="JSRuntime.Url" DefaultValue="${u('commands.js')}"/>
@@ -512,9 +538,11 @@ export const serveManifest: RequestHandler = (_req, res) => {
         <bt:ShortStrings>
           <bt:String id="Group.Label" DefaultValue="Signature"/>
           <bt:String id="Insert.Label" DefaultValue="Insérer la signature"/>
+          <bt:String id="Choose.Label" DefaultValue="Choisir une signature"/>
         </bt:ShortStrings>
         <bt:LongStrings>
           <bt:String id="Insert.Tip" DefaultValue="Insère la signature de l'organisation dans ce message."/>
+          <bt:String id="Choose.Tip" DefaultValue="Choisir parmi les signatures qui vous sont offertes."/>
         </bt:LongStrings>
       </Resources>${sso}
     </VersionOverrides>

@@ -49,10 +49,26 @@
     });
   }
 
+  // In a shared mailbox the signature is the mailbox's own: its address, when Outlook can tell (requirement set 1.8).
+  function sharedOwner(item) {
+    return new Promise(function (resolve) {
+      try {
+        if (!item || !item.getSharedPropertiesAsync) return resolve('');
+        item.getSharedPropertiesAsync(function (r) {
+          resolve(r && r.status === Office.AsyncResultStatus.Succeeded && r.value && r.value.owner ? r.value.owner : '');
+        });
+      } catch (e) {
+        resolve('');
+      }
+    });
+  }
+
   function fetchSignature(kind) {
-    return getToken().then(function (token) {
+    return Promise.all([getToken(), sharedOwner(Office.context.mailbox.item)]).then(function (both) {
+      var token = both[0];
       var headers = { 'Content-Type': 'application/json', 'X-Imago': '1' };
       var body = { kind: kind };
+      if (both[1]) body.mailbox = both[1];
       if (token) headers.Authorization = 'Bearer ' + token;
       else body.email = Office.context.mailbox.userProfile.emailAddress;
       return fetch(endpoint(), { method: 'POST', headers: headers, body: JSON.stringify(body) }).then(function (res) {

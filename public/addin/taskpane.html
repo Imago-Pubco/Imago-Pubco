@@ -4,15 +4,26 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Signatures Imago</title>
+    <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
     <style>
-      body { font-family: 'Segoe UI', Arial, sans-serif; font-size: 14px; margin: 16px; color: #222; }
-      h1 { font-size: 16px; margin: 0 0 8px; }
-      p { line-height: 1.45; }
+      body { font-family: 'Segoe UI', Arial, sans-serif; font-size: 14px; margin: 12px; color: #222; }
+      h1 { font-size: 16px; margin: 0 0 6px; }
+      p { line-height: 1.4; margin: 6px 0; }
+      .muted { color: #666; font-size: 12px; }
+      .opt { border: 1px solid #d0d0d0; border-radius: 6px; padding: 8px; margin: 8px 0; }
+      .opt-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+      .opt-name { font-weight: 600; }
+      .tag { font-size: 11px; color: #555; background: #eee; border-radius: 10px; padding: 1px 8px; margin-left: 6px; font-weight: 400; }
+      .prev { border-top: 1px dashed #ddd; padding-top: 6px; }
+      button { font: inherit; padding: 4px 12px; border: 1px solid #0f6cbd; background: #0f6cbd; color: #fff; border-radius: 4px; cursor: pointer; }
+      button:hover { background: #115ea3; }
+      .err { color: #b10e1c; }
     </style>
   </head>
   <body>
-    <h1>Signatures Imago</h1>
-    <p>La signature de l’organisation est ajoutée automatiquement à chaque nouveau message et à chaque réponse.</p>
-    <p>Pour la remettre dans un message ouvert, utilisez le bouton « Insérer la signature » du ruban.</p>
+    <h1>Choisir une signature</h1>
+    <p class="muted">La première est ajoutée automatiquement. Cliquez sur « Utiliser » pour remplacer la signature du message.</p>
+    <div id="out" class="muted">Chargement…</div>
+    <script src="taskpane.js"></script>
   </body>
 </html>
