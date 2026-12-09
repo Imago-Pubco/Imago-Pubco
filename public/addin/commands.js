@@ -27,13 +27,17 @@
     return (ORIGIN || self.__IMAGO_ORIGIN__ || '') + '/api/sig/resolve';
   }
 
+  var tokenError = '';
+
   function getToken() {
     return new Promise(function (resolve) {
       try {
-        Office.auth.getAccessToken({ allowSignInPrompt: false, allowConsentPrompt: false, forMSGraphAccess: false }).then(resolve, function () {
+        Office.auth.getAccessToken({ allowSignInPrompt: false, allowConsentPrompt: false, forMSGraphAccess: false }).then(resolve, function (e) {
+          tokenError = e && e.code ? String(e.code) : 'erreur';
           resolve('');
         });
       } catch (e) {
+        tokenError = e && e.code ? String(e.code) : 'indisponible';
         resolve('');
       }
     });
@@ -71,7 +75,7 @@
       if (both[1]) body.mailbox = both[1];
       if (token) headers.Authorization = 'Bearer ' + token;
       else body.email = Office.context.mailbox.userProfile.emailAddress;
-      var how = (token ? 'jeton' : 'sans jeton') + (body.mailbox ? ', boîte ' + body.mailbox : '');
+      var how = (token ? 'jeton' : 'sans jeton, code Office ' + (tokenError || '?')) + (body.mailbox ? ', boîte ' + body.mailbox : '');
       return fetch(endpoint(), { method: 'POST', headers: headers, body: JSON.stringify(body) }).then(function (res) {
         if (res.ok) return res.json();
         // Say why (the server's error code) so an administrator can tell a missing sign-in from an unknown mailbox.
