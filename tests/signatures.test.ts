@@ -15,7 +15,7 @@ test('render: fills variables, links phones and mail, drops empty lines', () => 
   assert.match(html, /href="mailto:marie\.tremblay@exemple\.ca"/);
   assert.doesNotMatch(html, /tel:undefined|\{\{/);
   // the mobile line is gone entirely, not an empty row with an icon
-  assert.equal((html.match(/min-width:16px/g) ?? []).length, 2);
+  assert.equal((html.match(/width="20"/g) ?? []).length, 2);
 });
 
 test('render: escapes HTML in directory data and refuses script links', () => {

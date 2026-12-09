@@ -150,8 +150,10 @@ function renderBlock(b: SigBlock, d: SigDesign, p: SigProfile, o: RenderOptions)
       let inner = label;
       const href = b.link === 'tel' ? telHref(raw) : b.link === 'mailto' ? 'mailto:' + raw : b.link === 'url' ? safeUrl(raw) : '';
       if (href && href !== 'tel:') inner = `<a href="${esc(href)}" style="color:${accent};text-decoration:none">${label}</a>`;
-      const mark = b.icon !== 'none' ? `<span style="color:${accent};font-weight:bold;display:inline-block;min-width:16px">${ICONS[b.icon]}</span>&nbsp;` : '';
-      return `<div style="font-size:${size}px;color:${text};line-height:1.45;${b.bold ? 'font-weight:bold;' : ''}">${mark}${inner}</div>`;
+      const lh = `font-size:${size}px;color:${text};line-height:1.45;${b.bold ? 'font-weight:bold;' : ''}`;
+      if (b.icon === 'none') return `<div style="${lh}">${inner}</div>`;
+      // Label and value side by side in a two-cell table: the same in every mail client (inline-block is not).
+      return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse"><tbody><tr><td valign="top" width="20" style="width:20px;padding:0;white-space:nowrap;font-size:${size}px;line-height:1.45;color:${accent};font-weight:bold">${ICONS[b.icon]}</td><td valign="top" style="padding:0;${lh}">${inner}</td></tr></tbody></table>`;
     }
     case 'image': {
       const t = o.today ?? new Date();
