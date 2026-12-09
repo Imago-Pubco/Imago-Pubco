@@ -237,15 +237,10 @@ export interface BuiltSignature {
 
 export async function buildSignature(tenant: Tenant, p: Person, kind: ComposeKind, baseUrl: string, withChoices = false): Promise<BuiltSignature> {
   const [templates, rules] = await Promise.all([db.listDocs<SigTemplate>('o365.sigTemplates'), db.listDocs<SigRule>('o365.sigRules')]);
-  const hit = pickTemplate(
-    { id: p.user.id, department: p.user.department, groupIds: p.groupIds },
-    kind,
-    rules.filter((r) => r.tenant === tenant.id),
-    templates.filter((t) => t.tenant === tenant.id),
-  );
   const who = { id: p.user.id, department: p.user.department, groupIds: p.groupIds, domains: [domainOf(p.user.mail), domainOf(p.user.userPrincipalName)].filter(Boolean) };
   const mine = rules.filter((r) => r.tenant === tenant.id);
   const tpls = templates.filter((t) => t.tenant === tenant.id);
+  const hit = pickTemplate(who, kind, mine, tpls);
   const local = await localFor(p.user.mail, p.user.userPrincipalName);
   const render = (tpl: SigTemplate) => {
     const d = tpl.design;
