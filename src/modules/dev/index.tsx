@@ -1,7 +1,8 @@
-import { Clock } from 'lucide-react';
+import { Clock, FlaskConical } from 'lucide-react';
 import { RequirePermission } from '@/components/ui';
 import type { ModuleDef } from '../types';
 import { FollowUp } from './punch/FollowUp';
+import { TestPage } from './test/TestPage';
 
 function PunchCardPage() {
   return (
@@ -23,4 +24,17 @@ export const punchCardModule: ModuleDef = {
   permissions: [{ key: 'dev.punchcard', label: { fr: 'Punch card', en: 'Punch card' } }],
   nav: [],
   component: PunchCardPage,
+};
+
+/** Test: a scratch page in the sidebar's Development section (currently a calculator on a red background). */
+export const devTestModule: ModuleDef = {
+  id: 'devtest',
+  path: '/dev-test',
+  name: { fr: 'Test', en: 'Test' },
+  tagline: { fr: 'Page de test', en: 'Test page' },
+  icon: FlaskConical,
+  accent: '#d32f2f',
+  permissions: [],
+  nav: [],
+  component: TestPage,
 };
