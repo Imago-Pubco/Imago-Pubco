@@ -47,6 +47,7 @@ import { assertMail, defaultTemplate, getTemplate, renderTemplate, sampleVars, s
 import { consumeToken, createToken, deleteUserTokens, humanDuration, peekToken } from './tokens.ts';
 import * as kpiData from './kpiData.ts';
 import { HttpError } from './ms.ts';
+import { addressesInScope, cleanDomains, docInScope, personInScope, scopeOf } from './o365Scope.ts';
 import { getBranding, inspectSite, resetBranding, saveBranding } from './branding.ts';
 import { sandboxPreviewRoute, sandboxRoutes } from './sandbox.ts';
 import { updateRoutes } from './updates.ts';
@@ -404,7 +405,9 @@ export function apiRouter() {
   }));
   r.get('/o365/signatures/local', wrap(async (req, res) => {
     if (!me(req).can('o365.signatures.manage')) return forbid(res);
-    res.json(await signatures.localByEmail());
+    const scope = scopeOf(me(req));
+    const all = await signatures.localByEmail();
+    res.json(scope ? Object.fromEntries(Object.entries(all).filter(([mail]) => addressesInScope(scope, mail))) : all);
   }));
 
   r.use(requireAuth);
@@ -540,6 +543,11 @@ export function apiRouter() {
       if (!canGrant(me(req), body.permissions)) return res.status(403).json({ error: 'You cannot give permissions you do not hold yourself.' });
       body.permissions = [...new Set(body.permissions)].sort();
     }
+    if ((body as Record<string, unknown>).o365Domains !== undefined) {
+      const domains = cleanDomains((body as Record<string, unknown>).o365Domains);
+      if (!domains || (domains.length && !me(req).can('admin.groups.manage'))) return res.status(400).json({ error: 'invalid domains' });
+      (body as Record<string, unknown>).o365Domains = domains;
+    }
     if (password.length < MIN_PASSWORD) return res.status(400).json({ error: `password must be at least ${MIN_PASSWORD} characters` });
     if ((await db.listDocs<User>('users')).some((u) => u.username.toLowerCase() === username)) {
       return res.status(409).json({ error: 'username exists' });
@@ -591,6 +599,13 @@ export function apiRouter() {
         return res.status(409).json({ error: 'username exists' });
       }
       body.username = username;
+    }
+    if ((body as Record<string, unknown>).o365Domains !== undefined) {
+      // Limiting someone to some e-mail domains is rights management.
+      if (!a.can('admin.groups.manage')) return forbid(res);
+      const domains = cleanDomains((body as Record<string, unknown>).o365Domains);
+      if (!domains) return res.status(400).json({ error: 'invalid domains' });
+      (body as Record<string, unknown>).o365Domains = domains;
     }
     let rightsDiff = '';
     if (body.permissions !== undefined) {
@@ -1085,9 +1100,23 @@ export function apiRouter() {
     });
   const p = (req: Request, name: string) => String(req.params[name]);
 
+  // Contacts and groups are organisation-wide: not for a domain-limited account.
+  r.use(/^\/o365\/[^/]+\/(contacts|groups)(\/|$)/, (req, res, next) => (req.method !== 'GET' && scopeOf(me(req)) ? forbid(res) : next()));
   r.get('/o365/:tid/overview', o365Route('o365.access', (t) => o365.overview(t)));
-  r.get('/o365/:tid/users', o365Route('o365.access', (t) => o365.listUsers(t)));
-  r.post('/o365/:tid/users', o365Route('o365.users.manage', (t, req) => o365.createUser(t, req.body), 201));
+  // A domain-limited account (User.o365Domains) sees and changes only the people of its domains.
+  const assertTarget = async (tenantId: string, req: Request) => {
+    const scope = scopeOf(me(req));
+    if (scope && !personInScope(scope, await o365.getUser(tenantId, p(req, 'id')))) throw new HttpError(400, 'This person is outside the domains you manage.');
+  };
+  r.get('/o365/:tid/users', o365Route('o365.access', async (t, req) => {
+    const scope = scopeOf(me(req));
+    const all = await o365.listUsers(t);
+    return scope ? all.filter((u) => personInScope(scope, u)) : all;
+  }));
+  r.post('/o365/:tid/users', o365Route('o365.users.manage', (t, req) => {
+    if (!addressesInScope(scopeOf(me(req)), String(req.body?.userPrincipalName ?? ''), req.body?.mail ? String(req.body.mail) : undefined)) throw new HttpError(400, 'You can only create people in the domains you manage.');
+    return o365.createUser(t, req.body);
+  }, 201));
   // Full edit needs "manage users"; "edit user information" alone may change only the profile fields signatures use (no sign-in, no licenses).
   r.patch('/o365/:tid/users/:id', wrap(async (req, res) => {
     const full = me(req).can('o365.users.manage');
@@ -1095,17 +1124,23 @@ export function apiRouter() {
     if (!tenantId) return;
     const body = (req.body ?? {}) as Record<string, unknown>;
     const input = full ? body : Object.fromEntries(Object.entries(body).filter(([k]) => (PROFILE_KEYS as readonly string[]).includes(k)));
+    const scope = scopeOf(me(req));
+    if (scope) {
+      if (!personInScope(scope, await o365.getUser(tenantId, p(req, 'id')))) return res.status(400).json({ error: 'This person is outside the domains you manage.' });
+      if (!addressesInScope(scope, input.userPrincipalName ? String(input.userPrincipalName) : undefined, input.mail ? String(input.mail) : undefined) && (input.userPrincipalName || input.mail)) return res.status(400).json({ error: 'The new address must stay in the domains you manage.' });
+    }
     await o365.updateUser(tenantId, p(req, 'id'), input);
     res.status(204).end();
   }));
-  r.delete('/o365/:tid/users/:id', o365Route('o365.users.manage', (t, req) => o365.deleteUser(t, p(req, 'id'))));
-  r.post('/o365/:tid/users/:id/password', o365Route('o365.users.manage', (t, req) => {
+  r.delete('/o365/:tid/users/:id', o365Route('o365.users.manage', (t, req) => assertTarget(t, req).then(() => o365.deleteUser(t, p(req, 'id')))));
+  r.post('/o365/:tid/users/:id/password', o365Route('o365.users.manage', async (t, req) => {
+    await assertTarget(t, req);
     const password = String(req.body?.password ?? '');
     if (password.length < MIN_PASSWORD) throw new HttpError(400, 'Password must be at least 8 characters.');
     return o365.resetPassword(t, p(req, 'id'), password, req.body?.forceChange !== false);
   }));
   r.post('/o365/:tid/users/:id/licenses', o365Route('o365.users.manage', (t, req) =>
-    o365.setLicenses(t, p(req, 'id'), (req.body?.add ?? []).map(String), (req.body?.remove ?? []).map(String)),
+    assertTarget(t, req).then(() => o365.setLicenses(t, p(req, 'id'), (req.body?.add ?? []).map(String), (req.body?.remove ?? []).map(String))),
   ));
   r.get('/o365/:tid/contacts', o365Route('o365.access', (t) => o365.listContacts(t)));
   r.post('/o365/:tid/contacts', o365Route('o365.contacts.manage', (t, req) => o365.createContact(t, req.body ?? {})));
@@ -1124,6 +1159,8 @@ export function apiRouter() {
     o365.assertO365();
     const t = await db.getDoc<O365Tenant & { id: string }>('o365.tenants', String(req.params.tid));
     if (!t) return res.status(404).json({ error: 'tenant not found' });
+    const scope = scopeOf(me(req));
+    if (scope && !personInScope(scope, await o365.getUser(t.tenantId, String(req.body?.userId ?? '')))) return forbid(res);
     res.json(await signatures.previewFor(t, String(req.body?.userId ?? ''), req.body?.kind === 'reply' ? 'reply' : 'new', baseUrl(req)));
   }));
   r.post('/o365/signatures/assets', wrap(async (req, res) => {
@@ -1131,11 +1168,15 @@ export function apiRouter() {
     res.status(201).json(await signatures.saveSignatureImage(req.body?.name, req.body?.data));
   }));
   r.get('/o365/signatures/addin', wrap(async (req, res) => {
-    if (!me(req).can('o365.signatures.manage')) return forbid(res);
+    if (!me(req).can('o365.signatures.manage') || scopeOf(me(req))) return forbid(res);
     res.json({ ...signatures.addinInfo(), addinId: signatures.ADDIN_ID });
   }));
   r.get('/o365/:tid/licenses', o365Route('o365.access', (t, req) => o365.listLicenses(t, req.query.paid === '1')));
-  r.get('/o365/:tid/licenses/:sku/users', o365Route('o365.access', (t, req) => o365.licenseHolders(t, p(req, 'sku'))));
+  r.get('/o365/:tid/licenses/:sku/users', o365Route('o365.access', async (t, req) => {
+    const scope = scopeOf(me(req));
+    const rows = await o365.licenseHolders(t, p(req, 'sku'));
+    return scope ? rows.filter((u) => personInScope(scope, u)) : rows;
+  }));
 
   /* ---------- admin export ---------- */
 
@@ -1158,11 +1199,38 @@ export function apiRouter() {
     return rl;
   };
 
+  /** Signature templates and rules carry a "domain" tag; a domain-limited account sees and writes only its own domains. */
+  const SIG_DOCS = new Set(['o365.sigTemplates', 'o365.sigRules']);
+  const sigVisible = (a: AuthInfo, c: string, doc: unknown) => {
+    const scope = scopeOf(a);
+    if (!scope) return true;
+    if (c === 'o365.sigSettings') return false;
+    return !SIG_DOCS.has(c) || docInScope(scope, (doc as { domain?: unknown } | null)?.domain);
+  };
+  /** Why a write must be refused for a domain-limited account (undefined: allowed). `existing`: null = not found, undefined = new. */
+  const sigWriteRefusal = async (a: AuthInfo, c: string, incoming: Record<string, unknown> | null, existing?: unknown): Promise<string | undefined> => {
+    const scope = scopeOf(a);
+    if (!scope) return undefined;
+    if (c === 'o365.sigSettings') return 'These settings are not available to a domain-limited account.';
+    if (!SIG_DOCS.has(c) || existing === null) return undefined;
+    if (existing !== undefined && !docInScope(scope, (existing as { domain?: unknown }).domain)) return 'This belongs to a domain you do not manage.';
+    if (incoming) {
+      const domain = incoming.domain !== undefined ? incoming.domain : (existing as { domain?: unknown } | undefined)?.domain;
+      if (!docInScope(scope, domain)) return 'The domain must be one you manage.';
+      if (c === 'o365.sigRules' && incoming.templateId !== undefined) {
+        const tpl = await db.getDoc<db.Doc & { domain?: unknown }>('o365.sigTemplates', String(incoming.templateId));
+        if (!tpl || !docInScope(scope, tpl.domain)) return 'That signature belongs to a domain you do not manage.';
+      }
+    }
+    return undefined;
+  };
+
   r.get('/c/:c', wrap(async (req, res) => {
     const rl = rule(req, res);
     if (!rl) return;
     if (!rl.read(me(req))) return forbid(res);
-    res.json(await db.listDocs(String(req.params.c)));
+    const rows = await db.listDocs(String(req.params.c));
+    res.json(scopeOf(me(req)) ? rows.filter((d) => sigVisible(me(req), String(req.params.c), d)) : rows);
   }));
 
   r.get('/c/:c/:id', wrap(async (req, res) => {
@@ -1171,6 +1239,7 @@ export function apiRouter() {
     if (!rl.read(me(req))) return forbid(res);
     const doc = await db.getDoc(String(req.params.c), String(req.params.id));
     if (!doc) return res.status(404).json({ error: 'not_found' });
+    if (!sigVisible(me(req), String(req.params.c), doc)) return forbid(res);
     res.json(doc);
   }));
 
@@ -1183,6 +1252,8 @@ export function apiRouter() {
     for (const f of SERVER_OWNED[String(req.params.c)] ?? []) delete body[f];
     if (RESERVED_IDS.has(String(body.id ?? '').toLowerCase())) return res.status(400).json({ error: 'reserved id' });
     body.id = body.id ?? uid('');
+    const sigRefusal = await sigWriteRefusal(me(req), String(req.params.c), body);
+    if (sigRefusal) return res.status(403).json({ error: sigRefusal });
     const menuRefusal = guardMenuLayout(String(req.params.c), String(body.id), body, me(req));
     if (menuRefusal) return res.status(menuRefusal.status).json({ error: menuRefusal.error });
     const guarded = await guardAny(String(req.params.c), body, me(req));
@@ -1207,6 +1278,8 @@ export function apiRouter() {
     const menuRefusal = guardMenuLayout(String(req.params.c), String(req.params.id), patch, me(req));
     if (menuRefusal) return res.status(menuRefusal.status).json({ error: menuRefusal.error });
     for (const f of SERVER_OWNED[String(req.params.c)] ?? []) delete patch[f];
+    const sigPatchRefusal = await sigWriteRefusal(me(req), String(req.params.c), patch, await db.getDoc(String(req.params.c), String(req.params.id)));
+    if (sigPatchRefusal) return res.status(403).json({ error: sigPatchRefusal });
     let toApply = patch;
     if (String(req.params.c) in TOOLS_SCHEMAS || isPmCollection(String(req.params.c)) || isAlignCollection(String(req.params.c))) {
       const existing = await db.getDoc<Record<string, unknown> & db.Doc>(String(req.params.c), String(req.params.id));
@@ -1225,6 +1298,8 @@ export function apiRouter() {
     const rl = rule(req, res);
     if (!rl) return;
     if (!rl.write(me(req))) return forbid(res);
+    const sigDeleteRefusal = await sigWriteRefusal(me(req), String(req.params.c), null, await db.getDoc(String(req.params.c), String(req.params.id)));
+    if (sigDeleteRefusal) return res.status(403).json({ error: sigDeleteRefusal });
     const menuRefusal = guardMenuLayout(String(req.params.c), String(req.params.id), null, me(req));
     if (menuRefusal) return res.status(menuRefusal.status).json({ error: menuRefusal.error });
     if (isPmCollection(String(req.params.c))) {

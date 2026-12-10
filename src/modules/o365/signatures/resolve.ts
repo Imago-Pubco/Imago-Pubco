@@ -18,6 +18,8 @@ const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLow
 
 /** Does this rule's list of targets include the person? */
 export function ruleMatches(rule: SigRule, who: Resolvable): boolean {
+  // A rule filed under a domain (tab) never reaches people of another domain, whatever its targets say.
+  if (rule.domain && !who.domains?.some((d) => same(d, rule.domain!.replace(/^@/, '')))) return false;
   return rule.targets.some((t) => {
     switch (t.kind) {
       case 'all':

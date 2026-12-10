@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, createSign } from 'node:crypto';
 import { renderSignature, toProfile } from '../src/modules/o365/signatures/render.ts';
+import { addressesInScope, cleanDomains, docInScope, personInScope } from '../server/o365Scope.ts';
 import { pickChoices, pickTemplate, ruleMatches } from '../src/modules/o365/signatures/resolve.ts';
 import { PRESETS, SAMPLE_PROFILE } from '../src/modules/o365/signatures/defaults.ts';
 import type { SigRule, SigTemplate } from '../src/modules/o365/signatures/types.ts';
@@ -285,4 +286,34 @@ test('resolve: a domain target matches the e-mail or sign-in domain', () => {
   assert.equal(ruleMatches(r, { id: 'u', groupIds: [], domains: ['Autre.com', 'PUBCO.ca'] }), true);
   assert.equal(ruleMatches(r, { id: 'u', groupIds: [], domains: ['autre.com'] }), false);
   assert.equal(ruleMatches(r, { id: 'u', groupIds: [] }), false);
+});
+
+test('domain scope: rules filed under a domain only reach that domain, and never contradict other domains', async () => {
+  const { validateRules } = await import('../src/modules/o365/signatures/validate.ts');
+  const pubco = { ...rule('p', 1, 'a', [{ kind: 'all' }]), domain: 'pubco.ca' };
+  const pc = { ...rule('c', 2, 'b', [{ kind: 'all' }]), domain: 'petitcoulou.com' };
+  assert.equal(ruleMatches(pubco, { id: 'u', groupIds: [], domains: ['pubco.ca'] }), true);
+  assert.equal(ruleMatches(pubco, { id: 'u', groupIds: [], domains: ['petitcoulou.com'] }), false);
+  assert.equal(ruleMatches(pc, { id: 'u', groupIds: [], domains: ['petitcoulou.com'] }), true);
+  const templates = [tpl('a'), tpl('b')];
+  assert.equal(pickTemplate({ id: 'u', groupIds: [], domains: ['petitcoulou.com'] }, 'new', [pubco, pc], templates)?.template.id, 'b');
+  const issues = validateRules([pubco, pc], templates);
+  assert.ok(!issues.some((i) => i.level !== 'info'), JSON.stringify(issues));
+});
+
+test('domain scope: what a limited account may touch', () => {
+  const scope = ['petitcoulou.com'];
+  assert.equal(personInScope(scope, { mail: 'a@petitcoulou.com', userPrincipalName: 'a@x.onmicrosoft.com' }), true);
+  assert.equal(personInScope(scope, { mail: 'a@pubco.ca', userPrincipalName: 'a@pubco.ca' }), false);
+  assert.equal(personInScope(null, { mail: 'a@pubco.ca' }), true);
+  assert.equal(addressesInScope(scope, 'b@PetitCoulou.com'), true);
+  assert.equal(addressesInScope(scope, 'b@petitcoulou.com', 'b@pubco.ca'), false);
+  assert.equal(addressesInScope(scope, ''), false);
+  assert.equal(docInScope(scope, 'petitcoulou.com'), true);
+  assert.equal(docInScope(scope, '@PetitCoulou.com'), true);
+  assert.equal(docInScope(scope, undefined), false);
+  assert.equal(docInScope(scope, 'pubco.ca'), false);
+  assert.deepEqual(cleanDomains(['@PetitCoulou.com', 'petitcoulou.com']), ['petitcoulou.com']);
+  assert.equal(cleanDomains(['not a domain']), null);
+  assert.equal(cleanDomains('x'), null);
 });

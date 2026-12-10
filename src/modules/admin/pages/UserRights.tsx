@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Save, Search, ShieldPlus, UserCog } from 'lucide-react';
+import { Globe, Save, Search, ShieldPlus, UserCog, X } from 'lucide-react';
 import { useAuth } from '@/auth/AuthContext';
 import { effectivePermissions } from '@/auth/permissions';
 import { useCollection } from '@/data/db';
@@ -23,6 +23,9 @@ export function UserRights() {
   const [selectedId, setSelectedId] = useState('');
   const [draft, setDraft] = useState<Set<string> | null>(null);
   const [busy, setBusy] = useState(false);
+  // Microsoft 365 limit: only the people and signatures of these e-mail domains.
+  const [domDraft, setDomDraft] = useState<string[] | null>(null);
+  const [domInput, setDomInput] = useState('');
 
   const list = useMemo(() => {
     const s = q.trim().toLowerCase();
@@ -43,6 +46,32 @@ export function UserRights() {
   const pick = (u: User) => {
     setSelectedId(u.id);
     setDraft(null);
+    setDomDraft(null);
+    setDomInput('');
+  };
+
+  const savedDomains = selected?.o365Domains ?? [];
+  const domains = domDraft ?? savedDomains;
+  const domDirty = !!domDraft && domDraft.join() !== savedDomains.join();
+  const addDomain = () => {
+    const d = domInput.trim().toLowerCase().replace(/^@/, '');
+    if (!/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/.test(d)) return toast(t('Domaine invalide (ex. : petitcoulou.com).', 'Invalid domain (e.g. petitcoulou.com).'), 'err');
+    setDomDraft([...new Set([...domains, d])].sort());
+    setDomInput('');
+  };
+  const saveDomains = async () => {
+    if (!selected || !domDraft) return;
+    setBusy(true);
+    try {
+      await users.update(selected.id, { o365Domains: domDraft });
+      await logAudit(me!.id, 'admin.user.o365domains', `${selected.username}: ${domDraft.join(', ') || '(no limit)'}`);
+      setDomDraft(null);
+      toast(t('Limite de domaines enregistrée', 'Domain limit saved'));
+    } catch (e) {
+      toast(e instanceof Error ? e.message : String(e), 'err');
+    } finally {
+      setBusy(false);
+    }
   };
 
   const save = async () => {
@@ -128,6 +157,43 @@ export function UserRights() {
               </h3>
             </div>
             <PermissionMatrix perms={perms} onChange={setDraft} inherited={fromGroups} disabled={fromGroups.has('*')} />
+          </div>
+
+          <div className="card">
+            <div className="card-head">
+              <h3 className="row">
+                <Globe size={16} /> {t('Limiter Microsoft 365 à des domaines', 'Limit Microsoft 365 to domains')}
+              </h3>
+              <button className="btn btn-primary btn-sm" onClick={saveDomains} disabled={!domDirty || busy}>
+                <Save size={14} /> {t('Enregistrer', 'Save')}
+              </button>
+            </div>
+            <div className="card-pad stack" style={{ gap: 10 }}>
+              <p className="muted small" style={{ margin: 0 }}>
+                {t(
+                  'Avec au moins un domaine, cette personne ne voit et ne modifie dans « Gestion O365 » que les utilisateurs dont l’adresse est de ce domaine, et ne gère que les modèles et les affectations de signature classés sous ce domaine. Sans domaine : aucune limite. Les droits Microsoft 365 et signatures se cochent plus haut.',
+                  'With at least one domain, this person sees and changes in “Manage O365” only the users whose address is in that domain, and manages only the signature templates and assignments filed under it. No domain: no limit. The Microsoft 365 and signature rights are ticked above.',
+                )}
+              </p>
+              <div className="row row-wrap" style={{ gap: 6 }}>
+                {domains.map((d) => (
+                  <span key={d} className="sig-chip">
+                    @{d}
+                    <button onClick={() => setDomDraft(domains.filter((x) => x !== d))} title={t('Retirer', 'Remove')}>
+                      <X size={12} />
+                    </button>
+                  </span>
+                ))}
+                {!domains.length && <span className="faint small">{t('Aucune limite', 'No limit')}</span>}
+              </div>
+              <div className="row" style={{ gap: 6 }}>
+                <input className="input" style={{ maxWidth: 260 }} placeholder="petitcoulou.com" value={domInput} onChange={(e) => setDomInput(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addDomain()} />
+                <button className="btn btn-sm" onClick={addDomain}>
+                  {t('Ajouter le domaine', 'Add domain')}
+                </button>
+              </div>
+              {domDirty && <div className="faint small">{t('Modifications non enregistrées', 'Unsaved changes')}</div>}
+            </div>
           </div>
         </div>
       ) : (

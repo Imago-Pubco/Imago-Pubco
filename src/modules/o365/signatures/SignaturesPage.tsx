@@ -27,11 +27,66 @@ export function SignaturesPage() {
 
 type Tab = 'templates' | 'rules' | 'deploy';
 
+const normD = (d?: string) => (d ?? '').trim().toLowerCase().replace(/^@/, '');
+const mailDomain = (m?: string) => (m ?? '').trim().toLowerCase().split('@')[1] ?? '';
+
+/** Small "Domaine" picker: files a template or a rule under an e-mail domain (a tab of the page). */
+function DomainSelect({ value, domains, onChange }: { value?: string; domains: string[]; onChange: (d: string) => void }) {
+  const { t } = useI18n();
+  return (
+    <label className="row small">
+      {t('Domaine', 'Domain')}
+      <select className="select input-sm" value={normD(value)} onChange={(e) => onChange(e.target.value)}>
+        <option value="">{t('Sans domaine', 'No domain')}</option>
+        {domains.map((d) => (
+          <option key={d} value={d}>
+            @{d}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 function PageFor({ tenant }: { tenant: O365Tenant }) {
   const { t } = useI18n();
+  const { user: me, can } = useAuth();
   const [params, setParams] = useSearchParams();
-  const tab = (params.get('tab') as Tab) || 'templates';
-  const go = (x: Tab) => setParams(x === 'templates' ? {} : { tab: x });
+  // A person limited to some domains (Droits individuels) works only inside them.
+  const scope = !can('*') && me?.o365Domains?.length ? me.o365Domains.map(normD) : null;
+  const tabParam = (params.get('tab') as Tab) || 'templates';
+  const tab: Tab = scope && tabParam === 'deploy' ? 'templates' : tabParam;
+  const go = (x: Tab) => {
+    const next = new URLSearchParams(params);
+    if (x === 'templates') next.delete('tab');
+    else next.set('tab', x);
+    setParams(next);
+  };
+  const { rows: allT } = useCollection(sigTemplates);
+  const { rows: allR } = useCollection(sigRules);
+  const dirUsers = useTenantData(tenant.id, o365.listUsers);
+  const items = useMemo(() => [...allT, ...allR].filter((x) => x.tenant === tenant.id), [allT, allR, tenant.id]);
+  const domains = useMemo(() => {
+    const set = new Set<string>();
+    for (const u of dirUsers.data ?? []) for (const m of [u.mail, u.userPrincipalName]) {
+      const d = mailDomain(m);
+      if (d && !d.endsWith('.onmicrosoft.com')) set.add(d);
+    }
+    for (const x of items) if (normD(x.domain)) set.add(normD(x.domain));
+    for (const d of scope ?? []) set.add(d);
+    const list = [...set].sort();
+    return scope ? list.filter((d) => scope.includes(d)) : list;
+  }, [dirUsers.data, items, scope]);
+  const hasUnfiled = !scope && items.some((x) => !normD(x.domain));
+  const options = [...domains, ...(hasUnfiled ? [''] : [])];
+  const asked = params.get('d');
+  const busiest = [...options].sort((a, b) => items.filter((x) => normD(x.domain) === b).length - items.filter((x) => normD(x.domain) === a).length)[0] ?? '';
+  const domain = asked !== null && options.includes(normD(asked)) ? normD(asked) : busiest;
+  const pickDomain = (d: string) => {
+    const next = new URLSearchParams(params);
+    next.set('d', d);
+    setParams(next);
+  };
   return (
     <Page>
       <PageHeader
@@ -54,12 +109,25 @@ function PageFor({ tenant }: { tenant: O365Tenant }) {
         <button className={`tab ${tab === 'rules' ? 'active' : ''}`} onClick={() => go('rules')}>
           {t('Affectations', 'Assignments')}
         </button>
-        <button className={`tab ${tab === 'deploy' ? 'active' : ''}`} onClick={() => go('deploy')}>
-          {t('Déploiement Outlook', 'Outlook deployment')}
-        </button>
+        {!scope && (
+          <button className={`tab ${tab === 'deploy' ? 'active' : ''}`} onClick={() => go('deploy')}>
+            {t('Déploiement Outlook', 'Outlook deployment')}
+          </button>
+        )}
       </div>
-      {tab === 'templates' && <Templates tenant={tenant} />}
-      {tab === 'rules' && <Rules tenant={tenant} />}
+      {tab !== 'deploy' && options.length > 0 && (
+        <div className="row row-wrap" style={{ marginBottom: 14, gap: 6 }}>
+          <span className="small muted">{t('Signatures du domaine', 'Signatures of the domain')}</span>
+          {options.map((d) => (
+            <button key={d || 'none'} className={`btn btn-sm ${d === domain ? 'btn-primary' : ''}`} onClick={() => pickDomain(d)}>
+              {d ? `@${d}` : t('Sans domaine', 'No domain')}
+            </button>
+          ))}
+          {scope && <span className="small muted">{t('Votre accès est limité à ces domaines.', 'Your access is limited to these domains.')}</span>}
+        </div>
+      )}
+      {tab === 'templates' && <Templates tenant={tenant} domain={domain} domains={domains} scoped={!!scope} />}
+      {tab === 'rules' && <Rules tenant={tenant} domain={domain} domains={domains} scoped={!!scope} />}
       {tab === 'deploy' && <DeployTab tenant={tenant} go={go} />}
     </Page>
   );
@@ -67,14 +135,14 @@ function PageFor({ tenant }: { tenant: O365Tenant }) {
 
 /* ---------------- Templates ---------------- */
 
-function Templates({ tenant }: { tenant: O365Tenant }) {
+function Templates({ tenant, domain, domains, scoped }: { tenant: O365Tenant; domain: string; domains: string[]; scoped: boolean }) {
   const { t, lang } = useI18n();
   const { user: me } = useAuth();
   const toast = useToast();
   const nav = useNavigate();
   const { rows } = useCollection(sigTemplates);
   const { rows: rules } = useCollection(sigRules);
-  const mine = useMemo(() => rows.filter((r) => r.tenant === tenant.id).sort((a, b) => a.name.localeCompare(b.name)), [rows, tenant.id]);
+  const mine = useMemo(() => rows.filter((r) => r.tenant === tenant.id && normD(r.domain) === domain).sort((a, b) => a.name.localeCompare(b.name)), [rows, tenant.id, domain]);
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState('');
   const [preset, setPreset] = useState(PRESETS[0].key);
@@ -83,7 +151,7 @@ function Templates({ tenant }: { tenant: O365Tenant }) {
   const create = async () => {
     const p = PRESETS.find((x) => x.key === preset) ?? PRESETS[0];
     const now = new Date().toISOString();
-    const row: SigTemplate = { id: uid('sg_'), tenant: tenant.id, name: name.trim() || (lang === 'fr' ? p.fr : p.en), description: '', design: p.design(lang), createdAt: now, updatedAt: now };
+    const row: SigTemplate = { id: uid('sg_'), tenant: tenant.id, name: name.trim() || (lang === 'fr' ? p.fr : p.en), description: '', design: p.design(lang), domain: domain || undefined, createdAt: now, updatedAt: now };
     try {
       await sigTemplates.insert(row);
       await logAudit(me!.id, 'o365.signature.create', `${tenant.name}: ${row.name}`);
@@ -141,6 +209,7 @@ function Templates({ tenant }: { tenant: O365Tenant }) {
                 <button className="btn btn-sm" onClick={() => nav(`/o365/signatures/${tpl.id}`)}>
                   <Pencil size={14} /> {t('Modifier', 'Edit')}
                 </button>
+                {!scoped && <DomainSelect value={tpl.domain} domains={domains} onChange={(d) => sigTemplates.update(tpl.id, { domain: d })} />}
                 <button className="btn btn-sm" onClick={() => duplicate(tpl)}>
                   <Copy size={14} /> {t('Dupliquer', 'Duplicate')}
                 </button>
@@ -230,17 +299,20 @@ function Templates({ tenant }: { tenant: O365Tenant }) {
 
 /* ---------------- Assignment rules ---------------- */
 
-function Rules({ tenant }: { tenant: O365Tenant }) {
+function Rules({ tenant, domain, domains: allDomains, scoped }: { tenant: O365Tenant; domain: string; domains: string[]; scoped: boolean }) {
   const { t } = useI18n();
   const { user: me } = useAuth();
   const toast = useToast();
   const { rows: allRules } = useCollection(sigRules);
   const { rows: allTemplates } = useCollection(sigTemplates);
-  const rules = useMemo(() => allRules.filter((r) => r.tenant === tenant.id).sort((a, b) => a.order - b.order), [allRules, tenant.id]);
-  const templates = useMemo(() => allTemplates.filter((x) => x.tenant === tenant.id), [allTemplates, tenant.id]);
+  const rules = useMemo(() => allRules.filter((r) => r.tenant === tenant.id && normD(r.domain) === domain).sort((a, b) => a.order - b.order), [allRules, tenant.id, domain]);
+  const templates = useMemo(() => allTemplates.filter((x) => x.tenant === tenant.id && normD(x.domain) === domain), [allTemplates, tenant.id, domain]);
+  const tenantTemplates = useMemo(() => allTemplates.filter((x) => x.tenant === tenant.id), [allTemplates, tenant.id]);
   const users = useTenantData(tenant.id, o365.listUsers);
   const groups = useTenantData(tenant.id, o365.sigGroups);
   const domains = useMemo(() => [...new Set((users.data ?? []).flatMap((u) => [u.mail, u.userPrincipalName]).map((m) => (m ?? '').toLowerCase().split('@')[1]).filter(Boolean))].sort(), [users.data]);
+  // People of the domain being worked on (everyone when the tab is "no domain").
+  const tabUsers = useMemo(() => (users.data ?? []).filter((u) => !domain || [u.mail, u.userPrincipalName].some((m) => mailDomain(m) === domain)), [users.data, domain]);
   const departments = useMemo(() => [...new Set((users.data ?? []).map((u) => u.department).filter(Boolean))].sort(), [users.data]);
 
   const [issues, setIssues] = useState<RuleIssue[] | null>(null);
@@ -256,7 +328,7 @@ function Rules({ tenant }: { tenant: O365Tenant }) {
 
   const add = async () => {
     if (!templates.length) return toast(t('Créez d’abord un modèle.', 'Create a template first.'), 'err');
-    const row: SigRule = { id: uid('sr_'), tenant: tenant.id, templateId: templates[0].id, targets: [{ kind: 'all' }], appliesTo: 'both', order: Math.max(0, ...rules.map((r) => r.order)) + 1, enabled: true };
+    const row: SigRule = { id: uid('sr_'), tenant: tenant.id, templateId: templates[0].id, targets: [{ kind: 'all' }], appliesTo: 'both', order: Math.max(0, ...allRules.filter((r) => r.tenant === tenant.id).map((r) => r.order)) + 1, enabled: true, domain: domain || undefined };
     await sigRules.insert(row);
     await logAudit(me!.id, 'o365.signature.rule.create', tenant.name);
   };
@@ -324,7 +396,7 @@ function Rules({ tenant }: { tenant: O365Tenant }) {
                       {x.name}
                     </option>
                   ))}
-                  {!templates.some((x) => x.id === r.templateId) && <option value={r.templateId}>{t('(modèle supprimé)', '(deleted template)')}</option>}
+                  {!templates.some((x) => x.id === r.templateId) && <option value={r.templateId}>{tenantTemplates.find((x) => x.id === r.templateId)?.name ?? t('(modèle supprimé)', '(deleted template)')}</option>}
                 </select>
               </label>
               <label className="row small">
@@ -335,6 +407,7 @@ function Rules({ tenant }: { tenant: O365Tenant }) {
                   <option value="reply">{t('Réponses et transferts seulement', 'Replies and forwards only')}</option>
                 </select>
               </label>
+              {!scoped && <DomainSelect value={r.domain} domains={allDomains} onChange={(d) => patch(r, { domain: d })} />}
               <label className="row small" title={t('Jamais appliquée automatiquement : la personne la choisit dans Outlook (bouton « Choisir une signature »).', 'Never applied automatically: the person picks it in Outlook (“Choose a signature” button).')}>
                 <input type="checkbox" checked={!!r.optional} onChange={(e) => patch(r, { optional: e.target.checked })} /> {t('Au choix de la personne', 'Optional (person chooses)')}
               </label>
@@ -361,7 +434,7 @@ function Rules({ tenant }: { tenant: O365Tenant }) {
               ))}
               {!r.targets.length && <span className="badge badge-warn">{t('Personne', 'Nobody')}</span>}
               <AddTarget
-                users={(users.data ?? []).filter((u) => u.accountEnabled).map((u) => ({ id: u.id, label: u.displayName }))}
+                users={tabUsers.filter((u) => u.accountEnabled).map((u) => ({ id: u.id, label: u.displayName }))}
                 groups={(groups.data ?? []).map((g) => ({ id: g.id, label: g.displayName }))}
                 departments={departments}
                 domains={domains}
@@ -382,7 +455,7 @@ function Rules({ tenant }: { tenant: O365Tenant }) {
       </div>
       {groups.error && <ErrorBox message={t('Groupes indisponibles : ', 'Groups unavailable: ') + groups.error} onRetry={groups.reload} />}
 
-      <Tester tenant={tenant} users={(users.data ?? []).filter((u) => u.accountEnabled)} />
+      <Tester tenant={tenant} users={tabUsers.filter((u) => u.accountEnabled)} />
     </div>
   );
 }

@@ -90,6 +90,8 @@ export interface SigTemplate {
   name: string;
   description: string;
   design: SigDesign;
+  /** The e-mail domain this signature belongs to (a tab of the signatures page). Missing: not filed yet. */
+  domain?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -115,6 +117,8 @@ export interface SigRule {
   enabled: boolean;
   /** Never applied automatically: the signature is only offered, in the add-in, to the people the rule includes. */
   optional?: boolean;
+  /** Only people of this e-mail domain can match, whatever the targets say. Missing: any domain (older rules). */
+  domain?: string;
 }
 
 export interface SigSettings {

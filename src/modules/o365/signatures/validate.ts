@@ -19,6 +19,9 @@ const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLow
 const domainsOf = (u: { mail?: string; userPrincipalName?: string }) => [u.mail, u.userPrincipalName].map((m) => (m ?? '').trim().toLowerCase().split('@')[1]).filter(Boolean);
 const sameTarget = (a: SigTarget, b: SigTarget) => a.kind === b.kind && ('value' in a && 'value' in b ? same(a.value, b.value) : true);
 const covers = (a: SigRule['appliesTo'], b: SigRule['appliesTo']) => a === 'both' || a === b;
+/** Rule `a` reaches every domain rule `b` reaches (no domain = all domains). */
+const domainCovers = (a: SigRule, b: SigRule) => !a.domain || (!!b.domain && same(a.domain, b.domain));
+const domainsMeet = (a: SigRule, b: SigRule) => !a.domain || !b.domain || same(a.domain, b.domain);
 const overlapKinds = (a: SigRule['appliesTo'], b: SigRule['appliesTo']) => a === 'both' || b === 'both' || a === b;
 const label = (tg: SigTarget) => (tg.kind === 'all' ? 'tout le monde' : `« ${tg.label} »`);
 const labelEn = (tg: SigTarget) => (tg.kind === 'all' ? 'everyone' : `“${tg.label}”`);
@@ -85,7 +88,7 @@ export function validateRules(rulesIn: SigRule[], templates: SigTemplate[], ctx:
   const active = rules.map((r, i) => ({ r, n: i + 1 })).filter((x) => x.r.enabled && !x.r.optional && tpl.has(x.r.templateId) && x.r.targets.length);
   active.forEach((b, bi) => {
     const earlier = active.slice(0, bi);
-    const hidden = earlier.find((a) => covers(a.r.appliesTo, b.r.appliesTo) && b.r.targets.every((tb) => a.r.targets.some((ta) => targetCovers(ta, tb, ctx))));
+    const hidden = earlier.find((a) => domainCovers(a.r, b.r) && covers(a.r.appliesTo, b.r.appliesTo) && b.r.targets.every((tb) => a.r.targets.some((ta) => targetCovers(ta, tb, ctx))));
     if (hidden) {
       add(
         hidden.r.templateId === b.r.templateId ? 'warn' : 'error',
@@ -96,7 +99,7 @@ export function validateRules(rulesIn: SigRule[], templates: SigTemplate[], ctx:
       return;
     }
     for (const a of earlier) {
-      if (a.r.templateId === b.r.templateId || !overlapKinds(a.r.appliesTo, b.r.appliesTo)) continue;
+      if (a.r.templateId === b.r.templateId || !overlapKinds(a.r.appliesTo, b.r.appliesTo) || !domainsMeet(a.r, b.r)) continue;
       const shared = a.r.targets.flatMap((ta) => b.r.targets.filter((tb) => targetsMayOverlap(ta, tb, ctx)).map((tb) => [ta, tb] as const))[0];
       if (!shared) continue;
       const [ta, tb] = shared;

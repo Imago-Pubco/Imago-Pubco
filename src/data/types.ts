@@ -28,6 +28,8 @@ export interface User {
   groupIds: string[];
   /** Rights given to this person directly, on top of their groups (Administration → Groupes d'accès → Droits individuels). */
   permissions?: string[];
+  /** Limits the Microsoft 365 rights (users, signatures) to people and signatures of these e-mail domains. Empty or missing: no limit. */
+  o365Domains?: string[];
   active: boolean;
   createdAt: string;
   lastLoginAt?: string;
