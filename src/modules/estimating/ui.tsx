@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { FileCheck, Send, Sparkles } from 'lucide-react';
+import { RotateCcw, Send, Sparkles, XCircle } from 'lucide-react';
 import { METAMORPHOSIS, type StageDef } from '@/components/Stages';
 import { useCollection } from '@/data/db';
 import { useI18n, type L } from '@/i18n';
@@ -8,31 +8,37 @@ import { resolveSettings } from './defaults';
 import { priceBreaks } from './pricing';
 import type { Estimate, EstimateStatus, EstimatingSettings } from './types';
 
-/** Metamorphosis of an estimate: request -> costing -> review -> approved (back to sales) -> sent -> won. */
-export const EST_STAGES: StageDef[] = [
+/** The 6 stages of an estimate: request -> processing (costing, review, approved) -> sent -> revision -> won | lost. */
+export type EstStageKey = 'draft' | 'processing' | 'sent' | 'revision' | 'won' | 'lost';
+
+export const EST_STAGES: (StageDef & { key: EstStageKey })[] = [
   { ...METAMORPHOSIS[0], key: 'draft', label: { fr: 'Demande', en: 'Request' } },
-  { ...METAMORPHOSIS[1], key: 'costing', label: { fr: 'Chiffrage', en: 'Costing' } },
-  { ...METAMORPHOSIS[2], key: 'review', label: { fr: 'Révision', en: 'Review' } },
-  { key: 'approved', icon: FileCheck, label: { fr: 'Approuvée', en: 'Approved' } },
-  { key: 'sent', icon: Send, label: { fr: 'Soumise', en: 'Sent' } },
-  { ...METAMORPHOSIS[3], key: 'won', label: { fr: 'Acceptée', en: 'Won' } },
+  { ...METAMORPHOSIS[1], key: 'processing', label: { fr: 'En traitement', en: 'In progress' } },
+  { key: 'sent', icon: Send, label: { fr: 'Soumis', en: 'Submitted' } },
+  { key: 'revision', icon: RotateCcw, label: { fr: 'Révision', en: 'Revision' } },
+  { ...METAMORPHOSIS[3], key: 'won', label: { fr: 'Approuvé', en: 'Approved' } },
+  { key: 'lost', icon: XCircle, label: { fr: 'Perdue', en: 'Lost' } },
 ];
 
-export const estStageIndex = (s: EstimateStatus): number =>
-  ({ draft: 0, costing: 1, review: 2, approved: 3, sent: 4, lost: 4, won: 5 })[s];
+/** Which of the 6 stages a status belongs to. */
+export const estStageKey = (s: EstimateStatus): EstStageKey =>
+  ({ draft: 'draft', costing: 'processing', review: 'processing', approved: 'processing', sent: 'sent', revision: 'revision', won: 'won', lost: 'lost' } as const)[s];
+
+export const estStageIndex = (s: EstimateStatus): number => EST_STAGES.findIndex((x) => x.key === estStageKey(s));
 
 export const EST_STATUS: Record<EstimateStatus, [L, string]> = {
   draft: [{ fr: 'Demande', en: 'Request' }, ''],
-  costing: [{ fr: 'En chiffrage', en: 'Costing' }, 'badge-warn'],
+  costing: [{ fr: 'En traitement', en: 'In progress' }, 'badge-warn'],
   review: [{ fr: 'À réviser', en: 'To review' }, 'badge-accent'],
-  approved: [{ fr: 'Approuvée — renvoyée aux ventes', en: 'Approved — back to sales' }, 'badge-info'],
-  sent: [{ fr: 'Soumise au client', en: 'Sent to customer' }, 'badge-info'],
-  won: [{ fr: 'Acceptée', en: 'Won' }, 'badge-ok'],
-  lost: [{ fr: 'Refusée', en: 'Lost' }, 'badge-err'],
+  approved: [{ fr: 'Prête à soumettre', en: 'Ready to submit' }, 'badge-info'],
+  sent: [{ fr: 'Soumis', en: 'Submitted' }, 'badge-info'],
+  revision: [{ fr: 'Révision', en: 'Revision' }, 'badge-warn'],
+  won: [{ fr: 'Approuvé', en: 'Approved' }, 'badge-ok'],
+  lost: [{ fr: 'Perdue', en: 'Lost' }, 'badge-err'],
 };
 
 /** Statuses in which the estimate content may still be changed (by estimating.edit). */
-export const isEditable = (s: EstimateStatus) => s === 'draft' || s === 'costing' || s === 'review';
+export const isEditable = (s: EstimateStatus) => s === 'draft' || s === 'costing' || s === 'review' || s === 'revision';
 
 export function EstStatusBadge({ status }: { status: EstimateStatus }) {
   const { t } = useI18n();

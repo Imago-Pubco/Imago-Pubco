@@ -762,6 +762,52 @@ export function registerSalesRoutes(r: express.Router, h: SalesHelpers) {
     res.json({ suggested, summary: str(reading.summary, 2000), assumptions: reading.assumptions.map((x) => str(x, 300)).filter(Boolean).slice(0, 30) });
   }));
 
+  /**
+   * Product generator: the salesperson or estimator describes the product in words and attaches files (artwork, drawings, photos, PDFs);
+   * the AI returns the configuration it understands (nothing is saved here). The editor applies it to the configurator, which prices it.
+   */
+  r.post('/estimating/generate-product', wrap(async (req, res) => {
+    if (!me(req).can('estimating.edit')) return forbid(res);
+    if (!config.ai.enabled) return res.status(503).json({ error: 'ai_off' });
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const text = str(body.text, 20_000);
+    const fileIds = Array.isArray(body.fileIds) ? body.fileIds.map((x) => String(x)).slice(0, 8) : [];
+    if (!text && !fileIds.length) return res.status(400).json({ error: 'empty' });
+    const files = fileIds.length ? await readAttachments(fileIds) : { images: [], pdfs: [] };
+    if (!text && !files.images.length && !files.pdfs.length) return res.status(400).json({ error: 'unreadable_file' });
+    const materials = await db.listDocs<Material>('est.materials');
+    let reading: AiRequestReading | undefined;
+    try {
+      reading = await analyzeRequest({ text, images: files.images, pdfs: files.pdfs, materials, feature: 'sales.image' });
+    } catch (e) {
+      if (e instanceof AiQuotaError) return res.status(429).json({ error: e.message });
+      console.error('[sales] product generation failed:', e instanceof Error ? e.message : e);
+    }
+    if (!reading) return res.status(502).json({ error: 'ai_failed' });
+    const s = reading.spec;
+    res.json({
+      spec: {
+        type: s.type,
+        style: s.style,
+        lengthMm: s.lengthMm,
+        widthMm: s.widthMm,
+        heightMm: s.heightMm,
+        materialId: materials.some((m) => m.id === s.materialId) ? s.materialId : '',
+        printProcess: s.printProcess,
+        colorsOutside: s.colorsOutside,
+        colorsInside: s.colorsInside,
+        finishes: s.finishes,
+        options: s.options,
+      },
+      quantities: reading.quantities.filter((q) => q > 0).slice(0, 6),
+      project: str(reading.project, 200),
+      summary: str(reading.summary, 2000),
+      assumptions: reading.assumptions.map((x) => str(x, 300)).filter(Boolean).slice(0, 30),
+      questions: reading.questions.map((x) => str(x, 300)).filter(Boolean).slice(0, 30),
+      confidence: reading.confidence,
+    });
+  }));
+
   r.post('/sales/upload', wrap(async (req, res) => {
     if (!me(req).canAny('sales.edit', 'sales.studio')) return forbid(res);
     const out = await storeUpload(req.body, 8 * MB);
@@ -1007,7 +1053,7 @@ export function salesPublicRouter(): express.Router {
             'client',
             comments,
             { notes, revision: request.revision + 1 },
-            { status: 'costing', action: 'Modifications demandées par le client', note: comments },
+            { status: 'revision', action: 'Modifications demandées par le client', note: comments },
           );
         }
         const heading = decision === 'accept' ? 'Soumission acceptée' : decision === 'decline' ? 'Soumission refusée' : 'Modifications demandées';

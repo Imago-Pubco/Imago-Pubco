@@ -242,7 +242,7 @@ function defineTool<S extends z.ZodType>(def: {
 }
 
 const STAGES = ['received', 'estimating', 'review', 'quote_ready', 'with_client', 'accepted', 'production', 'declined'] as const;
-const EST_STATUSES = ['draft', 'costing', 'review', 'approved', 'sent', 'won', 'lost'] as const;
+const EST_STATUSES = ['draft', 'costing', 'review', 'approved', 'sent', 'revision', 'won', 'lost'] as const;
 const WO_STATUSES = ['new', 'planned', 'in_progress', 'hold', 'done', 'shipped'] as const;
 const LIMIT = z.number().int().min(1).max(ROWS).optional();
 const QUERY = z.string().max(100).optional();

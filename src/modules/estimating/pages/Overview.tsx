@@ -7,7 +7,8 @@ import { Can, PageHeader } from '@/components/ui';
 import { Kpi, KpiGrid } from '@/components/Kpi';
 import { Butterfly } from '@/components/Butterfly';
 import { estimates, materials } from '../stores';
-import { AutoBadge, EST_STAGES, EstStatusBadge, useEstSettings } from '../ui';
+import { AutoBadge, EST_STAGES, EstStatusBadge, estStageKey, useEstSettings } from '../ui';
+import { lostLabel } from '../lost';
 import { itemChosenPrice } from '../extras';
 import { itemsOf } from '../items';
 import { PACKAGING_TYPES } from '../catalog';
@@ -25,23 +26,23 @@ export function useEstimateValue() {
 }
 
 /** Estimating manager's main queue: review first, then what is still being costed. */
-const QUEUE_RANK: Partial<Record<Estimate['status'], number>> = { review: 0, costing: 1, draft: 2 };
+const QUEUE_RANK: Partial<Record<Estimate['status'], number>> = { review: 0, revision: 1, costing: 2, draft: 3 };
 
 export function EstimatingKpis() {
   const { t, fmtMoney } = useI18n();
   const { rows } = useCollection(estimates);
   const value = useEstimateValue();
-  const open = rows.filter((r) => r.status === 'draft' || r.status === 'costing');
+  const open = rows.filter((r) => r.status === 'draft' || r.status === 'costing' || r.status === 'revision');
   const review = rows.filter((r) => r.status === 'review');
   const sent = rows.filter((r) => r.status === 'sent');
   const decided = rows.filter((r) => r.status === 'won' || r.status === 'lost');
   const winRate = decided.length ? Math.round((rows.filter((r) => r.status === 'won').length / decided.length) * 100) : 0;
   return (
     <KpiGrid>
-      <Kpi to="/estimating/list?status=review" label={t('À réviser', 'To review')} value={review.length} icon={<Eye size={17} />} tone="warn" />
-      <Kpi to="/estimating/list?status=open" label={t('À chiffrer', 'To estimate')} value={open.length} icon={<FilePen size={17} />} tone="accent" />
-      <Kpi to="/estimating/list?status=sent" label={t('Soumises en attente', 'Awaiting customer')} value={sent.length} hint={fmtMoney(sent.reduce((s, e) => s + value(e), 0))} icon={<Send size={17} />} />
-      <Kpi label={t('Acceptées', 'Won')} value={rows.filter((r) => r.status === 'won').length} icon={<Trophy size={17} />} tone="ok" />
+      <Kpi to="/estimating/list?status=processing" label={t('À réviser', 'To review')} value={review.length} icon={<Eye size={17} />} tone="warn" />
+      <Kpi to="/estimating/list?status=processing" label={t('À chiffrer', 'To estimate')} value={open.length} icon={<FilePen size={17} />} tone="accent" />
+      <Kpi to="/estimating/list?status=sent" label={t('Soumis en attente', 'Awaiting customer')} value={sent.length} hint={fmtMoney(sent.reduce((s, e) => s + value(e), 0))} icon={<Send size={17} />} />
+      <Kpi label={t('Approuvés', 'Approved')} value={rows.filter((r) => r.status === 'won').length} icon={<Trophy size={17} />} tone="ok" />
       <Kpi label={t('Taux de succès', 'Win rate')} value={`${winRate} %`} icon={<Percent size={17} />} />
     </KpiGrid>
   );
@@ -71,6 +72,44 @@ export function EstimatesTodo() {
   );
 }
 
+/** Why quotes are lost: how many times each reason was ticked, and the competitors we lose against. */
+function LostReasons() {
+  const { t, fmtMoney } = useI18n();
+  const { rows } = useCollection(estimates);
+  const lost = rows.filter((r) => r.status === 'lost' && r.lost);
+  if (!lost.length) return null;
+  const counts = new Map<string, number>();
+  for (const r of lost) for (const k of r.lost!.reasons) counts.set(k, (counts.get(k) ?? 0) + 1);
+  const ranked = [...counts.entries()].sort((a, b) => b[1] - a[1]);
+  const max = ranked[0][1];
+  const rivals = new Map<string, number>();
+  for (const r of lost) if (r.lost!.competitor) rivals.set(r.lost!.competitor, (rivals.get(r.lost!.competitor) ?? 0) + 1);
+  return (
+    <div className="card card-pad" style={{ marginBottom: 20 }}>
+      <h3 style={{ fontSize: 16, marginBottom: 12 }}>{t('Pourquoi on perd', 'Why we lose')} <span className="faint small">({lost.length})</span></h3>
+      <div className="lost-bars">
+        {ranked.map(([k, n]) => (
+          <div key={k} className="lost-bar">
+            <span className="small">{t(lostLabel(k))}</span>
+            <div className="lost-bar-track"><div className="lost-bar-fill" style={{ width: `${(n / max) * 100}%` }} /></div>
+            <strong className="num">{n}</strong>
+          </div>
+        ))}
+      </div>
+      {rivals.size > 0 && (
+        <p className="small muted" style={{ margin: '12px 0 0' }}>
+          {t('Concurrents', 'Competitors')} : {[...rivals.entries()].sort((a, b) => b[1] - a[1]).map(([n, c]) => `${n} (${c})`).join(', ')}
+        </p>
+      )}
+      {lost.some((r) => r.lost!.competitorPrice) && (
+        <p className="small muted" style={{ margin: '6px 0 0' }}>
+          {t('Prix de concurrents notés', 'Competitor prices noted')} : {lost.filter((r) => r.lost!.competitorPrice).map((r) => fmtMoney(r.lost!.competitorPrice!)).join(', ')}
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function Overview() {
   const { t, fmtDate, fmtMoney } = useI18n();
   const nav = useNavigate();
@@ -80,7 +119,7 @@ export function Overview() {
     .filter((r) => QUEUE_RANK[r.status] !== undefined)
     .sort((a, b) => QUEUE_RANK[a.status]! - QUEUE_RANK[b.status]! || a.dueDate.localeCompare(b.dueDate));
   const recent = [...rows].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 6);
-  const counts = EST_STAGES.map((s) => rows.filter((r) => r.status === s.key).length);
+  const counts = EST_STAGES.map((s) => rows.filter((r) => estStageKey(r.status) === s.key).length);
 
   return (
     <Page>
@@ -114,11 +153,13 @@ export function Overview() {
         </div>
       </div>
 
+      <LostReasons />
+
       {queue.length > 0 && (
         <div className="card" style={{ marginBottom: 20 }}>
           <div className="card-head">
             <h3>{t('À traiter — révision et chiffrage', 'To process — review and costing')}</h3>
-            <Link to="/estimating/list?status=review" className="btn btn-ghost btn-sm">
+            <Link to="/estimating/list?status=processing" className="btn btn-ghost btn-sm">
               {t('Voir les révisions', 'View reviews')}
             </Link>
           </div>

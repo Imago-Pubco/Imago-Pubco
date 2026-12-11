@@ -64,6 +64,7 @@ export const SEED_PRODUCTS: ProductDef[] = [
 ];
 
 export const SEED_PRESSES: Press[] = [
+  { id: 'press_indigo', name: 'HP Indigo', process: 'digital', maxWidthIn: 20.5, maxHeightIn: 29.5 },
   { id: 'press_digital', name: 'Numérique (toner)', process: 'digital', maxWidthIn: 13, maxHeightIn: 19 },
   { id: 'press_offset', name: 'Offset 6 couleurs', process: 'offset', maxWidthIn: 29, maxHeightIn: 41 },
   { id: 'press_flexo', name: 'Flexographie', process: 'flexo', maxWidthIn: 20, maxHeightIn: 40 },

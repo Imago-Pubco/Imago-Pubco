@@ -17,6 +17,8 @@ export const STYLES: Record<PackagingType, { code: string; label: L }[]> = {
     { code: 'ECMA A60.20.00.01', label: { fr: 'Fond automatique', en: 'Auto-lock bottom' } },
     { code: 'ECMA F42', label: { fr: 'Plateau', en: 'Tray' } },
     { code: 'ECMA C10', label: { fr: 'Manchon', en: 'Sleeve' } },
+    { code: 'GSF-2P', label: { fr: 'Gift set folder — 2 panneaux', en: 'Gift set folder — 2 panels' } },
+    { code: 'GSF-3P', label: { fr: 'Gift set folder — 3 panneaux', en: 'Gift set folder — 3 panels' } },
   ],
   corrugated: [
     { code: 'FEFCO 0201', label: { fr: 'Caisse américaine (RSC)', en: 'Regular slotted container (RSC)' } },
@@ -33,11 +35,16 @@ export const STYLES: Record<PackagingType, { code: string; label: L }[]> = {
     { code: 'DSP-CTR', label: { fr: 'Présentoir de comptoir', en: 'Counter display' } },
     { code: 'DSP-FLR', label: { fr: 'Présentoir de plancher', en: 'Floor display' } },
     { code: 'DSP-PDQ', label: { fr: 'Plateau PDQ', en: 'PDQ tray' } },
+    { code: 'DSP-SDK', label: { fr: 'Présentoir sidekick', en: 'Sidekick display' } },
+    { code: 'DSP-PLT', label: { fr: 'Présentoir de palette', en: 'Pallet display' } },
+    { code: 'DSP-SGN', label: { fr: 'Affichage / signalisation', en: 'Signage' } },
   ],
   copacking: [
     { code: 'CPK-KIT', label: { fr: 'Assemblage de kits', en: 'Kit assembly' } },
     { code: 'CPK-SHR', label: { fr: 'Emballage rétractable', en: 'Shrink wrapping' } },
     { code: 'CPK-FIL', label: { fr: 'Remplissage / insertion', en: 'Filling / insertion' } },
+    { code: 'CPK-BLS', label: { fr: 'Blister pack', en: 'Blister pack' } },
+    { code: 'CPK-FUL', label: { fr: 'Fulfilment', en: 'Fulfilment' } },
   ],
 };
 
@@ -45,10 +52,11 @@ export const FINISHES: { key: string; label: L }[] = [
   { key: 'aqueous', label: { fr: 'Vernis aqueux', en: 'Aqueous coating' } },
   { key: 'uv', label: { fr: 'Vernis UV', en: 'UV coating' } },
   { key: 'spotuv', label: { fr: 'UV sélectif', en: 'Spot UV' } },
+  { key: 'raiseduv', label: { fr: 'Raised UV (UV en relief)', en: 'Raised UV' } },
   { key: 'matte', label: { fr: 'Laminage mat', en: 'Matte lamination' } },
   { key: 'gloss', label: { fr: 'Laminage lustré', en: 'Gloss lamination' } },
   { key: 'foil', label: { fr: 'Dorure à chaud', en: 'Hot foil stamping' } },
-  { key: 'emboss', label: { fr: 'Gaufrage', en: 'Embossing' } },
+  { key: 'emboss', label: { fr: 'Embossage (gaufrage)', en: 'Embossing' } },
 ];
 
 export const OPTIONS: { key: string; label: L }[] = [
@@ -95,6 +103,9 @@ export function styleFamily(code: string): StyleFamily {
     case 'DSP-CTR':
     case 'DSP-FLR':
     case 'DSP-PDQ':
+    case 'DSP-SDK':
+    case 'DSP-PLT':
+    case 'DSP-SGN':
       return 'display';
     default:
       return 'generic';

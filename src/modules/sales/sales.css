@@ -841,3 +841,19 @@
     margin-top: 8px;
   }
 }
+
+/* ---- Clients (Business Central, read only) ---- */
+.cu-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; margin-bottom: 16px; }
+.cu-block { margin-bottom: 16px; }
+.cu-grid .cu-block { margin-bottom: 0; }
+.cu-block h3 { font-size: 15px; margin: 0 0 12px; }
+.cu-block h4 { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--text-faint, #888); margin: 14px 0 6px; }
+.cu-block h4:first-child { margin-top: 0; }
+.cu-kv { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px 20px; margin: 0; }
+.cu-grid .cu-kv { grid-template-columns: 1fr; gap: 8px; }
+.cu-kv dt { font-size: 12px; color: var(--text-faint, #888); }
+.cu-kv dd { margin: 2px 0 0; overflow-wrap: anywhere; }
+.cu-warn { display: flex; gap: 6px; align-items: flex-start; color: var(--warn, #b45309); }.cu-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-bottom: 16px; }
+.cu-tile { background: #0e7490; color: #fff; border-radius: 6px; padding: 12px 14px; display: grid; gap: 4px; }
+.cu-tile strong { font-size: 28px; font-weight: 400; line-height: 1; }
+.cu-tile span { font-size: 12px; opacity: .9; }

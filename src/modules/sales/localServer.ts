@@ -757,7 +757,7 @@ export async function localPublicRespond(token: string, body: Record<string, unk
           'client',
           comments,
           { notes, revision: request.revision + 1 },
-          { status: 'costing', action: 'Modifications demandées par le client', note: comments },
+          { status: 'revision', action: 'Modifications demandées par le client', note: comments },
         );
       }
     }

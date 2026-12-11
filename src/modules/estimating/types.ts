@@ -1,9 +1,12 @@
 /** Packaging estimate — structure is a first draft; business rules will be supplied later. */
+import type { LostInfo } from './lost';
 
 export type PackagingType = 'folding' | 'corrugated' | 'rigid' | 'display' | 'copacking';
 
 /** draft -> costing -> review (ready for the estimating manager) -> approved (back to sales as a quote) -> sent -> won | lost. */
-export type EstimateStatus = 'draft' | 'costing' | 'review' | 'approved' | 'sent' | 'won' | 'lost';
+export type EstimateStatus = 'draft' | 'costing' | 'review' | 'approved' | 'sent' | 'revision' | 'won' | 'lost';
+// Shown to users as 6 stages (see EST_STAGES): Demande, En traitement (costing, review, approved), Soumis (sent),
+// Révision (the client asked for changes), Approuvé (won, accepted by the client), Perdue (lost).
 
 export interface PackagingSpec {
   type: PackagingType;
@@ -229,6 +232,23 @@ export interface ItemComponent {
   packaging: ItemPackaging[];
 }
 
+/** The production template (press, operations, subcontracting) proposed for an item, and where the estimator's review stands. */
+export interface ItemProduction {
+  /** proposed = applied to the item, waiting for the estimator; confirmed = reviewed and accepted. */
+  status: 'proposed' | 'confirmed';
+  at: string;
+  confirmedAt?: string;
+  /** Quantity the before / after prices are given for. */
+  qty: number;
+  beforeUnit: number;
+  beforeTotal: number;
+  pressId?: string;
+  /** Operations the proposal added to the item (ids of `operations`). */
+  opIds: string[];
+  /** Component the proposal created to hold the press (removed again if the proposal is withdrawn). */
+  compId?: string;
+}
+
 /** One thing to build in an estimate (a box, a display…), with its own spec, quantities and price. */
 export interface EstimateItem {
   id: string;
@@ -256,6 +276,8 @@ export interface EstimateItem {
   /** What the finished item is shipped in. */
   packaging?: ItemPackaging[];
   shipping?: ItemShipping;
+  /** Production template proposed for this item (see production.ts). */
+  production?: ItemProduction;
 }
 
 export interface Estimate {
@@ -278,6 +300,20 @@ export interface Estimate {
   /** The things to build. Estimates saved before items existed have none: the editor builds one from `spec`. */
   items?: EstimateItem[];
   internalNotes: string;
+  /** Why the quote was lost (set when the status becomes `lost`, see lost.ts). */
+  lost?: LostInfo;
+  /** Date and time the request came in (defaults to the creation time). */
+  requestedAt?: string;
+  /** What the project is, in a few lines (the name goes in `project`). */
+  projectDescription?: string;
+  /** Notes for the quote, typed next to the client. */
+  quoteNotes?: string;
+  /** Language of the quote. */
+  language?: 'fr' | 'en';
+  /** Sales representative of the client (user id). */
+  representativeId?: string;
+  /** What the client gives us: key of SUPPLIED_MATERIAL in ClientSection. */
+  suppliedMaterial?: string;
   createdAt: string;
   updatedAt: string;
   createdBy: string;

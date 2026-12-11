@@ -19,7 +19,10 @@ import { itemChosenPrice } from '../extras';
 import { chosenQty, itemsOf, withItems } from '../items';
 import { ClientSection } from '../components/ClientSection';
 import { ItemsSection } from '../components/ItemsSection';
+import { ProductGeneratorSection } from '../components/ProductGeneratorSection';
 import { Section, SourceFiles } from '../components/bits';
+import { LostReasonModal } from '../components/LostReasonModal';
+import { lostLabel, type LostInfo } from '../lost';
 import type { Estimate, EstimateItem, EstimateStatus } from '../types';
 
 /** Sales stage each estimating action moves the request to (server-owned transition). */
@@ -78,6 +81,7 @@ function EstimateEditor() {
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
   const [noteOpen, setNoteOpen] = useState(false);
+  const [lostOpen, setLostOpen] = useState(false);
   const [note, setNote] = useState('');
   const [studioOpen, setStudioOpen] = useState(false);
   const [studioBrief, setStudioBrief] = useState('');
@@ -131,7 +135,7 @@ function EstimateEditor() {
    * Moves the estimate to a new status. With a sales request and a sales stage, the sales route performs the
    * transition (it also updates the estimate; in dev mode the browser stand-in does). Without a request, the estimate is updated directly.
    */
-  const transition = async (next: EstimateStatus, salesTo: SalesTo | null, msg: string, noteText?: string) => {
+  const transition = async (next: EstimateStatus, salesTo: SalesTo | null, msg: string, noteText?: string, extra: Partial<Estimate> = {}) => {
     if (!est.customer.trim() || !est.project.trim()) return toast(t('Client et projet requis.', 'Customer and project are required.'), 'err');
     setBusy(true);
     try {
@@ -142,7 +146,7 @@ function EstimateEditor() {
         if (fresh) setEst(fresh);
         setDirty(false);
       } else {
-        await persist({ status: next }, next, noteText);
+        await persist({ status: next, ...extra }, next, noteText);
       }
       await logAudit(user!.id, `estimating.${next}`, est.no || est.customer);
       toast(msg);
@@ -151,6 +155,12 @@ function EstimateEditor() {
     } finally {
       setBusy(false);
     }
+  };
+
+  const confirmLost = async (info: Omit<LostInfo, 'at' | 'userId'>) => {
+    setLostOpen(false);
+    const summary = [...info.reasons.map((k) => t(lostLabel(k))), info.other, info.competitor && `${t('Concurrent', 'Competitor')} : ${info.competitor}`, info.note].filter(Boolean).join(' · ');
+    await transition('lost', null, t('Soumission perdue', 'Quote lost'), summary, { lost: { ...info, at: new Date().toISOString(), userId: user!.id } });
   };
 
   const confirmReturn = async () => {
@@ -226,7 +236,7 @@ function EstimateEditor() {
           <Calculator size={16} /> {t('Commencer le chiffrage', 'Start costing')}
         </button>
       )}
-      {est.status === 'costing' && editable && (
+      {(est.status === 'costing' || est.status === 'revision') && editable && (
         <button className="btn btn-primary" disabled={busy} onClick={() => transition('review', 'review', t('Estimation prête pour révision', 'Estimate ready for review'))}>
           <Send size={16} /> {t('Marquer prêt pour révision', 'Mark ready for review')}
         </button>
@@ -248,17 +258,17 @@ function EstimateEditor() {
       )}
       {est.status === 'sent' && canApprove && (
         <>
-          <button className="btn" disabled={busy} onClick={() => transition('lost', null, t('Estimation refusée', 'Estimate lost'))}>
-            <XCircle size={16} /> {t('Refusée', 'Lost')}
+          <button className="btn" disabled={busy} onClick={() => setLostOpen(true)}>
+            <XCircle size={16} /> {t('Perdue', 'Lost')}
           </button>
-          <button className="btn btn-primary" disabled={busy} onClick={() => transition('won', null, t('Acceptée — imago atteint', 'Won — imago reached'))}>
-            <Trophy size={16} /> {t('Acceptée', 'Won')}
+          <button className="btn btn-primary" disabled={busy} onClick={() => transition('won', null, t('Approuvée par le client — imago atteint', 'Approved by the client — imago reached'))}>
+            <Trophy size={16} /> {t('Approuvé', 'Approved')}
           </button>
         </>
       )}
       {(est.status === 'sent' || est.status === 'lost') && canApprove && (
-        <button className="btn btn-ghost" disabled={busy} onClick={() => transition('costing', null, t('Estimation réouverte', 'Estimate reopened'))}>
-          <RotateCcw size={16} /> {t('Réviser', 'Revise')}
+        <button className="btn btn-ghost" disabled={busy} onClick={() => transition('revision', null, t('Passée en révision', 'Moved to revision'), undefined, { lost: undefined })}>
+          <RotateCcw size={16} /> {t('Révision', 'Revision')}
         </button>
       )}
       {est.requestId && can('estimating.edit') && (
@@ -277,6 +287,21 @@ function EstimateEditor() {
 
   const topNotices = (
     <>
+      {est.status === 'lost' && est.lost && (
+        <section className="card card-pad est-lost" aria-label={t('Raison de la perte', 'Reason for the loss')}>
+          <h3 className="row" style={{ gap: 8, fontSize: 15 }}><XCircle size={16} /> {t('Soumission perdue', 'Quote lost')}</h3>
+          <ul className="small" style={{ margin: '6px 0 0' }}>
+            {est.lost.reasons.map((k) => <li key={k}>{t(lostLabel(k))}{k === 'other' && est.lost?.other ? ` : ${est.lost.other}` : ''}</li>)}
+          </ul>
+          {(est.lost.competitor || est.lost.competitorPrice) && (
+            <p className="small" style={{ margin: '8px 0 0' }}>
+              {t('Concurrent', 'Competitor')} : <strong>{est.lost.competitor || '—'}</strong>
+              {est.lost.competitorPrice ? <> · {t('Prix', 'Price')} : <strong>{fmtMoney(est.lost.competitorPrice)}</strong></> : null}
+            </p>
+          )}
+          {est.lost.note && <p className="small muted" style={{ margin: '8px 0 0' }}>{est.lost.note}</p>}
+        </section>
+      )}
       {est.assumptions && est.assumptions.length > 0 && (
         <section className="card card-pad est-assumptions" aria-label={t('Hypothèses', 'Assumptions')}>
           <h3 className="row" style={{ gap: 8, fontSize: 15 }}>
@@ -380,6 +405,7 @@ function EstimateEditor() {
         <div className="stack est-main">
           {topNotices}
           <ClientSection est={est} onChange={set} editable={editable} />
+          <ProductGeneratorSection items={items} onItems={setItems} editable={editable} seeCosts={seeCosts} />
           <ItemsSection
             est={est}
             items={items}
@@ -428,6 +454,8 @@ function EstimateEditor() {
           </div>
         </aside>
       </div>
+
+      <LostReasonModal open={lostOpen} busy={busy} onClose={() => setLostOpen(false)} onConfirm={confirmLost} />
 
       <Modal
         open={noteOpen}

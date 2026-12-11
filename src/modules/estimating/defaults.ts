@@ -99,6 +99,7 @@ export const DEFAULT_EST_SETTINGS: EstimatingSettings = {
     aqueous: { setup: 40, perThousand: 5 },
     uv: { setup: 90, perThousand: 9 },
     spotuv: { setup: 160, perThousand: 10 },
+    raiseduv: { setup: 220, perThousand: 20 },
     matte: { setup: 60, perThousand: 15 },
     gloss: { setup: 60, perThousand: 15 },
     foil: { setup: 220, perThousand: 25 },

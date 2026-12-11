@@ -41,6 +41,7 @@ const FINISHES: { key: string; fr: string; en: string }[] = [
   { key: 'aqueous', fr: 'Vernis aqueux', en: 'Aqueous coating' },
   { key: 'uv', fr: 'Vernis UV', en: 'UV coating' },
   { key: 'spotuv', fr: 'UV sélectif', en: 'Spot UV' },
+  { key: 'raiseduv', fr: 'Raised UV (UV en relief)', en: 'Raised UV' },
   { key: 'matte', fr: 'Laminage mat', en: 'Matte lamination' },
   { key: 'gloss', fr: 'Laminage lustré', en: 'Gloss lamination' },
   { key: 'foil', fr: 'Dorure à chaud', en: 'Hot foil stamping' },

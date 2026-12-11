@@ -34,6 +34,7 @@ import {
   type AuthInfo,
 } from './auth.ts';
 import * as bc from './bc.ts';
+import * as bcCustomers from './bcCustomers.ts';
 import * as o365 from './o365.ts';
 import * as signatures from './signatures.ts';
 import { PROFILE_KEYS, type O365Tenant } from '../src/modules/o365/types.ts';
@@ -1014,6 +1015,27 @@ export function apiRouter() {
   r.get('/bc/status', wrap(async (req, res) => {
     if (!bcRead(me(req))) return forbid(res);
     res.json({ enabled: config.bc.enabled, lastSync: (await db.getMeta<string>('bc.lastSync')) ?? null });
+  }));
+
+  /* ---------- Business Central customers (Ventes → Clients): GET only, nothing here writes to BC ---------- */
+
+  const customersRead: Check = any('sales.customers', 'dev.bctest');
+  r.get('/bc/customers', wrap(async (req, res) => {
+    if (!customersRead(me(req))) return forbid(res);
+    const top = Math.min(Math.max(Number(req.query.top) || 50, 1), 200);
+    const skip = Math.max(Number(req.query.skip) || 0, 0);
+    res.json(await bcCustomers.listCustomers(String(req.query.q ?? ''), skip, top));
+  }));
+  // Declared before :no so that "probe" is not read as a customer number.
+  r.get('/bc/customers/probe', wrap(async (req, res) => {
+    if (!me(req).canAny('admin.system', 'sales.settings', 'dev.bctest')) return forbid(res);
+    res.json(await bcCustomers.probe());
+  }));
+  r.get('/bc/customers/:no', wrap(async (req, res) => {
+    if (!customersRead(me(req))) return forbid(res);
+    const card = await bcCustomers.getCustomer(String(req.params.no));
+    if (!card) return res.status(404).json({ error: 'customer not found' });
+    res.json(card);
   }));
 
   /** Runs the automation now (what happens depends on the mode chosen in Comptabilité → Paramètres). */

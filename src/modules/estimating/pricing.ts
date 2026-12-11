@@ -77,10 +77,11 @@ const FINISH_NAMES: Record<string, Bi> = {
   aqueous: { fr: 'Vernis aqueux', en: 'Aqueous coating' },
   uv: { fr: 'Vernis UV', en: 'UV coating' },
   spotuv: { fr: 'UV sélectif', en: 'Spot UV' },
+  raiseduv: { fr: 'Raised UV (UV en relief)', en: 'Raised UV' },
   matte: { fr: 'Laminage mat', en: 'Matte lamination' },
   gloss: { fr: 'Laminage lustré', en: 'Gloss lamination' },
   foil: { fr: 'Dorure à chaud', en: 'Hot foil' },
-  emboss: { fr: 'Gaufrage', en: 'Embossing' },
+  emboss: { fr: 'Embossage (gaufrage)', en: 'Embossing' },
 };
 
 const LINE_LABEL: Record<CostKey, Bi> = {

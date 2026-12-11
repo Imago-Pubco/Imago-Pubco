@@ -8,6 +8,23 @@ import { estClients } from '../stores';
 import type { EstClient, Estimate } from '../types';
 import { ClientForm, Field, blankClient } from './ClientForm';
 
+/** What the client gives us. */
+export const SUPPLIED_MATERIAL: { key: string; fr: string; en: string }[] = [
+  { key: 'pdf-bleed', fr: 'Fichiers PDF (1/8 po de bleed)', en: 'PDF files (1/8 in bleed)' },
+  { key: 'pdf-nobleed', fr: 'Fichiers PDF (sans bleed)', en: 'PDF files (no bleed)' },
+  { key: 'native', fr: 'Fichiers natifs (AI / INDD)', en: 'Native files (AI / INDD)' },
+  { key: 'sample', fr: 'Maquette ou échantillon fourni', en: 'Mock-up or sample supplied' },
+  { key: 'studio', fr: 'À créer par le studio', en: 'To be created by the studio' },
+];
+
+/** ISO date-time -> value of a datetime-local input (local time, to the minute). */
+const toLocalInput = (iso: string) => {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+};
+
 /**
  * Client block of an estimate. Typing searches the saved clients; a name that is not saved can be used once as it is,
  * or saved (with address, contacts and an optional Dynamics 365 sync request).
@@ -144,6 +161,38 @@ export function ClientSection({ est, onChange, editable }: { est: Estimate; onCh
                   <option key={u.id} value={u.id}>{u.displayName}</option>
                 ))}
               </select>
+            </Field>
+            <Field label={t('Représentant', 'Representative')}>
+              <select className="select" value={est.representativeId ?? ''} onChange={(e) => onChange({ representativeId: e.target.value || undefined })}>
+                <option value="">—</option>
+                {allUsers.filter((u) => u.active).map((u) => (
+                  <option key={u.id} value={u.id}>{u.displayName}</option>
+                ))}
+              </select>
+            </Field>
+            <Field label={t('Date et heure de la demande', 'Request date and time')}>
+              <input className="input" type="datetime-local" value={toLocalInput(est.requestedAt ?? est.createdAt)} onChange={(e) => onChange({ requestedAt: e.target.value ? new Date(e.target.value).toISOString() : undefined })} />
+            </Field>
+            <Field label={t('Date requise', 'Due date')}>
+              <input className="input" type="date" value={est.dueDate} onChange={(e) => onChange({ dueDate: e.target.value })} />
+            </Field>
+            <Field label={t('Langue de la soumission', 'Quote language')}>
+              <select className="select" value={est.language ?? 'fr'} onChange={(e) => onChange({ language: e.target.value as 'fr' | 'en' })}>
+                <option value="fr">Français</option>
+                <option value="en">English</option>
+              </select>
+            </Field>
+            <Field label={t('Matériel fourni', 'Material supplied')}>
+              <select className="select" value={est.suppliedMaterial ?? ''} onChange={(e) => onChange({ suppliedMaterial: e.target.value || undefined })}>
+                <option value="">—</option>
+                {SUPPLIED_MATERIAL.map((m) => <option key={m.key} value={m.key}>{t(m.fr, m.en)}</option>)}
+              </select>
+            </Field>
+            <Field label={t('Description du projet', 'Project description')} span={3}>
+              <textarea className="input" rows={3} value={est.projectDescription ?? ''} onChange={(e) => onChange({ projectDescription: e.target.value })} placeholder={t('Ce que le client veut : produit, usage, contraintes, échéance…', 'What the client wants: product, use, constraints, deadline…')} />
+            </Field>
+            <Field label={t('Notes', 'Notes')} span={3}>
+              <textarea className="input" rows={3} value={est.quoteNotes ?? ''} onChange={(e) => onChange({ quoteNotes: e.target.value })} placeholder={t('Notes pour la soumission', 'Notes for the quote')} />
             </Field>
           </div>
           {saved && (saved.street || saved.city) && (

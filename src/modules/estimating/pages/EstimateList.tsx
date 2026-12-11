@@ -10,17 +10,20 @@ import { Page } from '@/components/Page';
 import { Can, Empty, PageHeader, useToast } from '@/components/ui';
 import { Stages } from '@/components/Stages';
 import { estimates } from '../stores';
-import { AutoBadge, EST_STAGES, EST_STATUS, EstStatusBadge, estStageIndex } from '../ui';
+import { AutoBadge, EST_STAGES, EstStatusBadge, estStageIndex, estStageKey, type EstStageKey } from '../ui';
 import { PACKAGING_TYPES } from '../catalog';
+import { lostLabel } from '../lost';
 import { useEstimateValue } from './Overview';
 import type { Estimate, EstimateStatus } from '../types';
 
-type Filter = EstimateStatus | 'all' | 'open';
-const FILTERS: Filter[] = ['all', 'open', 'review', 'approved', 'sent', 'won', 'lost'];
+type Filter = EstStageKey | 'all';
+const FILTERS: Filter[] = ['all', ...EST_STAGES.map((s) => s.key)];
+/** Links and bookmarks from before the 6 stages. */
+const OLD_FILTER: Record<string, Filter> = { open: 'processing', review: 'processing', costing: 'processing', approved: 'processing' };
 
-const matches = (s: EstimateStatus, f: Filter) => f === 'all' || (f === 'open' ? s === 'draft' || s === 'costing' : s === f);
+const matches = (s: EstimateStatus, f: Filter) => f === 'all' || estStageKey(s) === f;
 /** Estimates waiting for the estimating manager come first. */
-const RANK: Record<EstimateStatus, number> = { review: 0, costing: 1, draft: 2, approved: 3, sent: 4, won: 5, lost: 6 };
+const RANK: Record<EstimateStatus, number> = { review: 0, revision: 1, costing: 2, draft: 3, approved: 4, sent: 5, won: 6, lost: 7 };
 
 export function EstimateList() {
   const { t, fmtDate, fmtMoney, fmtNum } = useI18n();
@@ -28,7 +31,8 @@ export function EstimateList() {
   const userName = useUserName();
   const value = useEstimateValue();
   const [params, setParams] = useSearchParams();
-  const raw = params.get('status') as Filter | null;
+  const rawParam = params.get('status');
+  const raw = (rawParam && OLD_FILTER[rawParam]) || (rawParam as Filter | null);
   const filter: Filter = raw && FILTERS.includes(raw) ? raw : 'all';
   const [q, setQ] = useState('');
   const { rows } = useCollection(estimates);
@@ -54,7 +58,7 @@ export function EstimateList() {
     }
   };
 
-  const label = (f: Filter) => (f === 'all' ? t('Toutes', 'All') : f === 'open' ? t('À chiffrer', 'To estimate') : t(EST_STATUS[f][0]));
+  const label = (f: Filter) => (f === 'all' ? t('Toutes', 'All') : t(EST_STAGES.find((s) => s.key === f)!.label));
 
   return (
     <Page>
@@ -76,7 +80,7 @@ export function EstimateList() {
               key={f}
               role="tab"
               aria-selected={filter === f}
-              className={`tab ${filter === f ? 'active' : ''} ${f === 'review' ? 'tab-attention' : ''}`}
+              className={`tab ${filter === f ? 'active' : ''} ${f === 'processing' && rows.some((r) => r.status === 'review') ? 'tab-attention' : ''}`}
               onClick={() => setParams(f === 'all' ? {} : { status: f })}
             >
               {label(f)}
@@ -135,6 +139,12 @@ export function EstimateList() {
                     <td className="muted small">{userName(e.ownerId)}</td>
                     <td>
                       <EstStatusBadge status={e.status} />
+                      {e.status === 'lost' && e.lost && (
+                        <div className="faint small" style={{ marginTop: 4 }}>
+                          {e.lost.reasons.map((k) => t(lostLabel(k))).join(' · ')}
+                          {e.lost.competitor ? ` (${e.lost.competitor})` : ''}
+                        </div>
+                      )}
                     </td>
                     <td className="num">{fmtMoney(value(e))}</td>
                     <td onClick={(ev) => ev.stopPropagation()}>

@@ -92,4 +92,16 @@ export const seedEstimates: Estimate[] = [
     createdAt: d(-8), updatedAt: d(-4), createdBy: 'u_admin',
     history: [{ at: d(-8), userId: 'u_admin', action: 'created' }, { at: d(-6), userId: 'u_admin', action: 'review' }, { at: d(-4), userId: 'u_admin', action: 'approved', note: 'Marge validée' }],
   },
+  {
+    id: 'est8', no: 'EST-26-0008', status: 'lost', customer: 'Cosmétiques Aurore', contact: 'Camille Fortin', email: 'camille@exemple.ca',
+    project: 'Boîtes pliantes — crème de jour', dueDate: d(-6).slice(0, 10), ownerId: 'u_admin',
+    spec: spec({ type: 'folding', style: 'ECMA A20.20.03.01', lengthMm: 60, widthMm: 60, heightMm: 110, materialId: 'mat2', printProcess: 'offset', colorsOutside: 5, finishes: ['matte', 'foil'], newDie: true }),
+    quantities: [5000, 10000], marginPct: 30, internalNotes: '',
+    lost: {
+      reasons: ['price', 'competitor'], competitor: 'Emballages Nord', competitorPrice: 4850,
+      note: 'Le client a trouvé 12 % moins cher. À relancer à la prochaine commande.', at: d(-4), userId: 'u_admin',
+    },
+    createdAt: d(-14), updatedAt: d(-4), createdBy: 'u_admin',
+    history: [{ at: d(-14), userId: 'u_admin', action: 'created' }, { at: d(-9), userId: 'u_admin', action: 'sent' }, { at: d(-4), userId: 'u_admin', action: 'lost', note: 'Prix trop élevé · Choisi un concurrent · Concurrent : Emballages Nord' }],
+  },
 ];

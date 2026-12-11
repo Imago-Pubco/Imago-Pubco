@@ -1,5 +1,5 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
-import { Handshake, ClipboardList, Globe, Plus, Route as RouteIcon } from 'lucide-react';
+import { Handshake, ClipboardList, Globe, Plus, Route as RouteIcon, Users } from 'lucide-react';
 import { RequirePermission } from '@/components/ui';
 import type { ModuleDef } from '../types';
 import { Tracker } from './pages/Tracker';
@@ -7,6 +7,8 @@ import { RequestList } from './pages/RequestList';
 import { RequestRedirect } from './pages/RequestDetail';
 import { NewRequest } from './pages/NewRequest';
 import { PublicForm } from './pages/PublicForm';
+import { Customers } from './pages/Customers';
+import { CustomerCard } from './pages/CustomerCard';
 import { SalesBlockedWidget, SalesKpis } from './components/Widgets';
 import './sales.css';
 
@@ -18,6 +20,8 @@ function SalesRoutes() {
         <Route path="requests" element={<RequestList />} />
         <Route path="requests/new" element={<RequirePermission permission="sales.edit"><NewRequest /></RequirePermission>} />
         <Route path="requests/:id" element={<RequestRedirect />} />
+        <Route path="customers" element={<RequirePermission permission="sales.customers"><Customers /></RequirePermission>} />
+        <Route path="customers/:no" element={<RequirePermission permission="sales.customers"><CustomerCard /></RequirePermission>} />
         <Route path="form" element={<RequirePermission permission="sales.settings"><PublicForm /></RequirePermission>} />
         <Route path="*" element={<Navigate to="/sales" replace />} />
       </Routes>
@@ -40,10 +44,12 @@ export const salesModule: ModuleDef = {
     { key: 'sales.send', label: { fr: 'Envoyer les soumissions et passer en production', en: 'Send quotes and move to production' } },
     { key: 'sales.studio', label: { fr: 'Travail du studio (croquis, découpes)', en: 'Studio work (sketches, dielines)' } },
     { key: 'sales.settings', label: { fr: 'Formulaire public et boîte courriel', en: 'Public form and mailbox' } },
+    { key: 'sales.customers', label: { fr: 'Consulter les clients de Business Central (lecture seule)', en: 'View Business Central customers (read only)' } },
   ],
   nav: [
     { path: '', label: { fr: 'Suivi', en: 'Tracker' }, icon: RouteIcon },
     { path: 'requests', label: { fr: 'Demandes', en: 'Requests' }, icon: ClipboardList },
+    { path: 'customers', label: { fr: 'Clients', en: 'Customers' }, icon: Users, permission: 'sales.customers' },
     { path: 'requests/new', label: { fr: 'Nouvelle demande', en: 'New request' }, icon: Plus, permission: 'sales.edit' },
     { path: 'form', label: { fr: 'Formulaire public', en: 'Public form' }, icon: Globe, permission: 'sales.settings' },
   ],

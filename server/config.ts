@@ -74,6 +74,21 @@ export const config = {
     localCurrency: str('BC_LOCAL_CURRENCY', 'CAD'),
     /** Automatic refresh of the local copy of BC data, in minutes (0 = only when someone clicks Sync). */
     syncMinutes: Number(str('BC_SYNC_MINUTES', '0')) || 0,
+    /**
+     * Customers tab (Ventes → Clients): strictly read-only. A dedicated Entra app registration is strongly advised, whose
+     * Business Central user only holds read permission sets (the main MS_* app can create purchase invoices, so it can write).
+     * Without BC_CUSTOMERS_CLIENT_ID the main app is used, and the screen says so.
+     */
+    customers: {
+      clientId: str('BC_CUSTOMERS_CLIENT_ID'),
+      clientSecret: str('BC_CUSTOMERS_CLIENT_SECRET'),
+      /** Names of web services published in BC (page 21 Customer Card, 300 Ship-to Address list, 5052 Contact list...). Optional. */
+      /** Customer List page (22): gives the same columns as the BC list (centre, location, contact, overdue, sales, payments). */
+      odataList: str('BC_ODATA_CUSTOMER_LIST'),
+      odataCard: str('BC_ODATA_CUSTOMER_CARD'),
+      odataShipTo: str('BC_ODATA_SHIPTO'),
+      odataContacts: str('BC_ODATA_CONTACTS'),
+    },
   },
 
   graph: {
