@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { NavLink, Route, Routes, useLocation, Navigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Home as HomeIcon, UserRound, PanelLeftClose, PanelLeftOpen, Moon, Sun, LogOut, Menu, ChevronDown } from 'lucide-react';
+import { Home as HomeIcon, UserRound, PanelLeftClose, PanelLeftOpen, Moon, Sun, LogOut, Menu, ChevronDown, FlaskConical } from 'lucide-react';
 import { useAuth } from '@/auth/AuthContext';
 import { useI18n } from '@/i18n';
 import { COMPLIANCE_SEGMENT } from '@/modules/compliance';
@@ -210,6 +210,15 @@ export function AppShell() {
                   </button>
                 ) : (
                   <div className="side-group-gap" />
+                )}
+                {/* Test entry: just above Support TI. */}
+                {s.id === 'pinned-bottom' && (
+                  <button type="button" className="side-link side-link-test" title="Test" aria-label="Test" style={{ ['--m' as string]: HOME_ACCENT }}>
+                    <span className="side-icon">
+                      <FlaskConical size={18} />
+                    </span>
+                    <span className="side-text">Test</span>
+                  </button>
                 )}
                 {!folded && (
                   <SideModules

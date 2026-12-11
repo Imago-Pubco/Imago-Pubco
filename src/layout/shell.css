@@ -704,6 +704,15 @@
 .side-group-gap {
   height: 14px;
 }
+/* Sidebar entry rendered as a <button> (e.g. "Test"): drop native button styles. */
+.side-link-test {
+  width: 100%;
+  border: none;
+  background: none;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
 .shell.collapsed .side-group-gap {
   height: 12px;
 }
