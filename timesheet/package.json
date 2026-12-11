@@ -1,0 +1,11 @@
+{
+  "name": "timesheet",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Tablet time clock for employees and visitors, with an admin panel, reports and CSV export.",
+  "type": "module",
+  "engines": { "node": ">=22.5" },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning server.js"
+  }
+}

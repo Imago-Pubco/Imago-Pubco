@@ -239,6 +239,8 @@ export function AppShell() {
           })}
         </nav>
 
+        {!collapsed && <div style={{ padding: '8px 16px', fontSize: 13, color: 'var(--text-3)' }}>Hello world</div>}
+
         <button
           className="side-collapse"
           onClick={() => updatePrefs({ sidebarCollapsed: !collapsed })}

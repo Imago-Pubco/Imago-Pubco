@@ -135,12 +135,20 @@ function UsersFor({ tenant }: { tenant: O365Tenant }) {
         id = created.id;
         await audit('o365.user.create', upn);
       } else {
-        await o365.updateUser(tenant.id, id, manage ? fields : infoOnly);
-        await audit('o365.user.update', original?.userPrincipalName ?? id);
+        // Only what changed is sent: Microsoft refuses even an unchanged sign-in flag or phone on accounts that hold an admin role.
+        const wanted = (manage ? fields : infoOnly) as Record<string, unknown>;
+        const before = (original ?? {}) as unknown as Record<string, unknown>;
+        const changed = original
+          ? Object.fromEntries(Object.entries(wanted).filter(([k, v]) => (typeof v === 'boolean' ? v !== before[k] : String(v ?? '').trim() !== String(before[k] ?? '').trim())))
+          : wanted;
+        if (Object.keys(changed).length) {
+          await o365.updateUser(tenant.id, id, changed as Partial<O365UserInput>);
+          await audit('o365.user.update', original?.userPrincipalName ?? id);
+        }
       }
-      const before = original?.licenses ?? [];
-      const add = manage ? draft.licenses.filter((s) => !before.includes(s)) : [];
-      const remove = manage ? before.filter((s) => !draft.licenses.includes(s)) : [];
+      const had = original?.licenses ?? [];
+      const add = manage ? draft.licenses.filter((s) => !had.includes(s)) : [];
+      const remove = manage ? had.filter((s) => !draft.licenses.includes(s)) : [];
       if (add.length || remove.length) {
         await o365.setLicenses(tenant.id, id, add, remove);
         await audit('o365.user.licenses', `${draft.alias}@${draft.domain} +${add.map(licName).join(', ')} −${remove.map(licName).join(', ')}`);
