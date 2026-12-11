@@ -21,7 +21,7 @@ import * as db from './db.ts';
 import { broadcast } from './events.ts';
 import { renderLayout, sendMail, type Rendered } from './mail.ts';
 import { HttpError, msFetch } from './ms.ts';
-import { AiQuotaError } from './aiUsage.ts';
+import { AiQuotaError, assertAiQuota, recordAiUsage } from './aiUsage.ts';
 import { analyzeRequest, type AiAttachment, type AiRequestReading } from './salesAi.ts';
 
 /* ---------- shared helpers ---------- */
@@ -766,6 +766,49 @@ export function registerSalesRoutes(r: express.Router, h: SalesHelpers) {
    * Product generator: the salesperson or estimator describes the product in words and attaches files (artwork, drawings, photos, PDFs);
    * the AI returns the configuration it understands (nothing is saved here). The editor applies it to the configurator, which prices it.
    */
+  /**
+   * Dictaphone: the browser records the salesperson, this sends the audio to OpenAI speech-to-text and returns the text.
+   * Nothing is stored: the audio is forwarded and dropped. Claude cannot read audio, so this one call always goes to OpenAI.
+   */
+  r.post('/estimating/transcribe', express.raw({ type: 'audio/*', limit: '12mb' }), wrap(async (req, res) => {
+    if (!me(req).can('estimating.edit')) return forbid(res);
+    if (!config.ai.openaiKey) return res.status(503).json({ error: 'transcribe_off' });
+    const audio = req.body as unknown;
+    if (!Buffer.isBuffer(audio) || audio.length < 1000) return res.status(400).json({ error: 'empty' });
+    try {
+      await assertAiQuota();
+    } catch (e) {
+      if (e instanceof AiQuotaError) return res.status(429).json({ error: e.message });
+      throw e;
+    }
+    const type = String(req.headers['content-type'] ?? 'audio/webm').split(';')[0].trim();
+    const ext = type.includes('mp4') ? 'm4a' : type.includes('ogg') ? 'ogg' : type.includes('wav') ? 'wav' : type.includes('mpeg') ? 'mp3' : 'webm';
+    const lang = req.query.lang === 'en' ? 'en' : 'fr';
+    const form = new FormData();
+    form.append('file', new Blob([new Uint8Array(audio)], { type }), `dictation.${ext}`);
+    form.append('model', config.ai.transcribeModel);
+    form.append('language', lang);
+    // Packaging vocabulary: helps the model spell the trade words and the units.
+    form.append('prompt', lang === 'fr'
+      ? 'Boîte pliante, boîte rigide, carton ondulé, RSC, blister pack, gift set folder, counter display, floor display, sidekick, estampage, laminage mat, laminage brillant, vernis UV, spot UV, embossage, CMJN, Pantone, platine, 5 × 5 × 2 po, 5 000 unités.'
+      : 'Folding carton, rigid box, corrugated, RSC, blister pack, gift set folder, counter display, floor display, sidekick, foil stamping, matte lamination, gloss lamination, UV varnish, spot UV, embossing, CMYK, Pantone, 5 × 5 × 2 in, 5,000 units.');
+    let out: globalThis.Response;
+    try {
+      out = await fetch(`${config.ai.openaiBaseUrl}/audio/transcriptions`, { method: 'POST', headers: { Authorization: `Bearer ${config.ai.openaiKey}` }, body: form });
+    } catch (e) {
+      console.error('[sales] transcription failed:', e instanceof Error ? e.message : e);
+      return res.status(502).json({ error: 'transcribe_failed' });
+    }
+    const raw = await out.text();
+    if (!out.ok) {
+      console.error(`[sales] transcription error ${out.status}: ${raw.slice(0, 300)}`);
+      return res.status(502).json({ error: 'transcribe_failed' });
+    }
+    const json = JSON.parse(raw) as { text?: string; usage?: { input_tokens?: number; output_tokens?: number } };
+    await recordAiUsage('sales.request', json.usage?.input_tokens, json.usage?.output_tokens);
+    res.json({ text: str(json.text, 20_000) });
+  }));
+
   r.post('/estimating/generate-product', wrap(async (req, res) => {
     if (!me(req).can('estimating.edit')) return forbid(res);
     if (!config.ai.enabled) return res.status(503).json({ error: 'ai_off' });

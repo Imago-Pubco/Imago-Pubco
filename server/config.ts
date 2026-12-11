@@ -128,6 +128,8 @@ export const config = {
     geminiKey,
     openaiKey,
     openaiBaseUrl: str('OPENAI_BASE_URL', 'https://api.openai.com/v1').replace(/\/+$/, ''),
+    /** Speech-to-text for the dictaphone of the product generator. Needs OPENAI_API_KEY, whichever provider reads the documents. */
+    transcribeModel: str('OPENAI_TRANSCRIBE_MODEL', 'gpt-4o-transcribe'),
   },
 };
 

@@ -721,3 +721,11 @@
 .lost-bar { display: grid; grid-template-columns: minmax(160px, 280px) minmax(0, 1fr) 28px; align-items: center; gap: 12px; }
 .lost-bar-track { height: 8px; border-radius: 99px; background: rgba(127,127,127,.18); overflow: hidden; }
 .lost-bar-fill { height: 100%; border-radius: 99px; background: var(--red, #e11d2a); }
+/* ---- voice dictation ---- */
+.pg-voice-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.pg-mic.on { background: var(--red, #e11d2a); border-color: var(--red, #e11d2a); color: #fff; }
+.pg-voice-live { display: flex; align-items: center; gap: 8px; margin: 8px 0 0; font-style: italic; color: var(--muted, #666); min-height: 22px; }
+.pg-rec { width: 9px; height: 9px; border-radius: 50%; background: var(--red, #e11d2a); animation: pg-pulse 1.1s ease-in-out infinite; flex: none; }
+.pg-voice-err { margin: 8px 0 0; color: var(--red, #e11d2a); }
+@keyframes pg-pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .35; transform: scale(.7); } }
+@media (prefers-reduced-motion: reduce) { .pg-rec { animation: none; } }
