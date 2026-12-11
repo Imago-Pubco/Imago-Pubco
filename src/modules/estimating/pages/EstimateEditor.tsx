@@ -88,12 +88,28 @@ function EstimateEditor() {
   useEffect(() => {
     const copy = (location.state as { copy?: Estimate } | null)?.copy;
     if (isNew) {
+      // A new estimate always starts with Client et projet open, even if it was folded last time.
+      try { localStorage.removeItem('imago:ui:est-fold:client'); } catch { /* storage unavailable */ }
       if (copy) {
         setEst(copy);
         setDirty(true);
       } else if (user) blank(user.id).then(setEst);
     } else if (id) estimates.get(id).then((e) => setEst(e ?? null));
   }, [id, isNew, user, location.state]);
+
+  // "Nouvelle estimation" lands on Client et projet: the section is opened, scrolled to and the Client field is ready to type in.
+  const ready = isNew && !!est;
+  useEffect(() => {
+    if (!ready) return;
+    const timer = window.setTimeout(() => {
+      const section = document.getElementById('client');
+      if (!section) return;
+      section.style.scrollMarginTop = '90px';
+      section.scrollIntoView({ block: 'start' });
+      section.querySelector<HTMLInputElement>('.client-combo input')?.focus({ preventScroll: true });
+    }, 80);
+    return () => window.clearTimeout(timer);
+  }, [ready]);
 
   if (!est) return null;
 
@@ -414,6 +430,11 @@ function EstimateEditor() {
             seeCosts={seeCosts}
             ensureSaved={() => persist()}
             onSourceFile={(fileId) => set({ sourceFileIds: [...(est.sourceFileIds ?? []), fileId] })}
+            onReopen={
+              (est.status === 'sent' || est.status === 'lost') && canApprove
+                ? () => transition('revision', null, t('Passée en révision', 'Moved to revision'), undefined, { lost: undefined })
+                : undefined
+            }
           />
           <fieldset disabled={!editable} className="stack est-fieldset">
             <Section id="notes" title={t('Notes internes', 'Internal notes')} icon={<StickyNote size={16} />}>

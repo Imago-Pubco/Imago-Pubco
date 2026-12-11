@@ -105,6 +105,8 @@ export interface ProjectType {
 /* ---------- Production catalogs and what an item is made of ---------- */
 
 export type OpKind = 'internal' | 'external';
+/** Operator of a quantity rule: × multiply, ÷ divide, + add. */
+export type QtyOp = 'x' | '/' | '+';
 /** hour: amount = hours; unit: amount = times per piece; thousand: amount = times per 1 000 pieces; flat: amount = count. */
 export type OpUnit = 'hour' | 'unit' | 'thousand' | 'flat';
 
@@ -121,6 +123,46 @@ export interface OperationDef {
   /** One-time set-up cost. */
   setup: number;
   supplier?: string;
+
+  /* ---- Standard operation sheet (all optional: older operations keep working) ---- */
+  /** Off = hidden from the pickers, kept in the catalog. Default on. */
+  active?: boolean;
+  /** Names shown to the customer on the quote. */
+  nameFr?: string;
+  nameEn?: string;
+  /** How the work is counted: by the hour or by area; on the finished product or on press sheets. */
+  calc?: 'hour' | 'area';
+  basis?: 'finished' | 'sheets';
+  /** Hourly cost to the shop ($/h); `rate` stays the selling rate. */
+  costRate?: number;
+  speed?: number;
+  speedUnit?: 'unit' | 'sheet' | 'sqft' | 'm';
+  /** Times as HH:MM:SS. */
+  minTime?: string;
+  makeReady?: string;
+  makeReadyLot?: string;
+  /** Number of people working the operation. */
+  crew?: number;
+  /** Quantity rule: the quantity is multiplied / divided / added with the factor. */
+  qtyOp?: QtyOp;
+  qtyFactor?: number;
+  /** Paper formats the machine accepts, inches. */
+  paperMax?: { w: number; h: number };
+  paperMin?: { w: number; h: number };
+  /** Speed penalty on thin / thick stock: caliper in inches, reduction in %. */
+  slowThinBelow?: number;
+  slowThinPct?: number;
+  slowThickAbove?: number;
+  slowThickPct?: number;
+  /** Waste: starting sheets and minimum sheets. */
+  wasteStart?: number;
+  wasteMin?: number;
+  /** Run-length tiers: from / to quantity, waste %, speed. */
+  runs?: { id: string; from: number; to: number; pct: number; speed: number }[];
+  /** Photo of the machine (data URL, at most about 100 kB). */
+  image?: string;
+  /** Materials consumed by the operation, with the quantity factor. */
+  materials?: { id: string; materialId: string; op?: QtyOp; factor: number }[];
 }
 
 /** An operation used by an item, attached to a component or global to the item. Values are copied from the catalog and can be changed. */
@@ -252,7 +294,7 @@ export interface ItemProduction {
 /** One thing to build in an estimate (a box, a display…), with its own spec, quantities and price. */
 export interface EstimateItem {
   id: string;
-  /** Item number inside the estimate, e.g. EST-26-0004.1 (set when the estimate gets its number). */
+  /** Item number inside the estimate, e.g. S26-0004.1 (set when the estimate gets its number). */
   no?: string;
   name: string;
   /** Project type this item was created from. */

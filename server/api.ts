@@ -100,6 +100,9 @@ const RULES: Record<string, Rule> = {
   'est.materials': { read: any('estimating.access'), write: any('estimating.catalog') },
   'est.settings': { read: any('estimating.access'), write: any('estimating.settings') },
 
+  'pur.requisitions': { read: any('purchasing.access'), write: any('purchasing.requisition', 'purchasing.approve', 'purchasing.order') },
+  'pur.orders': { read: any('purchasing.access'), write: any('purchasing.order') },
+
   // Sales. Stage, links and history change only through the server routes (SERVER_OWNED below).
   'sales.requests': { read: any('sales.access', 'estimating.access', 'workorders.access'), write: any('sales.edit', 'sales.studio', 'estimating.edit') },
   'sales.quotes': { read: any('sales.access'), write: () => false },

@@ -32,6 +32,22 @@ export interface Section<T> {
 }
 export type Rec = Record<string, unknown>;
 
+/** One sales invoice of the customer (posted or not), the little BC gives to draw the dashboard. */
+export interface InvoiceLite {
+  number: string;
+  /** yyyy-mm-dd */
+  invoiceDate: string;
+  dueDate: string;
+  /** Amount before tax, in the document currency. */
+  total: number;
+  totalIncl: number;
+  /** What is still to be paid (0 when paid). */
+  remaining: number;
+  /** BC status: Draft, In Review, Open, Paid, Canceled, Corrective. */
+  status: string;
+  currency: string;
+}
+
 export interface CustomerCard {
   environment: string;
   /** True when the dedicated read-only app is used; false means the main (read and write) app is used. */
@@ -46,6 +62,8 @@ export interface CustomerCard {
   contacts: Section<Rec[]>;
   /** How many quotes, orders, invoices, credit memos and shipments the customer has (capped at 500 each). */
   history: Section<Record<'quotes' | 'orders' | 'invoices' | 'creditMemos' | 'shipments', number>>;
+  /** The customer's latest sales invoices (up to 500): drives the dashboard charts. */
+  invoices: Section<InvoiceLite[]>;
   /** Fields of the Customer Card page (includes the custom fields added by extensions), when the web service is published. */
   card: Section<Rec | null>;
   shipTo: Section<Rec[]>;

@@ -1,4 +1,4 @@
-import { collection } from '@/data/db';
+import { API_MODE, collection } from '@/data/db';
 import type { Destination, EstClient, Estimate, EstimateItem, EstimatingSettings, Material, OperationDef, Press, ProductDef, ProjectType } from './types';
 import { DEFAULT_EST_SETTINGS, resolveSettings } from './defaults';
 import { validationStatus } from './setup/validation';
@@ -36,12 +36,28 @@ export async function nextEstimateNo() {
   const yy = String(new Date().getFullYear()).slice(2);
   const all = await estimates.list();
   const max = all.reduce((m, e) => Math.max(m, parseInt(e.no.split('-').pop() ?? '0', 10) || 0), 0);
-  return `EST-${yy}-${String(max + 1).padStart(4, '0')}`;
+  return `S${yy}-${String(max + 1).padStart(4, '0')}`;
+}
+
+/** Quote numbers used to be EST-26-0004 (items EST-26-0004.1); they are now S26-0004 (S26-0004.1). Browser data only. */
+const OLD_NO = /^EST-(\d{2})-(\d{4})(\.\d+)?$/;
+const newNo = (no?: string) => (no && OLD_NO.test(no) ? no.replace(OLD_NO, 'S$1-$2$3') : no);
+async function renumberOldEstimates() {
+  if (API_MODE) return;
+  const rows = await estimates.list();
+  for (const e of rows) {
+    const no = newNo(e.no);
+    const changedItems = (e.items ?? []).some((it) => newNo(it.no) !== it.no);
+    if (no !== e.no || changedItems) await estimates.update(e.id, { no: no ?? e.no, items: (e.items ?? []).map((it) => ({ ...it, no: newNo(it.no) })) });
+  }
+  const saved = await estItems.list();
+  for (const it of saved) if (newNo(it.no) !== it.no) await estItems.update(it.id, { no: newNo(it.no) });
 }
 
 /** Module-level seed so existing browsers get the new module's demo data without a full reset. */
 const SEED_KEY = 'imago:seed:estimating';
 export async function ensureEstimatingSeeded(force = false) {
+  await renumberOldEstimates();
   if (!force && localStorage.getItem(SEED_KEY) === '1') return;
   await materials.replaceAll(seedMaterials);
   await estimates.replaceAll(seedEstimates);

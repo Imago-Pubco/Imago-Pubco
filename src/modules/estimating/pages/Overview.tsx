@@ -125,7 +125,7 @@ export function Overview() {
     <Page>
       <PageHeader
         eyebrow={t('Estimation', 'Estimating')}
-        title={t('Estimations d’emballage', 'Packaging estimates')}
+        title={t('Estimation', 'Estimating')}
         subtitle={t('Du besoin du client jusqu’au prix soumis : boîtes pliantes, ondulé, rigide, présentoirs et co-packing.', 'From customer need to quoted price: folding cartons, corrugated, rigid, displays and co-packing.')}
         actions={
           <Can permission="estimating.edit">

@@ -21,7 +21,7 @@ export interface BuildEstimateInput {
   request: SalesRequest;
   materials: Material[];
   settings: EstimatingSettings;
-  /** EST-YY-NNNN */
+  /** SYY-NNNN */
   no: string;
   ownerId: string;
   /** ISO date-time. */

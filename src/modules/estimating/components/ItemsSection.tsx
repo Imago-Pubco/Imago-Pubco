@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Copy, Package, Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import { useAuth } from '@/auth/AuthContext';
 import { uid, useCollection } from '@/data/db';
 import { useI18n } from '@/i18n';
 import { Empty, Modal } from '@/components/ui';
@@ -20,11 +21,14 @@ interface Props {
   seeCosts: boolean;
   ensureSaved: () => Promise<Estimate>;
   onSourceFile: (fileId: string) => void;
+  /** Present when the estimate is locked but can be moved back to revision (sent or lost). */
+  onReopen?: () => Promise<void>;
 }
 
 /** The things built for this estimate. Adding one offers the saved library first; each item opens in its own large window. */
-export function ItemsSection({ est, items, onItems, editable, seeCosts, ensureSaved, onSourceFile }: Props) {
+export function ItemsSection({ est, items, onItems, editable, seeCosts, ensureSaved, onSourceFile, onReopen }: Props) {
   const { t, fmtMoney, fmtNum } = useI18n();
+  const { can } = useAuth();
   const settings = useEstSettings();
   const { rows: mats } = useCollection(materials);
   const { rows: library } = useCollection(estItems);
@@ -45,6 +49,15 @@ export function ItemsSection({ est, items, onItems, editable, seeCosts, ensureSa
     setEditing({ item: newItem({ type: family, materialId: mat?.id ?? mats[0]?.id ?? '', marginPct: settings.defaultMarginPct, projectTypeId: first?.id }), isNew: true });
   };
   const add = () => (library.length ? setChooser(true) : startNew());
+  /** A sent quote is locked: adding an item first moves it back to revision, after the user agrees. */
+  const addClicked = async () => {
+    if (!editable) {
+      if (!onReopen) return;
+      if (!window.confirm(t('Cette soumission est déjà envoyée. La passer en révision pour ajouter un item ?', 'This quote has already been sent. Move it back to revision to add an item?'))) return;
+      await onReopen();
+    }
+    add();
+  };
   const fromLibrary = (l: EstimateItem) => {
     setChooser(false);
     setEditing({ item: { ...structuredClone(l), id: uid('itm_'), no: undefined }, isNew: true });
@@ -72,12 +85,17 @@ export function ItemsSection({ est, items, onItems, editable, seeCosts, ensureSa
   return (
     <Section
       id="items"
-      title={t('Items à construire', 'Items to build')}
+      title={t('Soumission', 'Quote')}
       icon={<Package size={16} />}
       badge={items.length > 0 && seeCosts ? <span className="badge">{t('Total', 'Total')} {fmtMoney(total)}</span> : undefined}
       actions={
-        editable && (
-          <button className="btn btn-primary btn-sm" onClick={add}>
+        (editable || can('estimating.edit')) && (
+          <button
+            className="btn btn-primary btn-sm"
+            disabled={!editable && !onReopen}
+            title={!editable && !onReopen ? t('Estimation verrouillée : elle doit être rouverte en révision pour ajouter un item.', 'Estimate locked: it has to be reopened for revision before an item can be added.') : undefined}
+            onClick={addClicked}
+          >
             <Plus size={14} /> {t('Ajouter un item', 'Add item')}
           </button>
         )

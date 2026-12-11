@@ -729,3 +729,27 @@
 .pg-voice-err { margin: 8px 0 0; color: var(--red, #e11d2a); }
 @keyframes pg-pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .35; transform: scale(.7); } }
 @media (prefers-reduced-motion: reduce) { .pg-rec { animation: none; } }
+
+/* ---- fold button of a section (red, easy to see) ---- */
+.est-fold { display: inline-grid; place-items: center; width: 34px; height: 34px; flex: none; border-radius: 9px; border: 2px solid #da291c; background: color-mix(in srgb, #da291c 12%, transparent); color: #da291c; cursor: pointer; transition: background 0.15s, color 0.15s, transform 0.15s; }
+.est-fold:hover { background: #da291c; color: #fff; }
+.est-fold:active { transform: scale(0.94); }
+.est-fold:focus-visible { outline: 3px solid color-mix(in srgb, #da291c 45%, transparent); outline-offset: 2px; }
+/* ---- estimates list: tighter cells so every column fits without scrolling ---- */
+.table.est-list th, .table.est-list td { padding-left: 9px; padding-right: 9px; }
+.table.est-list th:first-child, .table.est-list td:first-child { padding-left: 14px; }
+.table.est-list td:nth-child(4) { min-width: 150px; }
+
+/* ---- estimates list: column filters ---- */
+.est-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 12px; margin-bottom: 14px; }
+.est-filter { display: grid; gap: 4px; min-width: 130px; }
+.est-filter > span { font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--text-3); }
+.est-filter .input, .est-filter .select { min-width: 0; height: 36px; }
+.est-filter input[type=date] { min-width: 140px; }
+.est-filter-reset { color: #da291c; border: 1px solid #da291c; height: 36px; }
+.est-filter-reset:hover { background: rgba(218, 41, 40, .12); }
+.est-filter-count { margin-left: auto; align-self: center; }
+/* ---- Filtres button, left of the search box ---- */
+.est-filter-btn { height: 36px; gap: 8px; border: 1px solid var(--border); }
+.est-filter-btn.on { color: #da291c; border-color: #da291c; background: rgba(218, 41, 40, .10); }
+.est-filter-badge { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #da291c; color: #fff; font-size: 11px; font-weight: 700; }

@@ -57,7 +57,8 @@ function serial<T>(fn: () => Promise<T>): Promise<T> {
 /** "26-0004" for the next document of a collection (the NNNN part of REQ-, EST-, Q-, WO- numbers). */
 async function nextSeq(collection: string): Promise<string> {
   const docs = await db.listDocs<{ no?: string }>(collection);
-  const max = docs.reduce((m, d) => Math.max(m, parseInt(String(d.no ?? '').split('-')[2] ?? '', 10) || 0), 0);
+  // The sequence is the last part of the number: REQ-26-0004, S26-0004 (quotes).
+  const max = docs.reduce((m, d) => Math.max(m, parseInt(String(d.no ?? '').split('-').pop() ?? '', 10) || 0), 0);
   return `${String(new Date().getFullYear()).slice(2)}-${String(max + 1).padStart(4, '0')}`;
 }
 
@@ -345,7 +346,7 @@ export async function ingestRequest(input: IngestInput): Promise<SalesRequest | 
         request,
         materials,
         settings,
-        no: `EST-${await nextSeq('est.estimates')}`,
+        no: `S${await nextSeq('est.estimates')}`,
         ownerId: input.ownerId,
         now: at,
         id: uid('e_'),

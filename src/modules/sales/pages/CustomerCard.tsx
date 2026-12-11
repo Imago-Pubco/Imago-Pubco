@@ -5,6 +5,7 @@ import { useAuth } from '@/auth/AuthContext';
 import { useI18n } from '@/i18n';
 import { Page } from '@/components/Page';
 import { Empty, PageHeader } from '@/components/ui';
+import { CustomerDashboard } from '../components/CustomerDashboard';
 import { IS_DEMO, getCustomer, probeCustomers } from '../customers';
 import type { CustomerCard as Card, ProbeResult, Rec, Section, SectionState } from '../customerTypes';
 
@@ -117,6 +118,7 @@ export function CustomerCard() {
     [t('Données financières', 'Financial data'), card.financial],
     [t('Contacts (API)', 'Contacts (API)'), card.contacts],
     [t('Historique des ventes', 'Sales history'), card.history],
+    [t('Factures (tableau de bord)', 'Invoices (dashboard)'), card.invoices],
     [t('Fiche client — champs personnalisés (service web)', 'Customer card — custom fields (web service)'), card.card],
     [t('Adresses de livraison (service web)', 'Ship-to addresses (web service)'), card.shipTo],
     [t('Contacts (service web)', 'Contacts (web service)'), card.contactsOData],
@@ -150,22 +152,11 @@ export function CustomerCard() {
         </p>
       )}
 
-      {card.history.data && (
-        <div className="cu-tiles" aria-label={t('Historique des ventes', 'Sales history')}>
-          {([
-            ['quotes', t('Soumissions', 'Quotes')],
-            ['orders', t('Commandes', 'Orders')],
-            ['invoices', t('Factures', 'Invoices')],
-            ['creditMemos', t('Notes de crédit', 'Credit memos')],
-            ['shipments', t('Expéditions', 'Shipments')],
-          ] as const).map(([k, label]) => (
-            <div key={k} className="cu-tile">
-              <strong>{card.history.data![k] >= 500 ? '500+' : card.history.data![k]}</strong>
-              <span>{label}</span>
-            </div>
-          ))}
-        </div>
-      )}
+      <CustomerDashboard
+        card={card}
+        creditLimit={typeof std.creditLimit === 'number' ? std.creditLimit : typeof card.financial.data?.creditLimit === 'number' ? card.financial.data.creditLimit : null}
+        balance={typeof std.balanceDue === 'number' ? std.balanceDue : typeof card.financial.data?.balance === 'number' ? card.financial.data.balance : null}
+      />
 
       <div className="cu-grid">
         {card.standard.state === 'ok' && <Block title={t('Général', 'General')}><KeyValues data={std} skip={['balanceDue', 'creditLimit', 'currencyId', 'paymentTermsId', 'paymentMethodId', 'shipmentMethodId', 'taxAreaId']} /></Block>}

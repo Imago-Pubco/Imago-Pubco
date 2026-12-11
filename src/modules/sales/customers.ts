@@ -3,7 +3,7 @@
  * With the server (API mode) the data comes live from Business Central; with `npm run dev` it is fictional demo data.
  */
 import { API_MODE, api } from '@/data/db';
-import type { CustomerCard, CustomerRow, ProbeResult, Rec, Section } from './customerTypes';
+import type { CustomerCard, CustomerRow, InvoiceLite, ProbeResult, Rec, Section } from './customerTypes';
 
 const PAGE = 50;
 
@@ -62,6 +62,43 @@ const LIST_EXTRA: Record<string, Partial<CustomerRow>> = {
   C00031: { responsibilityCenter: 'ONT', locationCode: 'MTL', contact: 'Emma Wilson', overdue: 6150, sales: 41200, payments: 35050 },
 };
 
+/** Demo invoices, built so the totals match the finance block of each customer (same balance, same overdue amount, same sales). */
+function demoInvoices(no: string): InvoiceLite[] {
+  const add = (d: string, days: number) => {
+    const x = new Date(`${d}T12:00:00`);
+    x.setDate(x.getDate() + days);
+    return x.toISOString().slice(0, 10);
+  };
+  // [invoice date, amount before tax, amount still to pay or null when paid]
+  const spec: Record<string, { cur: string; days: number; tax: number; rows: [string, number, number | null][] }> = {
+    C00010: {
+      cur: 'CAD', days: 30, tax: 0.14975,
+      rows: [
+        ['2025-12-08', 11200, null], ['2026-01-14', 9800, null], ['2026-02-10', 12400, null], ['2026-02-26', 8600, null], ['2026-03-18', 14100, null], ['2026-04-09', 10900, null],
+        ['2026-04-28', 13700, null], ['2026-05-20', 12200, null], ['2026-06-11', 15300, null], ['2026-06-30', 11800, null], ['2026-07-22', 16900, null], ['2026-08-13', 13400, null],
+        ['2026-09-03', 14800, null], ['2026-09-24', 12600, null], ['2026-10-15', 18300, 3200], ['2026-11-12', 9600, 9220.5], ['2026-11-30', 6800, 6000],
+      ],
+    },
+    C00024: {
+      cur: 'CAD', days: 45, tax: 0.14975,
+      rows: [['2026-02-05', 8200, null], ['2026-03-12', 9100, null], ['2026-04-16', 10400, null], ['2026-05-21', 7800, null], ['2026-06-25', 11200, null], ['2026-07-30', 9700, null], ['2026-09-03', 10900, null], ['2026-10-08', 12300, null], ['2026-11-05', 8500, null]],
+    },
+    C00031: { cur: 'USD', days: 30, tax: 0, rows: [['2026-06-04', 9800, null], ['2026-07-16', 11400, null], ['2026-08-20', 10200, null], ['2026-09-17', 9800, 6150]] },
+  };
+  const s = spec[no];
+  if (!s) return [];
+  return s.rows.map(([date, total, rest], i) => ({
+    number: `FV-${no.slice(-3)}-${String(i + 1).padStart(3, '0')}`,
+    invoiceDate: date,
+    dueDate: add(date, s.days),
+    total,
+    totalIncl: Math.round(total * (1 + s.tax) * 100) / 100,
+    remaining: rest ?? 0,
+    status: rest ? 'Open' : 'Paid',
+    currency: s.cur,
+  }));
+}
+
 const demoCard =(d: (typeof DEMO)[number]): CustomerCard => ({
   environment: 'Démonstration',
   dedicatedApp: true,
@@ -75,6 +112,7 @@ const demoCard =(d: (typeof DEMO)[number]): CustomerCard => ({
   history: ok(
     d.row.number === 'C00010' ? { quotes: 2, orders: 3, invoices: 17, creditMemos: 1, shipments: 25 } : d.row.number === 'C00024' ? { quotes: 0, orders: 1, invoices: 9, creditMemos: 0, shipments: 12 } : { quotes: 1, orders: 0, invoices: 4, creditMemos: 0, shipments: 5 },
   ),
+  invoices: ok(demoInvoices(d.row.number)),
   card: d.extra.card ?? { state: 'notConfigured', message: 'BC_ODATA_CUSTOMER_CARD' },
   shipTo: d.extra.shipTo ?? { state: 'notConfigured', message: 'BC_ODATA_SHIPTO' },
   contactsOData: { state: 'notConfigured', message: 'BC_ODATA_CONTACTS' },

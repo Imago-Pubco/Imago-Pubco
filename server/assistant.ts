@@ -290,7 +290,7 @@ const ALL_TOOLS: DataTool[] = [
   }),
   defineTool({
     name: 'get_estimate',
-    description: 'Get one estimate by its number (EST-YY-NNNN). Costs, margins and internal pricing notes are included only for users allowed to see pricing.',
+    description: 'Get one estimate by its number (SYY-NNNN). Costs, margins and internal pricing notes are included only for users allowed to see pricing.',
     permission: 'estimating.access',
     input: NO,
     run: async (a, can) => {

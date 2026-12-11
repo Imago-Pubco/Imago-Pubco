@@ -30,7 +30,8 @@ function SearchBox({ value, onChange, placeholder }: { value: string; onChange: 
 export function OperationPicker({ open, onClose, onPick }: { open: boolean; onClose: () => void; onPick: (d: OperationDef) => void }) {
   const { t, fmtMoney } = useI18n();
   const toast = useToast();
-  const { rows } = useCollection(estOperations);
+  const { rows: allOps } = useCollection(estOperations);
+  const rows = allOps.filter((r) => r.active !== false);
   const [kind, setKind] = useState<OpKind>('internal');
   const [q, setQ] = useState('');
   const [family, setFamily] = useState<string | null>(null);

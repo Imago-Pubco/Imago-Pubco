@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { BookmarkPlus, Check, User as UserIcon } from 'lucide-react';
+import { FoldButton, useFold } from './bits';
 import { useCollection } from '@/data/db';
 import { users } from '@/data/stores';
 import { useI18n } from '@/i18n';
@@ -37,6 +38,8 @@ export function ClientSection({ est, onChange, editable }: { est: Estimate; onCh
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<EstClient | null>(null);
   const blurTimer = useRef<number | undefined>(undefined);
+  /** The block can be folded; the choice is remembered on this computer. */
+  const [collapsed, toggle] = useFold('client');
 
   const q = est.customer.trim().toLowerCase();
   const saved = est.clientId ? clients.find((c) => c.id === est.clientId) : undefined;
@@ -68,8 +71,12 @@ export function ClientSection({ est, onChange, editable }: { est: Estimate; onCh
     <section id="client" className="card est-section">
       <div className="card-head">
         <h3 className="row" style={{ gap: 8 }}>
+          <FoldButton collapsed={collapsed} onClick={toggle} controls="client-body" label={t('Client et projet', 'Client & project')} />
           <span className="est-section-icon"><UserIcon size={16} /></span>
           {t('Client et projet', 'Client & project')}
+          {collapsed && (est.customer.trim() || est.project.trim()) && (
+            <span className="faint small" style={{ fontWeight: 400 }}>{[est.customer.trim(), est.project.trim()].filter(Boolean).join(' — ')}</span>
+          )}
         </h3>
         {saved ? (
           <span className="badge badge-ok"><Check size={12} /> {t('Client enregistré', 'Saved client')}</span>
@@ -77,7 +84,7 @@ export function ClientSection({ est, onChange, editable }: { est: Estimate; onCh
           <span className="badge">{t('Client ponctuel', 'One-time client')}</span>
         ) : null}
       </div>
-      <div className="card-pad">
+      <div className="card-pad" id="client-body" style={collapsed ? { display: 'none' } : undefined}>
         <fieldset disabled={!editable} className="est-fieldset">
           <div className="form-grid">
             <div className="field span-2 client-combo" style={{ position: 'relative' }}>

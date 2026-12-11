@@ -16,7 +16,7 @@
  */
 import { config } from './config.ts';
 import { HttpError, msFetch, type MsAuth } from './ms.ts';
-import type { CustomerCard, CustomerRow, ProbeLine, ProbeResult, Rec, Section, SectionState } from '../src/modules/sales/customerTypes.ts';
+import type { CustomerCard, CustomerRow, InvoiceLite, ProbeLine, ProbeResult, Rec, Section, SectionState } from '../src/modules/sales/customerTypes.ts';
 
 const SCOPE = 'https://api.businesscentral.dynamics.com/.default';
 
@@ -150,7 +150,18 @@ export async function getCustomer(number: string): Promise<CustomerCard | null> 
     const [quotes, orders, invoices, creditMemos, shipments] = await Promise.all(['salesQuotes', 'salesOrders', 'salesInvoices', 'salesCreditMemos', 'salesShipments'].map(count));
     return { quotes, orders, invoices, creditMemos, shipments };
   });
-  const [currency, paymentTerms, paymentMethod, shipmentMethod, financial, contacts, card, shipTo, contactsOData, hist] = await Promise.all([
+  // Latest invoices, only the few fields the dashboard needs.
+  const invoices = section(async (): Promise<InvoiceLite[]> => {
+    const q = `$select=number,invoiceDate,dueDate,totalAmountExcludingTax,totalAmountIncludingTax,remainingAmount,status,currencyCode&$orderby=invoiceDate desc&$top=500&$filter=${encodeURIComponent(`customerNumber eq ${lit(number.trim())}`)}`;
+    const r = await bcGet<{ value: Rec[] }>(`${apiRoot()}/salesInvoices?${q}`);
+    const n = (v: unknown) => (typeof v === 'number' ? v : 0);
+    const s = (v: unknown) => (typeof v === 'string' ? v : '');
+    return r.value.map((i) => ({
+      number: s(i.number), invoiceDate: s(i.invoiceDate), dueDate: s(i.dueDate), total: n(i.totalAmountExcludingTax), totalIncl: n(i.totalAmountIncludingTax),
+      remaining: n(i.remainingAmount), status: s(i.status), currency: s(i.currencyCode) || config.bc.localCurrency,
+    }));
+  });
+  const [currency, paymentTerms, paymentMethod, shipmentMethod, financial, contacts, card, shipTo, contactsOData, hist, invs] = await Promise.all([
     byId('currencies', c.currencyId),
     byId('paymentTerms', c.paymentTermsId),
     byId('paymentMethods', c.paymentMethodId),
@@ -161,6 +172,7 @@ export async function getCustomer(number: string): Promise<CustomerCard | null> 
     cfg.odataShipTo ? section(() => odataList(cfg.odataShipTo, `Customer_No eq ${lit(number.trim())}`)) : Promise.resolve(notConfigured('BC_ODATA_SHIPTO')),
     cfg.odataContacts ? section(() => odataList(cfg.odataContacts, `Company_No eq ${lit(number.trim())}`)) : Promise.resolve(notConfigured('BC_ODATA_CONTACTS')),
     history,
+    invoices,
   ]);
   return {
     environment: config.bc.environment,
@@ -173,6 +185,7 @@ export async function getCustomer(number: string): Promise<CustomerCard | null> 
     financial,
     contacts,
     history: hist,
+    invoices: invs,
     card,
     shipTo,
     contactsOData,
@@ -204,6 +217,7 @@ export async function probe(): Promise<ProbeResult> {
     add('API v2.0 · customerFinancialDetails', card.financial);
     add('API v2.0 · contacts', card.contacts);
     add('API v2.0 · soumissions, commandes, factures, expéditions', card.history);
+    add('API v2.0 · salesInvoices (tableau de bord)', card.invoices);
     add('OData · fiche client (champs personnalisés)', card.card);
     add('OData · adresses de livraison', card.shipTo);
     add('OData · contacts', card.contactsOData);

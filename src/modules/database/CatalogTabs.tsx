@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { useAuth } from '@/auth/AuthContext';
 import { uid, useCollection, type Collection } from '@/data/db';
@@ -7,8 +7,9 @@ import { Empty, Modal, useToast } from '@/components/ui';
 import { estDestinations, estOperations, estPresses, estProducts } from '../estimating/stores';
 import { ensureCatalogs } from '../estimating/items';
 import { Field } from '../estimating/components/ClientForm';
+import { OperationEditor } from './OperationEditor';
 import { UNIT_LABEL } from '../estimating/components/pickers';
-import type { Destination, OperationDef, OpUnit, Press, ProductDef } from '../estimating/types';
+import type { Destination, OperationDef, Press, ProductDef } from '../estimating/types';
 
 interface Col<T> {
   head: string;
@@ -116,50 +117,188 @@ function CatalogTab<T extends { id: string }>({
 
 const money = (n: number) => n.toFixed(2);
 
-export function OperationsTab() {
-  const { t, fmtMoney } = useI18n();
-  return (
-    <CatalogTab<OperationDef>
-      store={estOperations}
-      blank={() => ({ id: uid('op_'), name: '', family: '', kind: 'internal', unit: 'hour', rate: 0, setup: 0 })}
-      search={(r) => `${r.family} ${r.name} ${r.supplier ?? ''}`}
-      labelOf={(r) => r.name}
-      newLabel={t('Nouvelle opération', 'New operation')}
-      emptyLabel={t('Aucune opération', 'No operations')}
-      valid={(v) => !!v.name.trim() && !!v.family.trim()}
-      cols={[
-        { head: t('Type', 'Kind'), cell: (r) => <span className={`badge ${r.kind === 'external' ? 'badge-warn' : ''}`}>{r.kind === 'external' ? t('Externe', 'External') : t('Interne', 'Internal')}</span> },
-        { head: t('Famille', 'Family'), cell: (r) => <strong>{r.family}</strong> },
-        { head: t('Opération', 'Operation'), cell: (r) => r.name },
-        { head: t('Unité', 'Unit'), cell: (r) => t(UNIT_LABEL[r.unit]) },
-        { head: t('Tarif', 'Rate'), cell: (r) => fmtMoney(r.rate), num: true },
-        { head: t('Mise en route', 'Set-up'), cell: (r) => fmtMoney(r.setup), num: true },
-        { head: t('Fournisseur', 'Supplier'), cell: (r) => r.supplier || '—' },
-      ]}
-      form={(v, set) => (
-        <div className="form-grid">
-          <Field label={t('Type', 'Kind')}>
-            <select className="select" value={v.kind} onChange={(e) => set({ ...v, kind: e.target.value as OperationDef['kind'] })}>
-              <option value="internal">{t('Interne (atelier)', 'Internal (shop)')}</option>
-              <option value="external">{t('Externe (fournisseur)', 'External (supplier)')}</option>
-            </select>
-          </Field>
-          <Field label={t('Famille', 'Family')} span={2}><input className="input" value={v.family} onChange={(e) => set({ ...v, family: e.target.value })} /></Field>
-          <Field label={t('Opération', 'Operation')} span={3}><input className="input" value={v.name} onChange={(e) => set({ ...v, name: e.target.value })} /></Field>
-          <Field label={t('Unité', 'Unit')}>
-            <select className="select" value={v.unit} onChange={(e) => set({ ...v, unit: e.target.value as OpUnit })}>
-              {(Object.keys(UNIT_LABEL) as OpUnit[]).map((u) => <option key={u} value={u}>{t(UNIT_LABEL[u])}</option>)}
-            </select>
-          </Field>
-          <Field label={t('Tarif ($)', 'Rate ($)')}><input className="input num" type="number" min={0} step="0.01" value={v.rate} onChange={(e) => set({ ...v, rate: +e.target.value })} /></Field>
-          <Field label={t('Mise en route ($)', 'Set-up ($)')}><input className="input num" type="number" min={0} step="0.01" value={v.setup} onChange={(e) => set({ ...v, setup: +e.target.value })} /></Field>
-          {v.kind === 'external' && <Field label={t('Fournisseur', 'Supplier')} span={3}><input className="input" value={v.supplier ?? ''} onChange={(e) => set({ ...v, supplier: e.target.value })} /></Field>}
-        </div>
-      )}
-    />
-  );
+/** Families whose work is done on a machine listed in the presses catalog. */
+const PRESS_FAMILY = /impression|print|numérique|numerique|offset|flexo|water base/i;
+
+const SPEED_UNIT: Record<NonNullable<OperationDef['speedUnit']>, { fr: string; en: string }> = {
+  unit: { fr: 'unités', en: 'units' },
+  sheet: { fr: 'feuilles', en: 'sheets' },
+  sqft: { fr: 'pi²', en: 'sq ft' },
+  m: { fr: 'mètres', en: 'metres' },
+};
+
+/** Margin of an operation: selling rate against cost rate, as an amount and as a share of the selling rate. */
+function marginOf(r: OperationDef): { amount: number; pct: number } | null {
+  if (!r.costRate || !r.rate) return null;
+  return { amount: r.rate - r.costRate, pct: ((r.rate - r.costRate) / r.rate) * 100 };
 }
 
+/** Operations sorted into Internal / External, then by family; each family lists its operations and, for press work, its machines. */
+export function OperationsTab() {
+  const { t, fmtMoney, fmtNum } = useI18n();
+  const { can } = useAuth();
+  const toast = useToast();
+  const { rows } = useCollection(estOperations);
+  const { rows: presses } = useCollection(estPresses);
+  const [kind, setKind] = useState<OperationDef['kind']>('internal');
+  const [q, setQ] = useState('');
+  const [edit, setEdit] = useState<OperationDef | null>(null);
+  const [fold, setFold] = useState(0);
+  const [allOpen, setAllOpen] = useState(true);
+  const manage = can('estimating.catalog') || can('estimating.edit');
+
+  useEffect(() => {
+    ensureCatalogs().catch(() => {});
+  }, []);
+
+  const s = q.trim().toLowerCase();
+  const hit = (r: OperationDef) => !s || `${r.family} ${r.name} ${r.supplier ?? ''}`.toLowerCase().includes(s);
+  const shown = rows.filter(hit);
+  const count = (k: OperationDef['kind']) => shown.filter((r) => r.kind === k).length;
+
+  const families = useMemo(() => {
+    const map = new Map<string, OperationDef[]>();
+    for (const r of shown.filter((x) => x.kind === kind)) map.set(r.family, [...(map.get(r.family) ?? []), r]);
+    return [...map.entries()].sort((a, b) => a[0].localeCompare(b[0], undefined, { sensitivity: 'base' }));
+  }, [shown, kind]);
+
+  const save = async () => {
+    if (!edit || !edit.name.trim() || !edit.family.trim()) return;
+    if (await estOperations.get(edit.id)) await estOperations.update(edit.id, edit);
+    else await estOperations.insert(edit);
+    setEdit(null);
+    toast(t('Enregistré', 'Saved'));
+  };
+  const remove = async (r: OperationDef) => {
+    if (!window.confirm(t(`Supprimer « ${r.name} » ?`, `Delete "${r.name}"?`))) return;
+    await estOperations.remove(r.id);
+    toast(t('Supprimé', 'Deleted'));
+  };
+  const blank = (family = ''): OperationDef => ({ id: uid('op_'), name: '', family, kind, unit: 'hour', rate: 0, setup: 0 });
+  const toggleAll = (open: boolean) => {
+    setAllOpen(open);
+    setFold((n) => n + 1);
+  };
+
+  return (
+    <div className="card">
+      <div className="card-head">
+        <input className="input" style={{ maxWidth: 280 }} placeholder={t('Rechercher…', 'Search…')} value={q} onChange={(e) => setQ(e.target.value)} />
+        <span className="faint small">{shown.length} / {rows.length}</span>
+        <span className="spacer" />
+        <button className="btn btn-sm" onClick={() => toggleAll(true)}>{t('Tout ouvrir', 'Expand all')}</button>
+        <button className="btn btn-sm" onClick={() => toggleAll(false)}>{t('Tout fermer', 'Collapse all')}</button>
+        {manage && <button className="btn btn-primary" onClick={() => setEdit(blank())}><Plus size={16} /> {t('Nouvelle opération', 'New operation')}</button>}
+      </div>
+      <div className="tabs" role="tablist" style={{ padding: '0 16px' }}>
+        {(['internal', 'external'] as const).map((k) => (
+          <button key={k} role="tab" aria-selected={kind === k} className={`tab ${kind === k ? 'active' : ''}`} onClick={() => setKind(k)}>
+            {k === 'internal' ? t('Interne (atelier)', 'Internal (shop)') : t('Externe (fournisseurs)', 'External (suppliers)')}
+            <span className="faint small" style={{ marginLeft: 6 }}>{count(k)}</span>
+          </button>
+        ))}
+      </div>
+      {families.length ? (
+        <div style={{ padding: '4px 16px 16px', display: 'grid', gap: 10 }} key={`${kind}-${fold}`}>
+          {families.map(([family, ops]) => {
+            const machines = kind === 'internal' && PRESS_FAMILY.test(family) ? presses : [];
+            return (
+              <details key={family} open={allOpen || !!s} className="card" style={{ background: 'var(--bg-sunken)' }}>
+                <summary style={{ cursor: 'pointer', padding: '10px 14px', display: 'flex', gap: 10, alignItems: 'center', listStyle: 'revert' }}>
+                  <strong>{family}</strong>
+                  <span className="badge">{ops.length} {ops.length > 1 ? t('opérations', 'operations') : t('opération', 'operation')}</span>
+                  {machines.length > 0 && <span className="badge badge-info">{machines.length} {machines.length > 1 ? t('machines', 'machines') : t('machine', 'machine')}</span>}
+                  <span className="spacer" />
+                  {manage && (
+                    <button className="btn btn-sm" onClick={(e) => { e.preventDefault(); setEdit(blank(family)); }}>
+                      <Plus size={14} /> {t('Opération', 'Operation')}
+                    </button>
+                  )}
+                </summary>
+                <div className="table-wrap" style={{ padding: '0 14px 12px' }}>
+                  <table className="table">
+                    <thead>
+                      <tr>
+                        <th>{t('Opération', 'Operation')}</th><th>{t('Unité', 'Unit')}</th>
+                        <th className="num" title={t('Quantité produite par heure, dans l’unité choisie dans la fiche (unités, feuilles, pi² ou mètres)', 'Quantity produced per hour, in the unit chosen on the sheet (units, sheets, sq ft or metres)')}>{t('Vitesse (par heure)', 'Speed (per hour)')}</th><th className="num">{t('Employés', 'Staff')}</th>
+                        <th className="num">{t('Coûtant', 'Cost')}</th><th className="num">{t('Vendant', 'Selling')}</th>
+                        <th className="num">{t('Marge', 'Margin')}</th><th className="num">{t('Mise en route', 'Set-up')}</th>
+                        {kind === 'external' && <th>{t('Fournisseur', 'Supplier')}</th>}
+                        <th />
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {ops.map((r) => (
+                        <tr key={r.id}>
+                          <td>{r.name}{r.active === false && <span className="badge" style={{ marginLeft: 8 }}>{t('Inactif', 'Inactive')}</span>}</td>
+                          <td>{t(UNIT_LABEL[r.unit])}</td>
+                          <td className="num">{r.speed ? `${fmtNum(r.speed)} ${t(SPEED_UNIT[r.speedUnit ?? 'unit'])} / h` : '—'}</td>
+                          <td className="num">{r.crew ?? '—'}</td>
+                          <td className="num">{r.costRate ? fmtMoney(r.costRate) : '—'}</td>
+                          <td className="num">{fmtMoney(r.rate)}</td>
+                          <td className="num">
+                            {(() => {
+                              const m = marginOf(r);
+                              if (!m) return '—';
+                              return (
+                                <span className={`badge ${m.pct < 0 ? 'badge-err' : m.pct < 20 ? 'badge-warn' : 'badge-ok'}`} title={fmtMoney(m.amount)}>
+                                  {fmtNum(m.pct, 0)} %
+                                </span>
+                              );
+                            })()}
+                            {marginOf(r) && <div className="faint small">{fmtMoney(marginOf(r)!.amount)}</div>}
+                          </td>
+                          <td className="num">{fmtMoney(r.setup)}</td>
+                          {kind === 'external' && <td>{r.supplier || '—'}</td>}
+                          <td className="num" style={{ whiteSpace: 'nowrap' }}>
+                            {manage && (
+                              <>
+                                <button className="btn btn-ghost btn-icon btn-sm" aria-label={t('Modifier', 'Edit')} onClick={() => setEdit(r)}><Pencil size={15} /></button>
+                                <button className="btn btn-ghost btn-icon btn-sm" aria-label={t('Supprimer', 'Delete')} onClick={() => remove(r)}><Trash2 size={15} /></button>
+                              </>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  {machines.length > 0 && (
+                    <>
+                      <div className="eyebrow" style={{ margin: '12px 0 6px' }}>{t('Machines de cette famille (presses)', 'Machines in this family (presses)')}</div>
+                      <table className="table">
+                        <thead><tr><th>{t('Machine', 'Machine')}</th><th>{t('Procédé', 'Process')}</th><th>{t('Feuille max. (po)', 'Max sheet (in)')}</th></tr></thead>
+                        <tbody>
+                          {machines.map((m) => (
+                            <tr key={m.id}><td>{m.name}</td><td>{m.process}</td><td>{m.maxHeightIn && m.maxWidthIn ? `${m.maxHeightIn} × ${m.maxWidthIn}` : '—'}</td></tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </>
+                  )}
+                </div>
+              </details>
+            );
+          })}
+        </div>
+      ) : (
+        <Empty icon={null} title={t('Aucune opération', 'No operations')} />
+      )}
+      <OperationEditor
+        value={edit}
+        isNew={!!edit && !rows.some((r) => r.id === edit.id)}
+        onChange={setEdit}
+        onSave={save}
+        onClose={() => setEdit(null)}
+        onDelete={async () => {
+          if (!edit) return;
+          await remove(edit);
+          setEdit(null);
+        }}
+        onDuplicate={() => edit && setEdit({ ...edit, id: uid('op_'), name: `${edit.name} (${t('copie', 'copy')})` })}
+      />
+    </div>
+  );
+}
 export function ProductsTab() {
   const { t, fmtMoney } = useI18n();
   return (

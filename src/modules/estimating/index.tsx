@@ -28,7 +28,7 @@ export const estimatingModule: ModuleDef = {
   name: { fr: 'Estimation', en: 'Estimating' },
   tagline: { fr: 'Prix des emballages sur mesure', en: 'Custom packaging pricing' },
   icon: Ruler,
-  accent: '#2e9e5b',
+  accent: '#da291c',
   entryPermission: 'estimating.access',
   permissions: [
     { key: 'estimating.access', label: { fr: 'Accéder au module', en: 'Access module' } },

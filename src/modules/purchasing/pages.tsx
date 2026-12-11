@@ -1,0 +1,395 @@
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { CheckCircle2, ClipboardList, FileText, PackageCheck, Plus, Search, ShoppingCart, Trash2, XCircle, Clock } from 'lucide-react';
+import { useAuth } from '@/auth/AuthContext';
+import { uid, useCollection } from '@/data/db';
+import { logAudit } from '@/data/stores';
+import { useUserName } from '@/data/hooks';
+import { useI18n } from '@/i18n';
+import { Page } from '@/components/Page';
+import { Can, Empty, Modal, PageHeader, useToast } from '@/components/ui';
+import {
+  PO_STATUS, PRIORITIES, REQ_STATUS, UNITS, ensurePurchasingSeeded, lineTotal, linesTotal, nextPoNo, nextReqNo, purchaseOrders, requisitions,
+  type PoStatus, type PurLine, type PurchaseOrder, type Priority, type ReqStatus, type Requisition,
+} from './store';
+
+const TONE_CLASS = { neutral: '', info: 'badge-info', ok: 'badge-ok', err: 'badge-err', accent: 'badge-accent' } as const;
+
+function useSeeded() {
+  useEffect(() => {
+    void ensurePurchasingSeeded();
+  }, []);
+}
+
+function ReqBadge({ status }: { status: ReqStatus }) {
+  const { t } = useI18n();
+  const s = REQ_STATUS.find((x) => x.key === status)!;
+  return <span className={`badge ${TONE_CLASS[s.tone]}`}>{t(s.label)}</span>;
+}
+
+/* ------------------------------ Overview ------------------------------ */
+export function PurchasingOverview() {
+  useSeeded();
+  const { t, fmtMoney, fmtDate } = useI18n();
+  const userName = useUserName();
+  const { rows: reqs } = useCollection(requisitions);
+  const { rows: pos } = useCollection(purchaseOrders);
+  const toApprove = reqs.filter((r) => r.status === 'submitted');
+  const toOrder = reqs.filter((r) => r.status === 'approved');
+  const open = pos.filter((p) => p.status === 'open');
+  const today = new Date().toISOString().slice(0, 10);
+  const late = open.filter((p) => p.expectedAt.slice(0, 10) < today);
+  const openValue = open.reduce((s, p) => s + linesTotal(p.lines), 0);
+
+  const kpi = (to: string, label: string, value: string, hint: string, icon: ReactNode, tone = 'accent') => (
+    <Link to={to} className="card kpi">
+      <div className="kpi-top"><span className="kpi-label">{label}</span><span className={`kpi-icon ${tone}`}>{icon}</span></div>
+      <div className="kpi-value">{value}</div>
+      <div className="kpi-hint">{hint}</div>
+    </Link>
+  );
+
+  return (
+    <Page>
+      <PageHeader eyebrow={t('Achats', 'Purchasing')} title={t('Achats et réquisitions', 'Purchasing and requisitions')} subtitle={t('De la demande d’achat à la commande fournisseur.', 'From the purchase request to the supplier order.')} />
+      <div className="kpis">
+        {kpi('/purchasing/requisitions?status=submitted', t('À approuver', 'To approve'), String(toApprove.length), t('réquisitions en attente', 'requisitions waiting'), <Clock size={16} />, toApprove.length ? 'warn' : 'accent')}
+        {kpi('/purchasing/requisitions?status=approved', t('À commander', 'To order'), String(toOrder.length), t('approuvées, sans commande', 'approved, not ordered yet'), <ClipboardList size={16} />)}
+        {kpi('/purchasing/orders', t('Commandes ouvertes', 'Open orders'), String(open.length), fmtMoney(openValue), <ShoppingCart size={16} />)}
+        {kpi('/purchasing/orders', t('En retard', 'Late'), String(late.length), t('livraison dépassée', 'delivery overdue'), <PackageCheck size={16} />, late.length ? 'err' : 'ok')}
+      </div>
+      <div className="card">
+        <div className="card-head"><h3>{t('Réquisitions à approuver', 'Requisitions to approve')}</h3></div>
+        {toApprove.length ? (
+          <div className="table-wrap">
+            <table className="table">
+              <thead><tr><th>No</th><th>{t('Titre', 'Title')}</th><th>{t('Demandeur', 'Requester')}</th><th>{t('Requis le', 'Needed by')}</th><th className="num">{t('Estimé', 'Estimate')}</th></tr></thead>
+              <tbody>
+                {toApprove.map((r) => (
+                  <tr key={r.id}>
+                    <td className="mono"><Link to={`/purchasing/requisitions?open=${r.id}`}>{r.no}</Link></td>
+                    <td>{r.title}</td>
+                    <td className="muted">{r.requesterId ? userName(r.requesterId) : '—'}</td>
+                    <td className="muted">{fmtDate(r.neededBy)}</td>
+                    <td className="num">{fmtMoney(linesTotal(r.lines))}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <Empty icon={<CheckCircle2 size={36} />} title={t('Rien à approuver', 'Nothing to approve')} />
+        )}
+      </div>
+    </Page>
+  );
+}
+
+/* ----------------------------- Requisitions ----------------------------- */
+const blankLine = (): PurLine => ({ id: uid('l'), description: '', qty: 1, unit: 'unité', unitPrice: 0 });
+
+function RequisitionEditor({ req, onClose }: { req: Requisition | null; onClose: () => void }) {
+  const { t, fmtMoney } = useI18n();
+  const { user, can } = useAuth();
+  const toast = useToast();
+  const nav = useNavigate();
+  const userName = useUserName();
+  const [f, setF] = useState<Requisition | null>(null);
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    setNote('');
+    setF(req ? { ...req, lines: req.lines.map((l) => ({ ...l })) } : null);
+  }, [req]);
+  if (!f) return null;
+
+  const isNew = !req?.createdAt;
+  const editable = f.status === 'draft' || f.status === 'rejected';
+  const set = (patch: Partial<Requisition>) => setF({ ...f, ...patch });
+  const setLine = (id: string, patch: Partial<PurLine>) => set({ lines: f.lines.map((l) => (l.id === id ? { ...l, ...patch } : l)) });
+  const valid = f.title.trim() && f.lines.length > 0 && f.lines.every((l) => l.description.trim() && l.qty > 0);
+
+  const save = async (status: ReqStatus, extra: Partial<Requisition> = {}, msg?: string) => {
+    setBusy(true);
+    try {
+      const row: Requisition = { ...f, ...extra, status, updatedAt: new Date().toISOString() };
+      if (isNew) {
+        row.no = await nextReqNo();
+        row.createdAt = row.updatedAt;
+        await requisitions.insert(row);
+      } else {
+        await requisitions.update(row.id, row);
+      }
+      if (user) await logAudit(user.id, `purchasing.requisition.${status}`, `${row.no} ${row.title}`);
+      toast(msg ?? t('Réquisition enregistrée', 'Requisition saved'));
+      onClose();
+    } catch {
+      toast(t('Enregistrement impossible.', 'Could not save.'), 'err');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const createPo = async () => {
+    setBusy(true);
+    try {
+      const at = new Date();
+      const po: PurchaseOrder = {
+        id: uid('po'), no: await nextPoNo(), requisitionId: f.id, supplier: f.supplier, status: 'open',
+        lines: f.lines.map((l) => ({ ...l })), orderedAt: at.toISOString(), expectedAt: f.neededBy || at.toISOString().slice(0, 10), notes: f.notes, createdBy: user?.id ?? '',
+      };
+      await purchaseOrders.insert(po);
+      await requisitions.update(f.id, { status: 'ordered', poId: po.id, updatedAt: at.toISOString() });
+      if (user) await logAudit(user.id, 'purchasing.order.create', `${po.no} ${po.supplier}`);
+      toast(t(`Commande ${po.no} créée`, `Order ${po.no} created`));
+      onClose();
+      nav('/purchasing/orders');
+    } catch {
+      toast(t('Création impossible.', 'Could not create.'), 'err');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const total = linesTotal(f.lines);
+  const footer = (
+    <>
+      <button className="btn" onClick={onClose}>{t('Fermer', 'Close')}</button>
+      {editable && <button className="btn" disabled={busy || !f.title.trim()} onClick={() => save('draft')}>{t('Enregistrer le brouillon', 'Save draft')}</button>}
+      {editable && <button className="btn btn-primary" disabled={busy || !valid} onClick={() => save('submitted', { decisionNote: undefined }, t('Réquisition soumise', 'Requisition submitted'))}>{t('Soumettre pour approbation', 'Submit for approval')}</button>}
+      {f.status === 'submitted' && can('purchasing.approve') && (
+        <>
+          <button className="btn" disabled={busy} onClick={() => save('rejected', { decisionNote: note, decidedBy: user?.id }, t('Réquisition refusée', 'Requisition rejected'))}><XCircle size={15} /> {t('Refuser', 'Reject')}</button>
+          <button className="btn btn-primary" disabled={busy} onClick={() => save('approved', { decisionNote: note, decidedBy: user?.id }, t('Réquisition approuvée', 'Requisition approved'))}><CheckCircle2 size={15} /> {t('Approuver', 'Approve')}</button>
+        </>
+      )}
+      {f.status === 'approved' && can('purchasing.order') && (
+        <button className="btn btn-primary" disabled={busy || !f.supplier.trim()} title={f.supplier.trim() ? '' : t('Indiquez un fournisseur', 'Enter a supplier')} onClick={createPo}><ShoppingCart size={15} /> {t('Créer la commande d’achat', 'Create purchase order')}</button>
+      )}
+    </>
+  );
+
+  return (
+    <Modal open onClose={onClose} wide title={isNew ? t('Nouvelle réquisition', 'New requisition') : `${f.no} — ${f.title}`} footer={footer}>
+      <fieldset disabled={!editable} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+        <div className="grid-2" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
+          <label className="field" style={{ gridColumn: '1 / -1' }}>{t('Titre', 'Title')}<input className="input" value={f.title} onChange={(e) => set({ title: e.target.value })} placeholder={t('Ex. : Carton SBS pour la soumission S26-0003', 'E.g. SBS board for quote S26-0003')} /></label>
+          <label className="field">{t('Département', 'Department')}<input className="input" value={f.department} onChange={(e) => set({ department: e.target.value })} /></label>
+          <label className="field">{t('Fournisseur suggéré', 'Suggested supplier')}<input className="input" value={f.supplier} onChange={(e) => set({ supplier: e.target.value })} /></label>
+          <label className="field">{t('Requis le', 'Needed by')}<input className="input" type="date" value={f.neededBy} onChange={(e) => set({ neededBy: e.target.value })} /></label>
+          <label className="field">{t('Priorité', 'Priority')}
+            <select className="input" value={f.priority} onChange={(e) => set({ priority: e.target.value as Priority })}>
+              {PRIORITIES.map((p) => <option key={p.key} value={p.key}>{t(p.label)}</option>)}
+            </select>
+          </label>
+        </div>
+        <h4 style={{ margin: '18px 0 8px' }}>{t('Articles demandés', 'Requested items')}</h4>
+        <div className="table-wrap">
+          <table className="table">
+            <thead><tr><th>{t('Description', 'Description')}</th><th style={{ width: 90 }}>{t('Qté', 'Qty')}</th><th style={{ width: 120 }}>{t('Unité', 'Unit')}</th><th style={{ width: 120 }}>{t('Prix estimé', 'Est. price')}</th><th className="num" style={{ width: 110 }}>{t('Total', 'Total')}</th><th style={{ width: 40 }} /></tr></thead>
+            <tbody>
+              {f.lines.map((l) => (
+                <tr key={l.id}>
+                  <td><input className="input" aria-label={t('Description', 'Description')} value={l.description} onChange={(e) => setLine(l.id, { description: e.target.value })} /></td>
+                  <td><input className="input" type="number" min={0} aria-label={t('Quantité', 'Quantity')} value={l.qty} onChange={(e) => setLine(l.id, { qty: Number(e.target.value) })} /></td>
+                  <td><select className="input" aria-label={t('Unité', 'Unit')} value={l.unit} onChange={(e) => setLine(l.id, { unit: e.target.value })}>{[...new Set([...UNITS, l.unit])].map((u) => <option key={u}>{u}</option>)}</select></td>
+                  <td><input className="input" type="number" min={0} step="0.01" aria-label={t('Prix estimé', 'Estimated price')} value={l.unitPrice} onChange={(e) => setLine(l.id, { unitPrice: Number(e.target.value) })} /></td>
+                  <td className="num">{fmtMoney(lineTotal(l))}</td>
+                  <td>{editable && f.lines.length > 1 && <button className="btn btn-ghost btn-icon btn-sm" aria-label={t('Retirer la ligne', 'Remove line')} onClick={() => set({ lines: f.lines.filter((x) => x.id !== l.id) })}><Trash2 size={15} /></button>}</td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot><tr><td colSpan={4} className="num"><strong>{t('Total estimé', 'Estimated total')}</strong></td><td className="num"><strong>{fmtMoney(total)}</strong></td><td /></tr></tfoot>
+          </table>
+        </div>
+        {editable && <button className="btn btn-sm" style={{ marginTop: 8 }} onClick={() => set({ lines: [...f.lines, blankLine()] })}><Plus size={14} /> {t('Ajouter un article', 'Add an item')}</button>}
+        <label className="field" style={{ marginTop: 14, display: 'block' }}>{t('Notes', 'Notes')}<textarea className="input" rows={2} value={f.notes} onChange={(e) => set({ notes: e.target.value })} /></label>
+      </fieldset>
+      {!isNew && (
+        <p className="small muted" style={{ marginTop: 12 }}>
+          {t('Demandeur', 'Requester')} : {f.requesterId ? userName(f.requesterId) : '—'} · <ReqBadge status={f.status} />
+          {f.decisionNote ? <> · {t('Décision', 'Decision')} : « {f.decisionNote} »{f.decidedBy ? ` (${userName(f.decidedBy)})` : ''}</> : null}
+        </p>
+      )}
+      {f.status === 'submitted' && can('purchasing.approve') && (
+        <label className="field" style={{ display: 'block', marginTop: 10 }}>{t('Note de décision (facultative)', 'Decision note (optional)')}<input className="input" value={note} onChange={(e) => setNote(e.target.value)} /></label>
+      )}
+    </Modal>
+  );
+}
+
+export function Requisitions() {
+  useSeeded();
+  const { t, fmtDate, fmtMoney } = useI18n();
+  const { user } = useAuth();
+  const userName = useUserName();
+  const nav = useNavigate();
+  const { rows } = useCollection(requisitions);
+  const params = new URLSearchParams(window.location.search);
+  const [filter, setFilter] = useState<ReqStatus | 'all'>((params.get('status') as ReqStatus | null) ?? 'all');
+  const [q, setQ] = useState('');
+  const [editing, setEditing] = useState<Requisition | null>(null);
+  const openId = params.get('open');
+
+  useEffect(() => {
+    if (openId) {
+      const r = rows.find((x) => x.id === openId);
+      if (r) {
+        setEditing(r);
+        nav('/purchasing/requisitions', { replace: true });
+      }
+    }
+  }, [openId, rows, nav]);
+
+  const filtered = useMemo(() => {
+    const s = q.toLowerCase();
+    return rows
+      .filter((r) => filter === 'all' || r.status === filter)
+      .filter((r) => !s || [r.no, r.title, r.supplier, r.department].some((v) => v.toLowerCase().includes(s)))
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  }, [rows, filter, q]);
+
+  const blank = (): Requisition => ({
+    id: uid('rq'), no: '', title: '', requesterId: user?.id ?? '', department: '', neededBy: '', priority: 'normal', status: 'draft',
+    supplier: '', lines: [blankLine()], notes: '', createdAt: '', updatedAt: '',
+  });
+
+  return (
+    <Page>
+      <PageHeader
+        eyebrow={t('Achats', 'Purchasing')}
+        title={t('Réquisitions', 'Requisitions')}
+        actions={<Can permission="purchasing.requisition"><button className="btn btn-primary" onClick={() => setEditing(blank())}><Plus size={16} /> {t('Nouvelle réquisition', 'New requisition')}</button></Can>}
+      />
+      <div className="row row-wrap" style={{ marginBottom: 16 }}>
+        <div className="tabs" role="tablist" style={{ marginBottom: 0, borderBottom: 'none' }}>
+          {(['all', ...REQ_STATUS.map((s) => s.key)] as const).map((k) => (
+            <button key={k} role="tab" aria-selected={filter === k} className={`tab ${filter === k ? 'active' : ''}`} onClick={() => setFilter(k)}>
+              {k === 'all' ? t('Toutes', 'All') : t(REQ_STATUS.find((s) => s.key === k)!.label)}
+              <span className="faint small" style={{ marginLeft: 6 }}>{rows.filter((r) => k === 'all' || r.status === k).length}</span>
+            </button>
+          ))}
+        </div>
+        <span className="spacer" />
+        <div style={{ position: 'relative', width: 280 }}>
+          <Search size={16} style={{ position: 'absolute', left: 10, top: 11, color: 'var(--text-3)' }} />
+          <input className="input" style={{ paddingLeft: 34 }} placeholder={t('No, titre, fournisseur…', 'No., title, supplier…')} value={q} onChange={(e) => setQ(e.target.value)} aria-label={t('Recherche', 'Search')} />
+        </div>
+      </div>
+      <div className="card">
+        {filtered.length ? (
+          <div className="table-wrap">
+            <table className="table">
+              <thead><tr><th>No</th><th>{t('Titre', 'Title')}</th><th>{t('Demandeur', 'Requester')}</th><th>{t('Fournisseur', 'Supplier')}</th><th>{t('Requis le', 'Needed by')}</th><th>{t('Priorité', 'Priority')}</th><th>{t('Statut', 'Status')}</th><th className="num">{t('Estimé', 'Estimate')}</th></tr></thead>
+              <tbody>
+                {filtered.map((r) => (
+                  <tr key={r.id} className="clickable" onClick={() => setEditing(r)}>
+                    <td className="mono">{r.no}</td>
+                    <td>{r.title}<div className="faint small">{r.department}</div></td>
+                    <td className="muted small">{r.requesterId ? userName(r.requesterId) : '—'}</td>
+                    <td className="muted">{r.supplier || '—'}</td>
+                    <td className="muted">{r.neededBy ? fmtDate(r.neededBy) : '—'}</td>
+                    <td>{r.priority === 'urgent' ? <span className="badge badge-err">{t(PRIORITIES[2].label)}</span> : <span className="muted small">{t(PRIORITIES.find((p) => p.key === r.priority)!.label)}</span>}</td>
+                    <td><ReqBadge status={r.status} /></td>
+                    <td className="num">{fmtMoney(linesTotal(r.lines))}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <Empty icon={<ClipboardList size={36} />} title={t('Aucune réquisition', 'No requisitions')} />
+        )}
+      </div>
+      <RequisitionEditor req={editing} onClose={() => setEditing(null)} />
+    </Page>
+  );
+}
+
+/* ------------------------------- Orders ------------------------------- */
+export function Orders() {
+  useSeeded();
+  const { t, fmtDate, fmtMoney } = useI18n();
+  const toast = useToast();
+  const { user, can } = useAuth();
+  const { rows } = useCollection(purchaseOrders);
+  const { rows: reqs } = useCollection(requisitions);
+  const [open, setOpen] = useState<PurchaseOrder | null>(null);
+  const today = new Date().toISOString().slice(0, 10);
+  const sorted = useMemo(() => [...rows].sort((a, b) => b.orderedAt.localeCompare(a.orderedAt)), [rows]);
+
+  const setStatus = async (po: PurchaseOrder, status: PoStatus) => {
+    await purchaseOrders.update(po.id, { status });
+    if (user) await logAudit(user.id, `purchasing.order.${status}`, `${po.no} ${po.supplier}`);
+    toast(t('Commande mise à jour', 'Order updated'));
+    setOpen(null);
+  };
+
+  return (
+    <Page>
+      <PageHeader eyebrow={t('Achats', 'Purchasing')} title={t('Commandes d’achat', 'Purchase orders')} subtitle={t('Les commandes se créent à partir d’une réquisition approuvée.', 'Orders are created from an approved requisition.')} />
+      <div className="card">
+        {sorted.length ? (
+          <div className="table-wrap">
+            <table className="table">
+              <thead><tr><th>No</th><th>{t('Fournisseur', 'Supplier')}</th><th>{t('Réquisition', 'Requisition')}</th><th>{t('Commandée le', 'Ordered')}</th><th>{t('Livraison prévue', 'Expected')}</th><th>{t('Statut', 'Status')}</th><th className="num">{t('Total', 'Total')}</th></tr></thead>
+              <tbody>
+                {sorted.map((p) => {
+                  const late = p.status === 'open' && p.expectedAt.slice(0, 10) < today;
+                  return (
+                    <tr key={p.id} className="clickable" onClick={() => setOpen(p)}>
+                      <td className="mono">{p.no}</td>
+                      <td>{p.supplier}</td>
+                      <td className="mono muted">{reqs.find((r) => r.id === p.requisitionId)?.no ?? '—'}</td>
+                      <td className="muted">{fmtDate(p.orderedAt)}</td>
+                      <td className="muted">{fmtDate(p.expectedAt)}{late && <span className="badge badge-err" style={{ marginLeft: 6 }}>{t('En retard', 'Late')}</span>}</td>
+                      <td><span className={`badge ${p.status === 'received' ? 'badge-ok' : p.status === 'cancelled' ? 'badge-err' : 'badge-info'}`}>{t(PO_STATUS.find((s) => s.key === p.status)!.label)}</span></td>
+                      <td className="num">{fmtMoney(linesTotal(p.lines))}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <Empty icon={<FileText size={36} />} title={t('Aucune commande', 'No orders')} />
+        )}
+      </div>
+      <Modal
+        open={!!open}
+        onClose={() => setOpen(null)}
+        wide
+        title={open ? `${open.no} — ${open.supplier}` : ''}
+        footer={open && (
+          <>
+            <button className="btn" onClick={() => setOpen(null)}>{t('Fermer', 'Close')}</button>
+            {open.status === 'open' && can('purchasing.order') && (
+              <>
+                <button className="btn" onClick={() => void setStatus(open, 'cancelled')}>{t('Annuler la commande', 'Cancel order')}</button>
+                <button className="btn btn-primary" onClick={() => void setStatus(open, 'received')}><PackageCheck size={15} /> {t('Marquer comme reçue', 'Mark as received')}</button>
+              </>
+            )}
+          </>
+        )}
+      >
+        {open && (
+          <>
+            <div className="table-wrap">
+              <table className="table">
+                <thead><tr><th>{t('Description', 'Description')}</th><th className="num">{t('Qté', 'Qty')}</th><th>{t('Unité', 'Unit')}</th><th className="num">{t('Prix', 'Price')}</th><th className="num">{t('Total', 'Total')}</th></tr></thead>
+                <tbody>
+                  {open.lines.map((l) => (
+                    <tr key={l.id}><td>{l.description}</td><td className="num">{l.qty}</td><td>{l.unit}</td><td className="num">{fmtMoney(l.unitPrice)}</td><td className="num">{fmtMoney(lineTotal(l))}</td></tr>
+                  ))}
+                </tbody>
+                <tfoot><tr><td colSpan={4} className="num"><strong>{t('Total', 'Total')}</strong></td><td className="num"><strong>{fmtMoney(linesTotal(open.lines))}</strong></td></tr></tfoot>
+              </table>
+            </div>
+            {open.notes && <p className="small muted" style={{ marginTop: 10 }}>{open.notes}</p>}
+          </>
+        )}
+      </Modal>
+    </Page>
+  );
+}

@@ -1,13 +1,45 @@
 import { useState, type CSSProperties, type ReactNode } from 'react';
-import { FileText } from 'lucide-react';
+import { ChevronDown, ChevronRight, FileText } from 'lucide-react';
 import { fileUrl } from '@/modules/sales/stores';
 import { useI18n } from '@/i18n';
 
+/** Folded / open state of a section, remembered on this computer (key = the section's id). */
+export function useFold(id: string): [boolean, () => void] {
+  const key = `imago:ui:est-fold:${id}`;
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem(key) === '1');
+  const toggle = () =>
+    setCollapsed((c) => {
+      localStorage.setItem(key, c ? '0' : '1');
+      return !c;
+    });
+  return [collapsed, toggle];
+}
+
+/** The red triangle that hides or shows a section. */
+export function FoldButton({ collapsed, onClick, controls, label }: { collapsed: boolean; onClick: () => void; controls: string; label: string }) {
+  const { t } = useI18n();
+  return (
+    <button
+      type="button"
+      className="est-fold"
+      aria-expanded={!collapsed}
+      aria-controls={controls}
+      aria-label={`${collapsed ? t('Afficher', 'Show') : t('Masquer', 'Hide')} ${label}`}
+      title={collapsed ? t('Afficher', 'Show') : t('Masquer', 'Hide')}
+      onClick={onClick}
+    >
+      {collapsed ? <ChevronRight size={22} strokeWidth={3} /> : <ChevronDown size={22} strokeWidth={3} />}
+    </button>
+  );
+}
+
 export function Section({ id, title, icon, badge, actions, children }: { id: string; title: string; icon: ReactNode; badge?: ReactNode; actions?: ReactNode; children: ReactNode }) {
+  const [collapsed, toggle] = useFold(id);
   return (
     <section id={id} className="card est-section">
       <div className="card-head">
         <h3 className="row" style={{ gap: 8 }}>
+          <FoldButton collapsed={collapsed} onClick={toggle} controls={`${id}-body`} label={title} />
           <span className="est-section-icon">{icon}</span>
           {title}
         </h3>
@@ -16,7 +48,8 @@ export function Section({ id, title, icon, badge, actions, children }: { id: str
           {actions}
         </div>
       </div>
-      <div className="card-pad">{children}</div>
+      {/* Hidden, not removed: what is typed inside stays. */}
+      <div className="card-pad" id={`${id}-body`} style={collapsed ? { display: 'none' } : undefined}>{children}</div>
     </section>
   );
 }
