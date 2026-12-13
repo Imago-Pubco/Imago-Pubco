@@ -495,7 +495,7 @@ export function apiRouter() {
   r.get('/config', (_req, res) => {
     res.json({
       integrations: {
-        businessCentral: config.bc.enabled ? { environment: config.bc.environment, postMode: config.bc.postMode } : null,
+        businessCentral: config.bc.enabled ? { environment: config.bc.environment, postMode: config.bc.postMode, readOnly: config.bc.readOnly } : null,
         mailbox: config.graph.enabled ? { address: config.graph.mailbox } : null,
         extraction: config.ai.enabled ? { model: config.ai.model } : null,
         o365: config.o365.enabled ? { clientId: config.o365.clientId } : null,

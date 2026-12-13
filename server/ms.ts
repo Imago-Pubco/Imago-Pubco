@@ -3,6 +3,8 @@ import { config } from './config.ts';
 
 const cache = new Map<string, { token: string; expiresAt: number }>();
 
+export const BC_READ_ONLY_MESSAGE = 'Business Central is connected read-only (BC_READ_ONLY): Imago cannot create or post anything in BC.';
+
 export class HttpError extends Error {
   status: number;
   body: string;
@@ -47,6 +49,11 @@ export async function msToken(scope: string, auth: MsAuth = config.ms): Promise<
 
 /** fetch() with a bearer token; throws HttpError with the response body on failure. */
 export async function msFetch(scope: string, url: string, init: RequestInit = {}, auth?: MsAuth): Promise<Response> {
+  // BC_READ_ONLY: every Business Central call goes through here, so a write can never reach BC, whatever code sends it.
+  const method = (init.method ?? 'GET').toUpperCase();
+  if (config.bc.readOnly && method !== 'GET' && method !== 'HEAD' && new URL(url).hostname.endsWith('businesscentral.dynamics.com')) {
+    throw new HttpError(403, BC_READ_ONLY_MESSAGE);
+  }
   const token = await msToken(scope, auth);
   const res = await fetch(url, {
     ...init,

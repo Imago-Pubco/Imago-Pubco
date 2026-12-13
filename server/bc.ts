@@ -5,7 +5,7 @@
 import type { BcInvoiceRow, BcSalesOrder, PoRecord } from '../src/modules/accounting/orders.ts';
 import type { BcPurchaseInvoice, BcPurchaseOrder, BcVendor, Invoice } from '../src/modules/accounting/types.ts';
 import { config } from './config.ts';
-import { HttpError, msFetch } from './ms.ts';
+import { BC_READ_ONLY_MESSAGE, HttpError, msFetch } from './ms.ts';
 
 const SCOPE = 'https://api.businesscentral.dynamics.com/.default';
 
@@ -25,6 +25,11 @@ async function get<T>(url: string): Promise<T> {
 
 export function assertBc() {
   if (!config.bc.enabled) throw new HttpError(503, 'Business Central is not configured on the server (.env).');
+}
+/** Refuses up front, before any read, when BC is read-only (msFetch also blocks every write as a backstop). */
+function assertBcWritable() {
+  assertBc();
+  if (config.bc.readOnly) throw new HttpError(403, BC_READ_ONLY_MESSAGE);
 }
 
 /* ---------- raw BC shapes (subset) ---------- */
@@ -137,7 +142,7 @@ export async function getPurchaseOrder(no: string): Promise<BcPurchaseOrder | un
  * when BC_POST_MODE=post, posts it.
  */
 export async function createPurchaseInvoice(inv: Invoice): Promise<BcPurchaseInvoice> {
-  assertBc();
+  assertBcWritable();
   const po = await getPurchaseOrder(inv.poNo);
   const vendorNo = inv.vendorNo ?? po?.vendorNo;
   if (!vendorNo) throw new HttpError(400, 'Vendor number unknown: link the invoice to a BC vendor first.');
@@ -268,7 +273,7 @@ export async function findSalesOrderByCustomerPo(poNo: string): Promise<BcSalesO
 
 /** Customer PO to sales invoice: creates the invoice (and its lines) in BC; posts it when BC_POST_MODE=post. */
 export async function createSalesInvoice(po: PoRecord, order: BcSalesOrder): Promise<{ id: string; no: string }> {
-  assertBc();
+  assertBcWritable();
   const header = {
     customerNumber: order.customerNo,
     externalDocumentNumber: po.poNo,

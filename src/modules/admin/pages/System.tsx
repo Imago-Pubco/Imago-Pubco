@@ -8,7 +8,7 @@ import { UpdateCard } from './UpdateCard';
 
 interface ServerConfig {
   integrations: {
-    businessCentral: { environment: string; postMode: 'draft' | 'post' } | null;
+    businessCentral: { environment: string; postMode: 'draft' | 'post'; readOnly?: boolean } | null;
     mailbox: { address: string } | null;
     extraction: { model: string } | null;
     smtp?: { from: string; host: string } | null;
@@ -117,7 +117,9 @@ function ServerSystem() {
             {i?.businessCentral && (
               <div className="faint small">
                 {i.businessCentral.environment} ·{' '}
-                {i.businessCentral.postMode === 'post'
+                {i.businessCentral.readOnly
+                  ? t('lecture seule — rien n’est créé ni comptabilisé dans BC', 'read-only — nothing is created or posted in BC')
+                  : i.businessCentral.postMode === 'post'
                   ? t('les factures sont comptabilisées', 'invoices are posted')
                   : t('les factures sont créées en brouillon', 'invoices are created as drafts')}
               </div>
