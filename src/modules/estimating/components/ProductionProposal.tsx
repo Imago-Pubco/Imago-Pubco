@@ -34,15 +34,21 @@ export function ProductionProposal({ item, seeCosts, editable, onChange, onClose
   const material = mats.find((m) => m.id === item.spec.materialId);
   const qty = item.production?.qty ?? item.quantity ?? item.quantities[0] ?? 0;
   const base = useMemo(() => withdrawProposal(item), [item]);
-  const proposal = useMemo(() => proposeProduction(base, presses, defs), [base, presses, defs]);
+  const proposal = useMemo(() => proposeProduction(base, presses, defs, settings, material), [base, presses, defs, settings, material]);
 
-  /** Which extra steps are on, and the hours of each. Everything the shop does itself or subcontracts, apart from what the base budget already counts. */
+  /** Which steps are on, and the hours of each. Ticked by default: every step of the catalog that has a rate. The estimator ticks or unticks the rest. */
   const [chosen, setChosen] = useState<Record<string, number>>({});
   useEffect(() => {
-    setChosen(Object.fromEntries(proposal.steps.filter((s) => !s.covered && s.def).map((s) => [s.key, s.amount])));
+    setChosen(Object.fromEntries(proposal.steps.filter((s) => s.suggested && s.def).map((s) => [s.key, s.amount])));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [proposal.steps.map((s) => `${s.key}:${s.def?.id ?? ''}`).join(',')]);
 
+  // The budget this selection gives, live, against the budget without the template.
+  const beforeP = useMemo(() => itemChosenPrice(base, material, settings), [base, material, settings]);
+  const preview = useMemo(
+    () => itemChosenPrice(applyProposal(base, proposal, chosen, blankComponent, { qty, unit: 0, total: 0 }, ''), material, settings),
+    [base, proposal, chosen, material, settings, qty],
+  );
   const prod = item.production;
   const press = presses.find((p) => p.id === prod?.pressId);
   const after = itemChosenPrice(item, material, settings);
@@ -83,7 +89,7 @@ export function ProductionProposal({ item, seeCosts, editable, onChange, onClose
 
         {!prod && (
           <>
-            <p className="muted pp-intro">{t('Voici comment chiffrer la soumission de cet item, d’après sa configuration et les machines du catalogue. Rien ne change tant que tu n’appliques pas la proposition.', 'This is how to price the quote for this item, from its configuration and the machines in the catalog. Nothing changes until you apply the proposal.')}</p>
+            <p className="muted pp-intro">{t('Soumission presque complète, construite avec les opérations de ton catalogue d’après la configuration de l’item. Vérifie, coche ou décoche, puis applique.', 'An almost complete quote built from your operations catalog and the item’s configuration. Review, tick or untick, then apply.')}</p>
             <div className="pp-press">
               <Printer size={18} />
               <div>
@@ -94,35 +100,53 @@ export function ProductionProposal({ item, seeCosts, editable, onChange, onClose
             <div className="pp-steps">
               {proposal.steps.map((s) => {
                 const on = s.key in chosen;
-                const op = toItemOperation(s, chosen[s.key] ?? s.amount);
+                const amount = chosen[s.key] ?? s.amount;
+                const op = toItemOperation(s, amount);
+                const cost = op ? opCost(op, qty) : 0;
+                const unpriced = !!s.def && !s.suggested;
                 return (
-                  <div key={s.key} className={`pp-step ${s.covered ? 'covered' : ''}`}>
+                  <div key={s.key} className={`pp-step ${on ? 'on' : ''}`}>
                     <label className="pp-check">
-                      <input type="checkbox" checked={s.covered || on} disabled={s.covered || !s.def || !editable} onChange={(e) => setChosen((x) => { const n = { ...x }; if (e.target.checked) n[s.key] = s.amount; else delete n[s.key]; return n; })} />
+                      <input type="checkbox" checked={on} disabled={!s.def || !editable} onChange={(e) => setChosen((x) => { const n = { ...x }; if (e.target.checked) n[s.key] = s.amount; else delete n[s.key]; return n; })} />
                     </label>
                     <div className="pp-main">
                       <strong>{t(s.label)}</strong>{' '}
                       <span className={`badge ${s.kind === 'external' ? 'badge-warn' : ''}`}>{s.kind === 'external' ? t('Sous-traitance', 'Subcontract') : t('Interne', 'In house')}</span>{' '}
-                      {s.covered && <span className="badge">{t('Inclus au budget', 'In the budget')}</span>}
+                      {s.def && <span className="badge">{s.def.name}</span>}{' '}
                       {!s.def && <span className="badge badge-warn">{t('Hors catalogue', 'Not in catalog')}</span>}
+                      {unpriced && <span className="badge badge-warn">{t('Taux à 0 $', 'Rate $0')}</span>}
                       <div className="faint small">{t(s.reason)}</div>
+                      {s.def && (
+                        <div className="faint small">
+                          {fmtMoney(s.def.rate)} / {t(s.def.unit === 'hour' ? { fr: 'heure', en: 'hour' } : s.def.unit === 'unit' ? { fr: 'pièce', en: 'piece' } : s.def.unit === 'thousand' ? { fr: '1 000', en: '1,000' } : { fr: 'forfait', en: 'flat' })}
+                          {s.def.setup ? ` + ${fmtMoney(s.def.setup)} ${t('de mise en route', 'set-up')}` : ''}
+                          {s.basis ? ` · ${t(s.basis)}` : ''}
+                          {s.replaces && seeCosts ? ` · ${t('remplace', 'replaces')} ${fmtMoney(s.baseCost)} ${t('du budget de base', 'of the base budget')}` : ''}
+                        </div>
+                      )}
+                      {unpriced && on && <div className="small" style={{ color: 'var(--danger, #c0392b)' }}>{t('Le catalogue n’a pas de taux pour cette opération : la cocher retire le coût de base sans le remplacer. Règle le taux dans Base de données → Opérations.', 'The catalog has no rate for this operation: ticking it removes the base cost without replacing it. Set the rate in Database → Operations.')}</div>}
                     </div>
-                    {!s.covered && s.def && on && (
+                    {s.def && (
                       <div className="pp-amt">
-                        {s.def.unit === 'hour' ? (
+                        {on && s.def.unit === 'hour' && !((s.def.speed ?? 0) > 0) ? (
                           <label className="row small" style={{ gap: 6 }}>
-                            <input className="input input-sm num" type="number" min={0} step="0.25" style={{ width: 70 }} value={chosen[s.key] ?? 0} onChange={(e) => setChosen((x) => ({ ...x, [s.key]: Math.max(0, +e.target.value || 0) }))} /> h
+                            <input className="input input-sm num" type="number" min={0} step="0.25" style={{ width: 70 }} disabled={!editable} value={amount} onChange={(e) => setChosen((x) => ({ ...x, [s.key]: Math.max(0, +e.target.value || 0) }))} /> h
                           </label>
-                        ) : <span className="faint small">× 1</span>}
-                        <strong className="num">{op ? money(opCost(op, qty)) : '—'}</strong>
+                        ) : on ? <span className="faint small">× {fmtNum(amount)}</span> : null}
+                        <strong className="num">{on ? money(cost) : '—'}</strong>
                       </div>
                     )}
                   </div>
                 );
               })}
             </div>
-            <p className="faint small">{t('Les heures sont des estimations de départ, à ajuster. Les taux viennent du catalogue des opérations (Estimation → Base de données) : un taux à 0 $ ne change pas le budget.', 'Hours are starting estimates to adjust. Rates come from the operations catalog: a $0 rate does not change the budget.')}</p>
-          </>
+            <div className="pp-budget pp-live">
+              <div><span className="faint small">{t('Budget sans gabarit', 'Budget without template')}</span><strong>{money(beforeP?.unitPrice ?? 0)}</strong><span className="faint small">{t('l’unité', 'per unit')}</span></div>
+              <span className="pp-arrow">→</span>
+              <div><span className="faint small">{t('Avec cette sélection', 'With this selection')}</span><strong>{money(preview?.unitPrice ?? 0)}</strong><span className="faint small">{t('l’unité', 'per unit')}</span></div>
+              <div className="pp-total"><span className="faint small">{t('Total', 'Total')}</span><strong>{money(beforeP?.price ?? 0)} → {money(preview?.price ?? 0)}</strong></div>
+            </div>
+            <p className="faint small">{t('Chaque ligne cochée prend la place de l’étape correspondante du budget de base, avec les taux, les mises en route et les vitesses de ton catalogue des opérations. Coche ou décoche ce que tu veux : le budget se recalcule. Rien n’est appliqué avant « Appliquer à l’item ».', 'Each ticked line takes the place of the matching step of the base budget, with the rates, set-ups and speeds of your operations catalog. Tick or untick anything: the budget recalculates. Nothing is applied until “Apply to the item”.')}</p>          </>
         )}
 
         {prod && (
@@ -139,7 +163,7 @@ export function ProductionProposal({ item, seeCosts, editable, onChange, onClose
               {added.length === 0 && !press && <li className="faint">{t('Aucun changement : tout est déjà compris dans le budget de base.', 'No change: everything is already in the base budget.')}</li>}
               {added.map((o) => (
                 <li key={o.id}>
-                  {t('Opération ajoutée', 'Operation added')} : <strong>{o.name}</strong> ({o.kind === 'external' ? t('sous-traitance', 'subcontract') : t('interne', 'in house')}{o.unit === 'hour' ? `, ${fmtNum(o.amount)} h` : ''}) — {money(opCost(o, qty))}
+                  {t('Opération ajoutée', 'Operation added')} : <strong>{o.name}</strong> ({o.kind === 'external' ? t('sous-traitance', 'subcontract') : t('interne', 'in house')}{o.unit === 'hour' ? `, ${fmtNum(o.amount, 2)} h` : ''}) — {money(opCost(o, qty))}
                 </li>
               ))}
             </ul>

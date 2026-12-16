@@ -7,7 +7,7 @@ import { useI18n } from '@/i18n';
 import { Modal, useToast } from '@/components/ui';
 import { estClients } from '../stores';
 import type { EstClient, Estimate } from '../types';
-import { ClientForm, Field, blankClient } from './ClientForm';
+import { ClientForm, blankClient } from './ClientForm';
 
 /** What the client gives us. */
 export const SUPPLIED_MATERIAL: { key: string; fr: string; en: string }[] = [
@@ -19,7 +19,7 @@ export const SUPPLIED_MATERIAL: { key: string; fr: string; en: string }[] = [
 ];
 
 /** ISO date-time -> value of a datetime-local input (local time, to the minute). */
-const toLocalInput = (iso: string) => {
+export const toLocalInput = (iso: string) => {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
   const p = (n: number) => String(n).padStart(2, '0');
@@ -27,8 +27,10 @@ const toLocalInput = (iso: string) => {
 };
 
 /**
- * Client block of an estimate. Typing searches the saved clients; a name that is not saved can be used once as it is,
- * or saved (with address, contacts and an optional Dynamics 365 sync request).
+ * Head of the quote, laid out like the shop's quote screen: "Vendu à", "Facturé à" and the date / language / number card.
+ * Typing in the client searches the saved clients; a name that is not saved can be used once as it is, or saved
+ * (with address, contacts and an optional Dynamics 365 sync request). The project, description and notes are in the
+ * Soumission block below.
  */
 export function ClientSection({ est, onChange, editable }: { est: Estimate; onChange: (patch: Partial<Estimate>) => void; editable: boolean }) {
   const { t } = useI18n();
@@ -66,6 +68,9 @@ export function ClientSection({ est, onChange, editable }: { est: Estimate; onCh
   };
 
   const contactOptions = saved?.contacts ?? [];
+  const billSame = est.billToSame !== false;
+  const address = saved ? [saved.street, [saved.city, saved.province, saved.postalCode].filter(Boolean).join(' '), saved.country].filter(Boolean) : [];
+  const activeUsers = allUsers.filter((u) => u.active);
 
   return (
     <section id="client" className="card est-section">
@@ -86,59 +91,65 @@ export function ClientSection({ est, onChange, editable }: { est: Estimate; onCh
       </div>
       <div className="card-pad" id="client-body" style={collapsed ? { display: 'none' } : undefined}>
         <fieldset disabled={!editable} className="est-fieldset">
-          <div className="form-grid">
-            <div className="field span-2 client-combo" style={{ position: 'relative' }}>
-              <span>{t('Client', 'Client')}</span>
-              <input
-                className="input"
-                value={est.customer}
-                placeholder={t('Tapez pour chercher ou entrer un nouveau client', 'Type to search or enter a new client')}
-                onChange={(e) => {
-                  onChange({ customer: e.target.value, clientId: undefined });
-                  setOpen(true);
-                }}
-                onFocus={() => {
-                  window.clearTimeout(blurTimer.current);
-                  setOpen(true);
-                }}
-                onBlur={() => {
-                  blurTimer.current = window.setTimeout(() => setOpen(false), 150);
-                }}
-                autoComplete="off"
-                role="combobox"
-                aria-expanded={open}
-                aria-autocomplete="list"
-              />
-              {open && editable && (matches.length > 0 || isNewName) && (
-                <div className="client-menu" role="listbox">
-                  {matches.map((c) => (
-                    <button key={c.id} type="button" role="option" aria-selected={c.id === est.clientId} className="client-opt" onMouseDown={(e) => e.preventDefault()} onClick={() => pick(c)}>
-                      <strong>{c.name}</strong>
-                      <span className="faint small">{[c.city, c.province].filter(Boolean).join(', ') || t('Aucune adresse', 'No address')}</span>
-                    </button>
-                  ))}
-                  {isNewName && (
-                    <div className="client-new">
-                      <div className="small">
-                        {t('« ', '“')}{est.customer.trim()}{t(' » n’est pas dans la liste.', '” is not in the list.')}
+          <div className="qh-cards">
+            {/* ---- Vendu à ---- */}
+            <div className="qh-card">
+              <div className="qh-label">{t('Vendu à', 'Sold to')}</div>
+              <div className="client-combo" style={{ position: 'relative' }}>
+                <input
+                  className="qh-input qh-name"
+                  value={est.customer}
+                  placeholder={t('Tapez pour chercher ou entrer un nouveau client', 'Type to search or enter a new client')}
+                  aria-label={t('Client', 'Client')}
+                  onChange={(e) => {
+                    onChange({ customer: e.target.value, clientId: undefined });
+                    setOpen(true);
+                  }}
+                  onFocus={() => {
+                    window.clearTimeout(blurTimer.current);
+                    setOpen(true);
+                  }}
+                  onBlur={() => {
+                    blurTimer.current = window.setTimeout(() => setOpen(false), 150);
+                  }}
+                  autoComplete="off"
+                  role="combobox"
+                  aria-expanded={open}
+                  aria-autocomplete="list"
+                />
+                {open && editable && (matches.length > 0 || isNewName) && (
+                  <div className="client-menu" role="listbox">
+                    {matches.map((c) => (
+                      <button key={c.id} type="button" role="option" aria-selected={c.id === est.clientId} className="client-opt" onMouseDown={(e) => e.preventDefault()} onClick={() => pick(c)}>
+                        <strong>{c.name}</strong>
+                        <span className="faint small">{[c.city, c.province].filter(Boolean).join(', ') || t('Aucune adresse', 'No address')}</span>
+                      </button>
+                    ))}
+                    {isNewName && (
+                      <div className="client-new">
+                        <div className="small">
+                          {t('« ', '“')}{est.customer.trim()}{t(' » n’est pas dans la liste.', '” is not in the list.')}
+                        </div>
+                        <div className="row row-wrap" style={{ gap: 8, marginTop: 6 }}>
+                          <button type="button" className="btn btn-sm" onMouseDown={(e) => e.preventDefault()} onClick={() => setOpen(false)}>
+                            {t('Utiliser une seule fois', 'Use once')}
+                          </button>
+                          <button type="button" className="btn btn-sm btn-primary" onMouseDown={(e) => e.preventDefault()} onClick={() => { setDraft(blankClient(est.customer.trim())); setOpen(false); }}>
+                            <BookmarkPlus size={14} /> {t('Enregistrer ce client…', 'Save this client…')}
+                          </button>
+                        </div>
                       </div>
-                      <div className="row row-wrap" style={{ gap: 8, marginTop: 6 }}>
-                        <button type="button" className="btn btn-sm" onMouseDown={(e) => e.preventDefault()} onClick={() => setOpen(false)}>
-                          {t('Utiliser une seule fois', 'Use once')}
-                        </button>
-                        <button type="button" className="btn btn-sm btn-primary" onMouseDown={(e) => e.preventDefault()} onClick={() => { setDraft(blankClient(est.customer.trim())); setOpen(false); }}>
-                          <BookmarkPlus size={14} /> {t('Enregistrer ce client…', 'Save this client…')}
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-            {contactOptions.length > 0 ? (
-              <Field label={t('Contact', 'Contact')}>
+                    )}
+                  </div>
+                )}
+              </div>
+              <div className="qh-address">
+                {address.length ? address.map((l, i) => <div key={i}>{l}</div>) : <span className="faint">{t('Adresse non enregistrée', 'No address saved')}</span>}
+              </div>
+              <div className="qh-label" style={{ marginTop: 10 }}>{t('Contact', 'Contact')}</div>
+              {contactOptions.length > 0 ? (
                 <select
-                  className="select"
+                  className="qh-input"
                   value={contactOptions.find((c) => c.name === est.contact)?.id ?? ''}
                   onChange={(e) => {
                     const c = contactOptions.find((x) => x.id === e.target.value);
@@ -150,63 +161,74 @@ export function ClientSection({ est, onChange, editable }: { est: Estimate; onCh
                     <option key={c.id} value={c.id}>{c.name}</option>
                   ))}
                 </select>
-              </Field>
-            ) : (
-              <Field label={t('Contact', 'Contact')}>
-                <input className="input" value={est.contact} onChange={(e) => onChange({ contact: e.target.value })} />
-              </Field>
-            )}
-            <Field label={t('Courriel', 'E-mail')}>
-              <input className="input" type="email" value={est.email} onChange={(e) => onChange({ email: e.target.value })} />
-            </Field>
-            <Field label={t('Nom du projet', 'Project name')} span={2}>
-              <input className="input" value={est.project} onChange={(e) => onChange({ project: e.target.value })} placeholder={t('Ex. : Coffret cadeau des fêtes', 'E.g. Holiday gift box')} />
-            </Field>
-            <Field label={t('Estimateur', 'Estimator')}>
-              <select className="select" value={est.ownerId} onChange={(e) => onChange({ ownerId: e.target.value })}>
-                {allUsers.filter((u) => u.active).map((u) => (
-                  <option key={u.id} value={u.id}>{u.displayName}</option>
-                ))}
-              </select>
-            </Field>
-            <Field label={t('Représentant', 'Representative')}>
-              <select className="select" value={est.representativeId ?? ''} onChange={(e) => onChange({ representativeId: e.target.value || undefined })}>
-                <option value="">—</option>
-                {allUsers.filter((u) => u.active).map((u) => (
-                  <option key={u.id} value={u.id}>{u.displayName}</option>
-                ))}
-              </select>
-            </Field>
-            <Field label={t('Date et heure de la demande', 'Request date and time')}>
-              <input className="input" type="datetime-local" value={toLocalInput(est.requestedAt ?? est.createdAt)} onChange={(e) => onChange({ requestedAt: e.target.value ? new Date(e.target.value).toISOString() : undefined })} />
-            </Field>
-            <Field label={t('Date requise', 'Due date')}>
-              <input className="input" type="date" value={est.dueDate} onChange={(e) => onChange({ dueDate: e.target.value })} />
-            </Field>
-            <Field label={t('Langue de la soumission', 'Quote language')}>
-              <select className="select" value={est.language ?? 'fr'} onChange={(e) => onChange({ language: e.target.value as 'fr' | 'en' })}>
-                <option value="fr">Français</option>
-                <option value="en">English</option>
-              </select>
-            </Field>
-            <Field label={t('Matériel fourni', 'Material supplied')}>
-              <select className="select" value={est.suppliedMaterial ?? ''} onChange={(e) => onChange({ suppliedMaterial: e.target.value || undefined })}>
-                <option value="">—</option>
-                {SUPPLIED_MATERIAL.map((m) => <option key={m.key} value={m.key}>{t(m.fr, m.en)}</option>)}
-              </select>
-            </Field>
-            <Field label={t('Description du projet', 'Project description')} span={3}>
-              <textarea className="input" rows={3} value={est.projectDescription ?? ''} onChange={(e) => onChange({ projectDescription: e.target.value })} placeholder={t('Ce que le client veut : produit, usage, contraintes, échéance…', 'What the client wants: product, use, constraints, deadline…')} />
-            </Field>
-            <Field label={t('Notes', 'Notes')} span={3}>
-              <textarea className="input" rows={3} value={est.quoteNotes ?? ''} onChange={(e) => onChange({ quoteNotes: e.target.value })} placeholder={t('Notes pour la soumission', 'Notes for the quote')} />
-            </Field>
+              ) : (
+                <input className="qh-input" value={est.contact} onChange={(e) => onChange({ contact: e.target.value })} />
+              )}
+              <input className="qh-input" style={{ marginTop: 6 }} type="email" value={est.email} placeholder={t('Courriel', 'E-mail')} aria-label={t('Courriel', 'E-mail')} onChange={(e) => onChange({ email: e.target.value })} />
+            </div>
+
+            {/* ---- Facturé à ---- */}
+            <div className="qh-card">
+              <div className="qh-label row" style={{ justifyContent: 'space-between' }}>
+                <span>{t('Facturé à', 'Billed to')}</span>
+                <label className="qh-same">
+                  <input type="checkbox" checked={billSame} onChange={(e) => onChange({ billToSame: e.target.checked })} /> {t('Même que Vendu à', 'Same as Sold to')}
+                </label>
+              </div>
+              {billSame ? (
+                <>
+                  <div className="qh-name qh-ro">{est.customer || '—'}</div>
+                  <div className="qh-address">{address.map((l, i) => <div key={i}>{l}</div>)}</div>
+                  <div className="qh-label" style={{ marginTop: 10 }}>{t('Contact', 'Contact')}</div>
+                  <div className="qh-ro">{est.contact || '—'}</div>
+                </>
+              ) : (
+                <>
+                  <input className="qh-input qh-name" value={est.billToCustomer ?? ''} placeholder={t('Nom du client à facturer', 'Client to bill')} onChange={(e) => onChange({ billToCustomer: e.target.value })} />
+                  <div className="qh-label" style={{ marginTop: 10 }}>{t('Contact', 'Contact')}</div>
+                  <input className="qh-input" value={est.billToContact ?? ''} onChange={(e) => onChange({ billToContact: e.target.value })} />
+                </>
+              )}
+            </div>
+
+            {/* ---- Date, langue, numéro, équipe ---- */}
+            <div className="qh-card qh-meta">
+              <div className="qh-meta-row">
+                <label>
+                  <span className="qh-label">{t('Date', 'Date')}</span>
+                  <input className="qh-input" type="datetime-local" value={toLocalInput(est.requestedAt ?? est.createdAt)} onChange={(e) => onChange({ requestedAt: e.target.value ? new Date(e.target.value).toISOString() : undefined })} />
+                </label>
+                <label>
+                  <span className="qh-label">{t('Langue', 'Language')}</span>
+                  <select className="qh-input" value={est.language ?? 'fr'} onChange={(e) => onChange({ language: e.target.value as 'fr' | 'en' })}>
+                    <option value="fr">Français</option>
+                    <option value="en">English</option>
+                  </select>
+                </label>
+                <div>
+                  <span className="qh-label qh-red">{t('Projet #', 'Project #')}</span>
+                  <div className="qh-num">{est.no || '—'}</div>
+                </div>
+              </div>
+              <label>
+                <span className="qh-label">{t('Estimateur', 'Estimator')}</span>
+                <select className="qh-input" value={est.ownerId} onChange={(e) => onChange({ ownerId: e.target.value })}>
+                  {activeUsers.map((u) => (
+                    <option key={u.id} value={u.id}>{u.displayName}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                <span className="qh-label">{t('Représentant', 'Representative')}</span>
+                <select className="qh-input" value={est.representativeId ?? ''} onChange={(e) => onChange({ representativeId: e.target.value || undefined })}>
+                  <option value="">—</option>
+                  {activeUsers.map((u) => (
+                    <option key={u.id} value={u.id}>{u.displayName}</option>
+                  ))}
+                </select>
+              </label>
+            </div>
           </div>
-          {saved && (saved.street || saved.city) && (
-            <p className="faint small" style={{ margin: '12px 0 0' }}>
-              {[saved.street, saved.city, saved.province, saved.postalCode, saved.country].filter(Boolean).join(', ')}
-            </p>
-          )}
         </fieldset>
       </div>
 

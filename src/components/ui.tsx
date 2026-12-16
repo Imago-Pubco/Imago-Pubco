@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { CheckCircle2, AlertTriangle, X, ShieldOff } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, AlertTriangle, X, ShieldOff } from 'lucide-react';
 import { useAuth } from '@/auth/AuthContext';
 import { useI18n } from '@/i18n';
 
@@ -38,6 +38,8 @@ export function Modal({
   footer,
   large,
   wide,
+  full,
+  backLabel,
 }: {
   open: boolean;
   onClose: () => void;
@@ -47,6 +49,10 @@ export function Modal({
   large?: boolean;
   /** Near full-screen window for big editors (tabs, plans, price tables). */
   wide?: boolean;
+  /** True full screen: the whole window, no margin (item editor, quote screens). */
+  full?: boolean;
+  /** With `full`: shows a red "back" button at the left of the title that closes the window. */
+  backLabel?: string;
 }) {
   useEffect(() => {
     if (!open) return;
@@ -68,7 +74,7 @@ export function Modal({
           onMouseDown={(e) => e.target === e.currentTarget && onClose()}
         >
           <motion.div
-            className={`modal ${large ? 'modal-lg' : ''} ${wide ? 'modal-xl' : ''}`}
+            className={`modal ${large ? 'modal-lg' : ''} ${wide || full ? 'modal-xl' : ''} ${full ? 'modal-full' : ''}`}
             role="dialog"
             aria-modal="true"
             aria-label={title}
@@ -78,6 +84,11 @@ export function Modal({
             transition={{ duration: 0.2 }}
           >
             <div className="card-head">
+              {full && backLabel && (
+                <button className="btn modal-back" onClick={onClose}>
+                  <ArrowLeft size={16} /> {backLabel}
+                </button>
+              )}
               <h3>{title}</h3>
               <button className="btn btn-ghost btn-icon btn-sm" onClick={onClose} aria-label="Close">
                 <X size={18} />

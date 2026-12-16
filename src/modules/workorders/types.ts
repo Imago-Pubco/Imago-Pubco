@@ -4,10 +4,15 @@
  * Collection `wo.orders` (the server creates rows; the browser edits them).
  */
 import type { L } from '@/i18n';
+import type { Docket } from './docket';
 
-export type WorkOrderStatus = 'new' | 'planned' | 'in_progress' | 'hold' | 'done' | 'shipped';
+export type WorkOrderStatus = 'new' | 'planned' | 'in_progress' | 'hold' | 'done' | 'shipped' | 'cancelled';
 
+/** The statuses of the board and of the status pickers. A cancelled file is set from the file's Actions menu only. */
 export const WO_STATUSES: WorkOrderStatus[] = ['new', 'planned', 'in_progress', 'hold', 'done', 'shipped'];
+
+/** Every status a production file can be in, cancelled included (lists and filters). */
+export const WO_STATUSES_ALL: WorkOrderStatus[] = [...WO_STATUSES, 'cancelled'];
 
 export const WO_STATUS_LABEL: Record<WorkOrderStatus, L> = {
   new: { fr: 'Nouveau', en: 'New' },
@@ -16,6 +21,7 @@ export const WO_STATUS_LABEL: Record<WorkOrderStatus, L> = {
   hold: { fr: 'En pause', en: 'On hold' },
   done: { fr: 'Terminé', en: 'Done' },
   shipped: { fr: 'Expédié', en: 'Shipped' },
+  cancelled: { fr: 'Annulé', en: 'Cancelled' },
 };
 
 export type Department = 'prepress' | 'printing' | 'diecutting' | 'finishing' | 'assembly' | 'shipping' | 'other';
@@ -62,6 +68,23 @@ export interface WorkOrderHistoryEntry {
   text: string;
 }
 
+/** Fields of the production file sheet (Informations de base). All optional; empty = nothing typed. */
+export interface FileSheet {
+  deliveryTime?: string;
+  previousFile?: string;
+  fileType?: string;
+  proofDate?: string;
+  proofTime?: string;
+  approvalMethod?: string;
+  overPct?: string;
+  overMax?: string;
+  samples?: string;
+  glAccount?: string;
+  /** Contact chosen for "Vendu à" and for "Facturé à". */
+  contact?: string;
+  billContact?: string;
+}
+
 export interface WorkOrder {
   id: string;
   /** WO-YY-NNNN */
@@ -74,6 +97,10 @@ export interface WorkOrder {
   project: string;
   /** Plain-language summary of what is produced. */
   specSummary: string;
+  /** Sales representative (user id), copied from the estimate or chosen when the file is created by hand. */
+  representativeId?: string;
+  /** Names of the items built (from the estimate, or typed when the file is created by hand). */
+  itemNames?: string[];
   quantity: number;
   unitPrice: number;
   total: number;
@@ -84,6 +111,14 @@ export interface WorkOrder {
   managerId: string;
   tasks: WorkOrderTask[];
   notes: string;
+  /** Production docket (v2): the editable production file of this order; absent until it is first opened. */
+  docket?: Docket;
+  /** What people tick on the production file: operations printed / done and purchases ordered (keys come from the estimate). */
+  fileState?: { printed: string[]; done: string[]; ordered: string[]; /** Requisitions made from this file's purchases. */ requisitionIds?: string[] };
+  /** Basic information of the production file: what people type next to what the estimate gives. */
+  sheet?: FileSheet;
+  /** Production notes, added one by one (the older single `notes` text stays as the first entry). */
+  notesLog?: { id: string; at: string; by: string; text: string }[];
   createdAt: string;
   updatedAt: string;
   history: WorkOrderHistoryEntry[];
@@ -111,7 +146,7 @@ export function todayIso(): string {
 
 /** Still in the shop: neither done nor shipped. */
 export function isOpen(wo: Pick<WorkOrder, 'status'>): boolean {
-  return wo.status !== 'done' && wo.status !== 'shipped';
+  return wo.status !== 'done' && wo.status !== 'shipped' && wo.status !== 'cancelled';
 }
 
 export function isOverdue(wo: WorkOrder, today = todayIso()): boolean {

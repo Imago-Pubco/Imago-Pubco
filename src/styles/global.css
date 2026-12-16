@@ -401,6 +401,13 @@ textarea {
   flex-direction: column;
   overflow: hidden;
 }
+.modal-backdrop:has(.modal-full) { padding: 0; }
+.modal-full > .card-head { gap: 14px; justify-content: flex-start; }
+.modal-full > .card-head h3 { flex: 1; min-width: 0; }
+.modal-back { background: #da291c; border-color: #da291c; color: #fff; font-weight: 700; padding: 8px 14px; border-radius: 10px; white-space: nowrap; }
+.modal-back:hover { background: #b81f14; border-color: #b81f14; }
+.modal-full { width: 100vw; height: 100vh; max-height: 100vh; border-radius: 0; border: 0; }
+.modal-full > .card-pad { padding-left: clamp(16px, 3vw, 56px); padding-right: clamp(16px, 3vw, 56px); }
 .modal-xl > .card-pad { flex: 1; min-height: 0; overflow: auto; }
 .modal-xl > .card-head, .modal-xl > .modal-foot { flex: none; }
 @media (max-width: 720px) {

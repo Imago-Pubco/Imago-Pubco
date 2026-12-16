@@ -248,6 +248,7 @@ export const seedWorkOrders: WorkOrder[] = [
     id: 'wo_demo_1', no: 'WO-26-0001', requestId: 'req_demo_production', quoteId: 'quo_demo_accepted', estimateId: 'est3',
     customer: 'Boutique Horizon', contact: 'Sophie Roy', project: 'Présentoir comptoir — collection été',
     specSummary: 'Présentoir comptoir DSP-CTR 350 x 250 x 400 mm, carton ondulé C 32 ECT, impression numérique 4 couleurs, enduit aqueux, assemblage.',
+    representativeId: 'u_admin', itemNames: ['Présentoir comptoir DSP-CTR'],
     quantity: 500, unitPrice: 11.9, total: 5950, dueDate: dayFrom(12), status: 'in_progress', managerId: 'u_prod',
     tasks: [
       { id: 'wot_1', title: 'Approbation de la prépresse', department: 'prepress', assigneeId: 'u_prod', status: 'done', dueAt: dayFrom(-17) },

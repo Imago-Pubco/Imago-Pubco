@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft, Save, Send, Trophy, XCircle, Copy, FileDown, StickyNote, RotateCcw, History as HistoryIcon,
@@ -19,6 +19,7 @@ import { itemChosenPrice } from '../extras';
 import { chosenQty, itemsOf, withItems } from '../items';
 import { ClientSection } from '../components/ClientSection';
 import { ItemsSection } from '../components/ItemsSection';
+import { SummarySection } from '../components/SummarySection';
 import { ProductGeneratorSection } from '../components/ProductGeneratorSection';
 import { Section, SourceFiles } from '../components/bits';
 import { LostReasonModal } from '../components/LostReasonModal';
@@ -29,6 +30,13 @@ import type { Estimate, EstimateItem, EstimateStatus } from '../types';
 type SalesTo = 'review' | 'quote_ready' | 'estimating';
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/** Ids of the estimates currently open in an editor (a React StrictMode re-mount must not look like leaving the page). */
+const openEditors = new Set<string>();
+
+/** Nothing was typed into the estimate: it can be dropped when the user leaves. */
+const isBlankEstimate = (e: Estimate) =>
+  !e.customer.trim() && !e.project.trim() && !(e.contact ?? '').trim() && !(e.email ?? '').trim() && !(e.items?.length) && !e.internalNotes.trim() && !e.requestId && !e.sourceFileIds?.length;
 
 async function blank(userId: string): Promise<Estimate> {
   const s = await getEstSettings();
@@ -85,20 +93,72 @@ function EstimateEditor() {
   const [note, setNote] = useState('');
   const [studioOpen, setStudioOpen] = useState(false);
   const [studioBrief, setStudioBrief] = useState('');
+  const creating = useRef(false);
+  const fresh = !!(location.state as { fresh?: boolean } | null)?.fresh;
   useEffect(() => {
     const copy = (location.state as { copy?: Estimate } | null)?.copy;
     if (isNew) {
       // A new estimate always starts with Client et projet open, even if it was folded last time.
       try { localStorage.removeItem('imago:ui:est-fold:client'); } catch { /* storage unavailable */ }
-      if (copy) {
-        setEst(copy);
-        setDirty(true);
-      } else if (user) blank(user.id).then(setEst);
+      // The record is created right away so it has its number (S26-0001…) and nothing is lost if the user leaves.
+      if (!user || creating.current) return;
+      creating.current = true;
+      (async () => {
+        const next: Estimate = { ...(copy ?? (await blank(user.id))) };
+        next.no = await nextEstimateNo();
+        next.history = [{ at: next.createdAt, userId: user.id, action: 'created' }, ...next.history];
+        Object.assign(next, withItems(next, itemsOf(next)));
+        await estimates.insert(next);
+        await logAudit(user.id, 'estimating.create', `${next.no} ${next.customer}`);
+        nav(`/estimating/${next.id}`, { replace: true, state: { fresh: true } });
+      })().catch((e) => {
+        creating.current = false;
+        toast(errText(e), 'err');
+      });
     } else if (id) estimates.get(id).then((e) => setEst(e ?? null));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, isNew, user, location.state]);
 
+  // Autosave: a few seconds after the last change, and when the user leaves the page.
+  const saveRef = useRef<(() => Promise<unknown>) | null>(null);
+  const dirtyRef = useRef(false);
+  const estRef = useRef<Estimate | null>(null);
+  const [autoSavedAt, setAutoSavedAt] = useState<string | null>(null);
+  dirtyRef.current = dirty;
+  estRef.current = est;
+  useEffect(() => {
+    if (!dirty || !est || isNew) return;
+    const timer = window.setTimeout(() => {
+      saveRef.current?.().then(() => setAutoSavedAt(new Date().toISOString())).catch(() => { /* the Save button shows the error */ });
+    }, 1500);
+    return () => window.clearTimeout(timer);
+  }, [dirty, est, isNew]);
+  useEffect(() => {
+    const flush = () => { if (dirtyRef.current) saveRef.current?.().catch(() => {}); };
+    const onHide = () => { if (document.visibilityState === 'hidden') flush(); };
+    window.addEventListener('pagehide', flush);
+    document.addEventListener('visibilitychange', onHide);
+    const id0 = estRef.current?.id;
+    if (id0) openEditors.add(id0);
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      document.removeEventListener('visibilitychange', onHide);
+      flush();
+      // A record created by "Nouvelle estimation" and left completely empty is removed again, so the list does not fill with blanks.
+      const e = estRef.current;
+      if (e && fresh) {
+        openEditors.delete(e.id);
+        window.setTimeout(async () => {
+          if (openEditors.has(e.id)) return;
+          const cur = await estimates.get(e.id);
+          if (cur && isBlankEstimate(cur)) await estimates.remove(cur.id);
+        }, 800);
+      }
+    };
+  }, [est?.id, fresh]);
+
   // "Nouvelle estimation" lands on Client et projet: the section is opened, scrolled to and the Client field is ready to type in.
-  const ready = isNew && !!est;
+  const ready = fresh && !!est;
   useEffect(() => {
     if (!ready) return;
     const timer = window.setTimeout(() => {
@@ -146,6 +206,7 @@ function EstimateEditor() {
     return next;
   };
   const persist = (patch: Partial<Estimate> = {}, action?: string, noteText?: string) => saveEst(est, patch, action, noteText);
+  saveRef.current = editable && !busy ? () => persist() : null;
 
   /**
    * Moves the estimate to a new status. With a sales request and a sales stage, the sales route performs the
@@ -393,7 +454,11 @@ function EstimateEditor() {
           <div className="row row-wrap" style={{ marginTop: 8 }}>
             <EstStatusBadge status={est.status} />
             <AutoBadge show={est.autoGenerated} />
-            {dirty && <span className="badge badge-warn">{t('Non enregistrée', 'Unsaved')}</span>}
+            {dirty ? (
+              <span className="badge badge-warn">{t('Enregistrement automatique…', 'Autosaving…')}</span>
+            ) : (
+              autoSavedAt && <span className="badge badge-ok">{t('Enregistrée automatiquement', 'Autosaved')} · {fmtDate(autoSavedAt)}</span>
+            )}
             {est.requestId && !API_MODE && (
               <span className="faint small">
                 {t('Mode démo : demande de vente simulée dans ce navigateur (sans courriel ni IA)', 'Demo mode: sales request simulated in this browser (no e-mail, no AI)')}
@@ -426,6 +491,7 @@ function EstimateEditor() {
             est={est}
             items={items}
             onItems={setItems}
+            onChange={set}
             editable={editable}
             seeCosts={seeCosts}
             ensureSaved={() => persist()}
@@ -436,6 +502,7 @@ function EstimateEditor() {
                 : undefined
             }
           />
+          <SummarySection est={est} items={items} onItems={setItems} editable={editable} seeCosts={seeCosts} />
           <fieldset disabled={!editable} className="stack est-fieldset">
             <Section id="notes" title={t('Notes internes', 'Internal notes')} icon={<StickyNote size={16} />}>
               <textarea className="textarea" style={{ minHeight: 110 }} value={est.internalNotes} onChange={(e) => set({ internalNotes: e.target.value })} placeholder={t('Visible uniquement à l’interne', 'Internal only')} />

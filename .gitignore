@@ -18,3 +18,6 @@ backups/
 # Punch card: kiosk build and server data (SQLite, certificate)
 dist-pointage/
 /data/
+
+# Local dev data (tariffs, never committed): loaded by the dev server only
+/dev-seed/

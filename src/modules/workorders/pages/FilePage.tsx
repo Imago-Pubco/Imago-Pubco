@@ -1,0 +1,866 @@
+import { useEffect, useState, type ReactNode } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { ArrowLeft, ChevronDown, ClipboardList, Coins, Eye, FolderOpen, Handshake, HandCoins, Plus, Printer, RefreshCw, Search, SquarePen, Star } from 'lucide-react';
+import { uid, useCollection } from '@/data/db';
+import { useAuth } from '@/auth/AuthContext';
+import { useI18n } from '@/i18n';
+import { Page } from '@/components/Page';
+import { Empty, Modal, useToast } from '@/components/ui';
+import { estimates } from '@/modules/estimating/stores';
+import { nextReqNo, requisitions, type Requisition } from '@/modules/purchasing/store';
+import { useManagers, useUsers, WoStatusBadge } from '../ui';
+import { changeWorkOrder, changeWorkOrderEstimate, workOrders } from '../stores';
+import { newDocket } from '../docket';
+import { hhmm, itemOfOrder, type EstimateFile, type FileItem, type Party } from '../fromEstimate';
+import { useEstimateFile } from '../useEstimateFile';
+import { favKey, loadFavs } from './ProductionFiles';
+import type { FileSheet, WorkOrder } from '../types';
+
+type Tab = 'base' | 'details';
+
+function Card({ title, aside, className, children }: { title: string; aside?: ReactNode; className?: string; children: ReactNode }) {
+  return (
+    <section className={`fl-card ${className ?? ''}`}>
+      <header>
+        <h2>{title}</h2>
+        {aside}
+      </header>
+      {children}
+    </section>
+  );
+}
+
+/** A value typed in the file: kept in the field while typing, saved when the field is left. */
+function Saved({ value, onSave, type = 'text', disabled, ariaLabel }: { value: string; onSave: (v: string) => void; type?: 'text' | 'date' | 'time'; disabled?: boolean; ariaLabel: string }) {
+  const [v, setV] = useState(value);
+  useEffect(() => setV(value), [value]);
+  return <input className="input fl-in" type={type} value={v} disabled={disabled} aria-label={ariaLabel} onChange={(e) => setV(e.target.value)} onBlur={() => v !== value && onSave(v)} />;
+}
+
+function Field({ label, grow = 1, children }: { label: string; grow?: number; children: ReactNode }) {
+  return (
+    <div className="fl-fld" style={{ flex: `${grow} 1 0` }}>
+      <span>{label}</span>
+      {children}
+    </div>
+  );
+}
+
+/** "Vendu à" / "Facturé à": customer number, name, address, contact (a list of the client's people) and e-mail. */
+function PartyCard({ title, party, contact, onContact, editTo, disabled }: { title: string; party: Party; contact: string; onContact: (v: string) => void; editTo?: string; disabled: boolean }) {
+  const { t } = useI18n();
+  const email = party.contacts.find((c) => c.name === contact)?.email || party.email;
+  return (
+    <Card
+      title={title}
+      className="fl-party"
+      aside={
+        <span className="fl-code">
+          {party.code}
+          <Link to={party.code ? `/sales/customers/${encodeURIComponent(party.code)}` : '/sales/customers'} aria-label={t('Voir la fiche client', 'Open the customer card')} title={t('Voir la fiche client', 'Open the customer card')}>
+            <Search size={16} aria-hidden="true" />
+          </Link>
+        </span>
+      }
+    >
+      <p className="fl-name">{party.name || '—'}</p>
+      {party.address.map((l) => (
+        <p key={l} className="fl-line">
+          {l}
+        </p>
+      ))}
+      <p className="fl-sub">{t('Contact', 'Contact')}</p>
+      <div className="fl-contact">
+        <select className="select fl-in" aria-label={`${title} — ${t('contact', 'contact')}`} value={contact} disabled={disabled || party.contacts.length === 0} onChange={(e) => onContact(e.target.value)}>
+          {!party.contacts.some((c) => c.name === contact) && <option value={contact}>{contact || '—'}</option>}
+          {party.contacts.map((c) => (
+            <option key={c.name} value={c.name}>
+              {c.name}
+            </option>
+          ))}
+        </select>
+        {editTo && (
+          <Link className="fl-edit" to={editTo} aria-label={t('Modifier dans l’estimation', 'Edit in the estimate')} title={t('Modifier dans l’estimation', 'Edit in the estimate')}>
+            <SquarePen size={16} aria-hidden="true" />
+          </Link>
+        )}
+      </div>
+      <p className="fl-line small">{email}</p>
+    </Card>
+  );
+}
+
+function FileScreen({ wo }: { wo: WorkOrder }) {
+  const { t, fmtNum } = useI18n();
+  const nav = useNavigate();
+  const { user, can } = useAuth();
+  const { byId, active } = useUsers();
+  const managers = useManagers();
+  const { file } = useEstimateFile(wo);
+  const [tab, setTab] = useState<Tab>('base');
+  const [itemId, setItemId] = useState('');
+  const [favs, setFavs] = useState(() => loadFavs(user?.id ?? ''));
+  const [menu, setMenu] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [draft, setDraft] = useState('');
+  const toast = useToast();
+  const { rows: allEsts } = useCollection(estimates);
+  const [estOpen, setEstOpen] = useState(false);
+  const [estQuery, setEstQuery] = useState('');
+  const [estPick, setEstPick] = useState('');
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const canManage = can('workorders.manage');
+  const canWork = canManage || can('workorders.work');
+  const me = user?.id ?? 'system';
+
+  useEffect(() => {
+    if (!menu) return;
+    const close = () => setMenu(false);
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && close();
+    window.addEventListener('click', close);
+    window.addEventListener('keydown', key);
+    return () => {
+      window.removeEventListener('click', close);
+      window.removeEventListener('keydown', key);
+    };
+  }, [menu]);
+
+  const item = file ? (file.items.find((i) => i.id === itemId) ?? itemOfOrder(file, wo)) : undefined;
+  const save = (patch: Partial<WorkOrder>, text?: string) => changeWorkOrder(wo, patch, me, text);
+  const sheet = wo.sheet ?? {};
+  const saveSheet = (patch: Partial<FileSheet>) => save({ sheet: { ...sheet, ...patch } });
+  const saveDocket = (patch: Partial<NonNullable<WorkOrder['docket']>>) => save({ docket: { ...(wo.docket ?? newDocket(wo)), ...patch } });
+  const state = wo.fileState ?? { printed: [], done: [], ordered: [] };
+  const flip = (list: 'printed' | 'done' | 'ordered', key: string) => {
+    if (!canWork) return;
+    const cur = state[list];
+    void save({ fileState: { ...state, [list]: cur.includes(key) ? cur.filter((k) => k !== key) : [...cur, key] } });
+  };
+  const isFav = favs.has(wo.id);
+  const toggleFav = () => {
+    const next = new Set(favs);
+    if (next.has(wo.id)) next.delete(wo.id);
+    else next.add(wo.id);
+    localStorage.setItem(favKey(user?.id ?? ''), JSON.stringify([...next]));
+    setFavs(next);
+  };
+
+  const est = file?.estimate;
+  const day = (iso?: string) => (iso ? iso.slice(0, 10) : '');
+  const title = wo.no;
+  const sold: Party = file?.soldTo ?? { name: wo.customer, code: '', address: [], contact: wo.contact, email: '', contacts: [] };
+  const bill: Party = file?.billTo ?? sold;
+  const estLink = est ? `/estimating/${est.id}` : undefined;
+  const notes = [...(wo.notes?.trim() ? [{ id: 'first', at: wo.createdAt, by: '', text: wo.notes }] : []), ...(wo.notesLog ?? [])];
+  const formNotes = [est?.projectDescription?.trim(), est?.quoteNotes?.trim()].filter(Boolean).join('\n');
+  const addNote = async () => {
+    const text = draft.trim();
+    if (!text) return;
+    await save({ notesLog: [...(wo.notesLog ?? []), { id: `n_${Date.now().toString(36)}`, at: new Date().toISOString(), by: me, text }] });
+    setDraft('');
+    setAdding(false);
+  };
+
+  const reqIds = state.requisitionIds ?? [];
+  const canReq = can('purchasing.requisition');
+  const canCost = can('estimating.pricing.view') && !!est;
+  const launchable = canManage && (wo.status === 'new' || wo.status === 'planned' || wo.status === 'hold');
+  const failed = () => toast(t('Action impossible pour le moment.', 'Could not do that right now.'));
+
+  const launch = async () => {
+    try {
+      await save({ status: 'in_progress' }, 'Lancé en production');
+      toast(t('Dossier lancé en production.', 'File sent to production.'));
+    } catch {
+      failed();
+    }
+  };
+  const doCancel = async () => {
+    setBusy(true);
+    try {
+      await save({ status: 'cancelled' }, reason.trim() ? `Annulé : ${reason.trim()}` : 'Annulé');
+      toast(t('Dossier annulé.', 'File cancelled.'));
+      setCancelOpen(false);
+      setReason('');
+    } catch {
+      failed();
+    } finally {
+      setBusy(false);
+    }
+  };
+  const reopen = async () => {
+    try {
+      await save({ status: 'new' }, 'Dossier rétabli');
+      toast(t('Dossier rétabli.', 'File restored.'));
+    } catch {
+      failed();
+    }
+  };
+  // The production ticket is the Détails tab: show it, then print only it.
+  const printTicket = () => {
+    setTab('details');
+    window.setTimeout(() => window.print(), 350);
+  };
+  const refreshOps = async () => {
+    if (!file || !canWork) return;
+    const opKeys = new Set(file.items.flatMap((i) => i.ops.map((x) => x.key)));
+    const buyKeys = new Set(file.items.flatMap((i) => i.buys.map((x) => x.key)));
+    try {
+      await save({ fileState: { ...state, printed: state.printed.filter((k) => opKeys.has(k)), done: state.done.filter((k) => opKeys.has(k)), ordered: state.ordered.filter((k) => buyKeys.has(k)) } });
+      toast(t(`Opérations à jour avec l’estimation ${file.estimate.no}.`, `Operations up to date with estimate ${file.estimate.no}.`));
+    } catch {
+      failed();
+    }
+  };
+  const estOptions = allEsts
+    .filter((e) => [e.no, e.customer, e.project].join(' ').toLowerCase().includes(estQuery.trim().toLowerCase()))
+    .sort((a, b) => Number(b.customer === wo.customer) - Number(a.customer === wo.customer) || b.no.localeCompare(a.no))
+    .slice(0, 60);
+  const pickEstimate = async () => {
+    const e = allEsts.find((x) => x.id === estPick);
+    if (!e) return;
+    setBusy(true);
+    try {
+      await changeWorkOrderEstimate(wo, e, me);
+      toast(t(`Estimé de référence : ${e.no}.`, `Reference estimate: ${e.no}.`));
+      setEstOpen(false);
+    } catch {
+      failed();
+    } finally {
+      setBusy(false);
+    }
+  };
+  const makeRequisitions = async () => {
+    const lines = (file?.items ?? []).flatMap((i) => i.buys).filter((b) => b.qty > 0 && !state.ordered.includes(b.key));
+    if (!lines.length) {
+      toast(t('Rien à demander : tout est déjà commandé ou sans quantité.', 'Nothing to request: everything is ordered or has no quantity.'));
+      return;
+    }
+    setBusy(true);
+    try {
+      const at = new Date().toISOString();
+      const row: Requisition = {
+        id: uid('req_'),
+        no: await nextReqNo(),
+        title: `${wo.no} — ${wo.project}`,
+        requesterId: me,
+        department: 'Production',
+        neededBy: wo.dueDate,
+        priority: 'normal',
+        status: 'draft',
+        supplier: '',
+        lines: lines.map((b) => ({ id: uid('l_'), description: b.product, qty: b.qty, unit: 'unité', unitPrice: Math.round((b.budget / b.qty) * 100) / 100 })),
+        notes: `Créée depuis le dossier ${wo.no}${est ? ` (estimation ${est.no})` : ''}.`,
+        createdAt: at,
+        updatedAt: at,
+      };
+      await requisitions.insert(row);
+      await save({ fileState: { ...state, requisitionIds: [...reqIds, row.id] } }, `Réquisition ${row.no} créée`);
+      toast(t(`Réquisition ${row.no} créée en brouillon (${lines.length} ligne(s)).`, `Requisition ${row.no} created as a draft (${lines.length} line(s)).`));
+    } catch {
+      failed();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Page wide>
+      <div className="fl-top">
+        <button type="button" className="fl-back" onClick={() => nav('/workorders/dossier')} aria-label={t('Retour aux dossiers', 'Back to the files')}>
+          <ArrowLeft size={18} aria-hidden="true" />
+        </button>
+        <h1>
+          {t('Dossier', 'File')} {wo.docket?.bcNo || title}
+          {tab === 'details' && item && <span> - {wo.project} - {item.name}</span>}
+        </h1>
+        <span className="spacer" />
+        {est && (
+          <Link className="fl-chip" to={`/estimating/${est.id}`} title={t('Ouvrir l’estimation', 'Open the estimate')}>
+            <Handshake size={14} aria-hidden="true" /> {t('Relié à l’estimation', 'Linked to estimate')} {est.no}
+          </Link>
+        )}
+        <WoStatusBadge status={wo.status} />
+      </div>
+
+      <div className="fl-tabs-row">
+        <div className="fl-tabs" role="tablist">
+          <button type="button" role="tab" aria-selected={tab === 'base'} className={tab === 'base' ? 'on' : ''} onClick={() => setTab('base')}>
+            {t('Informations de base', 'Basic information')}
+          </button>
+          <button type="button" role="tab" aria-selected={tab === 'details'} className={tab === 'details' ? 'on' : ''} onClick={() => setTab('details')}>
+            {t('Détails', 'Details')}
+          </button>
+        </div>
+        <span className="spacer" />
+        {tab === 'base' && (
+          <>
+        <button type="button" className={`fl-star ${isFav ? 'on' : ''}`} aria-pressed={isFav} aria-label={isFav ? t('Retirer des favoris', 'Remove from favourites') : t('Ajouter aux favoris', 'Add to favourites')} title={t('Favori', 'Favourite')} onClick={toggleFav}>
+          <Star size={20} aria-hidden="true" />
+        </button>
+        {estLink ? (
+          <Link className="fl-star" to={estLink} aria-label={t('Modifier dans l’estimation', 'Edit in the estimate')} title={t('Modifier dans l’estimation', 'Edit in the estimate')}>
+            <SquarePen size={18} aria-hidden="true" />
+          </Link>
+        ) : (
+          <span className="fl-star is-off" aria-hidden="true">
+            <SquarePen size={18} />
+          </span>
+        )}
+          </>
+        )}
+        <div className="fl-actions">
+          <button
+            type="button"
+            className="btn"
+            aria-haspopup="menu"
+            aria-expanded={menu}
+            onClick={(e) => {
+              e.stopPropagation();
+              setMenu((m) => !m);
+            }}
+          >
+            {t('Actions', 'Actions')} <ChevronDown size={14} aria-hidden="true" />
+          </button>
+          {menu && (
+            <div className="fl-menu" role="menu">
+              <button type="button" role="menuitem" disabled={!launchable} onClick={() => void launch()}>
+                {t('Lancer en production', 'Send to production')}
+              </button>
+              <button type="button" role="menuitem" onClick={() => setTab('details')}>
+                {t('Visualiser bon production', 'View production ticket')}
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                disabled={!canManage}
+                onClick={() => {
+                  setEstPick(wo.estimateId || '');
+                  setEstQuery('');
+                  setEstOpen(true);
+                }}
+              >
+                {t('Changer l’estimé de référence', 'Change the reference estimate')}
+              </button>
+              {wo.status === 'cancelled' ? (
+                <button type="button" role="menuitem" disabled={!canManage} onClick={() => void reopen()}>
+                  {t('Rétablir le dossier', 'Restore the file')}
+                </button>
+              ) : (
+                <button type="button" role="menuitem" disabled={!canManage || wo.status === 'done' || wo.status === 'shipped'} onClick={() => setCancelOpen(true)}>
+                  {t('Annuler', 'Cancel')}
+                </button>
+              )}
+              <button type="button" role="menuitem" onClick={printTicket}>
+                {t('Imprimer bon production', 'Print production ticket')}
+              </button>
+              <button type="button" role="menuitem" disabled={!canReq || !file || busy || reqIds.length > 0} title={reqIds.length ? t('Déjà créées pour ce dossier', 'Already created for this file') : undefined} onClick={() => void makeRequisitions()}>
+                {t('Créer les réquisitions', 'Create the requisitions')}
+              </button>
+              {reqIds.length > 0 && (
+                <Link role="menuitem" to="/purchasing/requisitions">
+                  {t('Voir les réquisitions', 'See the requisitions')} ({reqIds.length})
+                </Link>
+              )}
+              {canCost ? (
+                <Link role="menuitem" to={`/estimating/${est?.id}`}>
+                  <Coins size={15} aria-hidden="true" /> {t('Ouvrir prix de revient', 'Open cost price')}
+                </Link>
+              ) : (
+                <button type="button" role="menuitem" disabled>
+                  {t('Ouvrir prix de revient', 'Open cost price')}
+                </button>
+              )}
+              <hr />
+              <Link role="menuitem" to={`/workorders/dossier/${wo.id}/docket`}>
+                <Eye size={15} aria-hidden="true" /> {t('Visualiser le dossier de production', 'View the production file')}
+              </Link>
+              <Link role="menuitem" to={`/workorders/${wo.id}`}>
+                <ClipboardList size={15} aria-hidden="true" /> {t('Ouvrir le projet (tâches)', 'Open the project (tasks)')}
+              </Link>
+              {estLink && (
+                <Link role="menuitem" to={estLink}>
+                  <Handshake size={15} aria-hidden="true" /> {t('Ouvrir l’estimation', 'Open the estimate')}
+                </Link>
+              )}
+            </div>
+          )}
+        </div>
+        {tab === 'base' && (
+          <>
+        <Link className="btn" to={`/workorders/dossier/${wo.id}/docket`}>
+          <Eye size={16} aria-hidden="true" /> {t('Visualiser le dossier de production', 'View the production file')}
+        </Link>
+        {canManage && (
+          <Link className="btn btn-primary" to="/workorders/dossier?new=1">
+            {t('Créer un dossier', 'Create a file')}
+          </Link>
+        )}
+          </>
+        )}
+      </div>
+
+      {!file && <p className="fl-note">{t('Cet ordre n’a pas d’estimation reliée : les informations viennent de l’ordre lui-même.', 'This order has no linked estimate: the information comes from the order itself.')}</p>}
+
+      {tab === 'base' ? (
+        <div className="fl-base">
+          <div className="fl-left">
+            <PartyCard title={t('Vendu à', 'Sold to')} party={sold} contact={sheet.contact ?? sold.contact} onContact={(v) => void saveSheet({ contact: v })} editTo={estLink} disabled={!canManage} />
+            <PartyCard title={t('Facturé à', 'Billed to')} party={bill} contact={sheet.billContact ?? bill.contact} onContact={(v) => void saveSheet({ billContact: v })} editTo={estLink} disabled={!canManage} />
+
+            <Card title={t('Description de l’item', 'Item description')} className="fl-desc-card">
+              <input className="input fl-in" readOnly value={item?.name ?? wo.project} aria-label={t('Item', 'Item')} />
+              <div className="fl-descbox" tabIndex={0} aria-label={t('Description', 'Description')}>
+                {item ? (
+                  <>
+                    <div>{fmtNum(item.qty)}</div>
+                    {item.components.map((c) => (
+                      <div key={c.key}>{c.text}</div>
+                    ))}
+                  </>
+                ) : (
+                  <div>{wo.specSummary}</div>
+                )}
+              </div>
+            </Card>
+            <Card title={t('Factures', 'Invoices')} aside={<GlField value={sheet.glAccount ?? ''} disabled={!canManage} onSave={(v) => void saveSheet({ glAccount: v })} />}>
+              <div className="fl-listbox faint small">{t('Aucune facture liée à ce dossier.', 'No invoice linked to this file.')}</div>
+            </Card>
+
+            <Card title={t('Commandes', 'Orders')}>
+              <div className="fl-listbox faint small">{t('Aucune commande liée à ce dossier.', 'No order linked to this file.')}</div>
+            </Card>
+            <Card title={t('Bons d’expédition', 'Shipping slips')}>
+              <div className="fl-listbox faint small">{t('Aucun bon d’expédition.', 'No shipping slip.')}</div>
+              <p className="fl-count">0</p>
+            </Card>
+          </div>
+
+          <aside className="fl-sheet">
+            <div className="fl-line-row">
+              <Field label={t('Date commande', 'Order date')} grow={2}>
+                <input className="input fl-in" type="date" readOnly disabled value={day(wo.createdAt)} aria-label={t('Date commande', 'Order date')} />
+              </Field>
+              <div className="fl-bigno">
+                <span>{t('Dossier #', 'File #')}</span>
+                <b>{wo.no}</b>
+              </div>
+            </div>
+            <div className="fl-line-row">
+              <Field label={t('Date livraison', 'Delivery date')} grow={2}>
+                <Saved type="date" ariaLabel={t('Date de livraison', 'Delivery date')} value={wo.dueDate || est?.dueDate || ''} disabled={!canManage} onSave={(v) => void save({ dueDate: v }, `Livraison : ${v || '—'}`)} />
+              </Field>
+              <Field label={t('Heure', 'Time')} grow={1.3}>
+                <Saved type="time" ariaLabel={t('Heure de livraison', 'Delivery time')} value={sheet.deliveryTime ?? ''} disabled={!canManage} onSave={(v) => void saveSheet({ deliveryTime: v })} />
+              </Field>
+              <Field label={t('Dossier BC', 'BC file')} grow={1.4}>
+                <Saved ariaLabel={t('Dossier BC', 'BC file')} value={wo.docket?.bcNo ?? ''} disabled={!canWork} onSave={(v) => void saveDocket({ bcNo: v })} />
+              </Field>
+            </div>
+            <div className="fl-line-row">
+              <Field label={t('No de commande client', 'Customer PO')} grow={2.3}>
+                <Saved ariaLabel={t('No de commande client', 'Customer PO')} value={wo.docket?.po ?? ''} disabled={!canWork} onSave={(v) => void saveDocket({ po: v })} />
+              </Field>
+              <div className="fl-ref">
+                <span>{t('Soumission réf.', 'Quote ref.')}</span>
+                <b>{est ? <Link to={`/estimating/${est.id}`}>{est.no}</Link> : '—'}</b>
+              </div>
+            </div>
+            <div className="fl-line-row">
+              <Field label={t('Type de dossier', 'File type')} grow={2.2}>
+                <Saved ariaLabel={t('Type de dossier', 'File type')} value={sheet.fileType ?? item?.typeLabel ?? ''} disabled={!canManage} onSave={(v) => void saveSheet({ fileType: v })} />
+              </Field>
+              <Field label={t('Ancien dossier', 'Previous file')} grow={1.2}>
+                <Saved ariaLabel={t('Ancien dossier', 'Previous file')} value={sheet.previousFile ?? ''} disabled={!canManage} onSave={(v) => void saveSheet({ previousFile: v })} />
+              </Field>
+            </div>
+            <div className="fl-line-row">
+              <Field label={t('Chargé de projet', 'Project manager')}>
+                <select className="select fl-in" aria-label={t('Chargé de projet', 'Project manager')} value={wo.managerId} disabled={!canManage} onChange={(e) => void save({ managerId: e.target.value }, `Responsable : ${byId.get(e.target.value)?.displayName ?? '—'}`)}>
+                  <option value="">{t('Non assigné', 'Unassigned')}</option>
+                  {managers.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.displayName}
+                    </option>
+                  ))}
+                  {wo.managerId && !managers.some((m) => m.id === wo.managerId) && <option value={wo.managerId}>{byId.get(wo.managerId)?.displayName ?? wo.managerId}</option>}
+                </select>
+              </Field>
+            </div>
+            <div className="fl-line-row">
+              <Field label={t('Représentant', 'Representative')}>
+                <select className="select fl-in" aria-label={t('Représentant', 'Representative')} value={wo.representativeId ?? est?.representativeId ?? ''} disabled={!canManage} onChange={(e) => void save({ representativeId: e.target.value })}>
+                  <option value="" />
+                  {active.map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.displayName}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            </div>
+            <div className="fl-line-row">
+              <Field label={t('Épreuve requise le', 'Proof required on')} grow={2.4}>
+                <Saved type="date" ariaLabel={t('Épreuve requise le', 'Proof required on')} value={sheet.proofDate ?? ''} disabled={!canWork} onSave={(v) => void saveSheet({ proofDate: v })} />
+              </Field>
+              <Field label={t('Heure', 'Time')} grow={1.2}>
+                <Saved type="time" ariaLabel={t('Heure de l’épreuve', 'Proof time')} value={sheet.proofTime ?? ''} disabled={!canWork} onSave={(v) => void saveSheet({ proofTime: v })} />
+              </Field>
+            </div>
+            <div className="fl-line-row">
+              <Field label={t('Approbation - Méthode', 'Approval - Method')}>
+                <Saved ariaLabel={t('Approbation - Méthode', 'Approval - Method')} value={sheet.approvalMethod ?? file?.approvalMethod ?? ''} disabled={!canWork} onSave={(v) => void saveSheet({ approvalMethod: v })} />
+              </Field>
+            </div>
+            <div className="fl-gap" />
+            <div className="fl-line-row">
+              <Field label={t('Over %', 'Over %')}>
+                <Saved ariaLabel={t('Over %', 'Over %')} value={sheet.overPct ?? ''} disabled={!canWork} onSave={(v) => void saveSheet({ overPct: v })} />
+              </Field>
+              <Field label={t('Over maximum', 'Over maximum')}>
+                <Saved ariaLabel={t('Over maximum', 'Over maximum')} value={sheet.overMax ?? ''} disabled={!canWork} onSave={(v) => void saveSheet({ overMax: v })} />
+              </Field>
+              <Field label={t('Échantillon(s)', 'Sample(s)')}>
+                <Saved ariaLabel={t('Échantillon(s)', 'Sample(s)')} value={sheet.samples ?? ''} disabled={!canWork} onSave={(v) => void saveSheet({ samples: v })} />
+              </Field>
+            </div>
+          </aside>
+
+          <div className="fl-bottom">
+            <div className="fl-nbox">
+              <span className="fl-nlabel">{t('Notes sur le formulaire', 'Form notes')}</span>
+              <div className="fl-nbody" tabIndex={0} aria-label={t('Notes sur le formulaire', 'Form notes')}>
+                {formNotes || (item ? '' : wo.specSummary)}
+              </div>
+            </div>
+            <div className="fl-nbox">
+              <div className="fl-nhead">
+                <span className="fl-nlabel big">{t('Notes de production', 'Production notes')}</span>
+                {canWork && !adding && (
+                  <button type="button" className="btn btn-sm" onClick={() => setAdding(true)}>
+                    {t('Ajouter', 'Add')} <Plus size={15} aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+              <div className="fl-nbody fl-nlist" tabIndex={0} aria-label={t('Notes de production', 'Production notes')}>
+                {adding && (
+                  <div className="fl-nadd">
+                    <textarea className="textarea" rows={3} autoFocus aria-label={t('Nouvelle note', 'New note')} value={draft} onChange={(e) => setDraft(e.target.value)} />
+                    <div className="row" style={{ gap: 8, justifyContent: 'flex-end' }}>
+                      <button type="button" className="btn btn-sm" onClick={() => { setAdding(false); setDraft(''); }}>
+                        {t('Annuler', 'Cancel')}
+                      </button>
+                      <button type="button" className="btn btn-sm btn-primary" disabled={!draft.trim()} onClick={() => void addNote()}>
+                        {t('Enregistrer', 'Save')}
+                      </button>
+                    </div>
+                  </div>
+                )}
+                {[...notes].reverse().map((n) => (
+                  <p key={n.id} className="fl-note-item">
+                    <small>{[n.at ? new Date(n.at).toLocaleDateString('fr-CA') : '', n.by ? (byId.get(n.by)?.displayName ?? '') : ''].filter(Boolean).join(' · ')}</small>
+                    {n.text}
+                  </p>
+                ))}
+                {!notes.length && !adding && <span className="faint small">{t('Aucune note.', 'No note.')}</span>}
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : (
+        <DetailsTab file={file} item={item} setItemId={setItemId} state={state} flip={flip} canWork={canWork} wo={wo} estLink={canManage ? estLink : undefined} onPrint={printTicket} onRefresh={() => void refreshOps()} />
+      )}
+
+      <Modal
+        open={estOpen}
+        onClose={() => !busy && setEstOpen(false)}
+        title={t('Changer l’estimé de référence', 'Change the reference estimate')}
+        footer={
+          <>
+            <button type="button" className="btn" disabled={busy} onClick={() => setEstOpen(false)}>
+              {t('Annuler', 'Cancel')}
+            </button>
+            <button type="button" className="btn btn-primary" disabled={busy || !estPick || estPick === wo.estimateId} onClick={() => void pickEstimate()}>
+              {t('Utiliser cette estimation', 'Use this estimate')}
+            </button>
+          </>
+        }
+      >
+        <p className="faint small">{t('Le dossier reprendra les informations, les opérations et le budget de l’estimation choisie. Les cases cochées (imprimé, complété, commandé) sont remises à zéro.', 'The file will take the information, operations and budget of the chosen estimate. The ticks (printed, done, ordered) start over.')}</p>
+        <input className="input" type="search" autoFocus placeholder={t('Chercher par numéro, client ou projet…', 'Search by number, customer or project…')} aria-label={t('Chercher une estimation', 'Search an estimate')} value={estQuery} onChange={(e) => setEstQuery(e.target.value)} />
+        <div className="fl-estlist" role="radiogroup" aria-label={t('Estimations', 'Estimates')}>
+          {estOptions.map((e) => (
+            <label key={e.id} className={`fl-estrow ${estPick === e.id ? 'on' : ''}`}>
+              <input type="radio" name="fl-est" checked={estPick === e.id} onChange={() => setEstPick(e.id)} />
+              <b>{e.no}</b>
+              <span>{e.customer}</span>
+              <span className="faint">{e.project}</span>
+              {e.id === wo.estimateId && <em>{t('actuelle', 'current')}</em>}
+            </label>
+          ))}
+          {!estOptions.length && <p className="faint small">{t('Aucune estimation trouvée.', 'No estimate found.')}</p>}
+        </div>
+      </Modal>
+
+      <Modal
+        open={cancelOpen}
+        onClose={() => !busy && setCancelOpen(false)}
+        title={t('Annuler le dossier', 'Cancel the file')}
+        footer={
+          <>
+            <button type="button" className="btn" disabled={busy} onClick={() => setCancelOpen(false)}>
+              {t('Garder le dossier', 'Keep the file')}
+            </button>
+            <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void doCancel()}>
+              {t('Annuler le dossier', 'Cancel the file')}
+            </button>
+          </>
+        }
+      >
+        <p>{t(`Le dossier ${wo.no} passera au statut « Annulé ». Il reste dans la liste, et tu peux le rétablir plus tard.`, `File ${wo.no} will become “Cancelled”. It stays in the list and can be restored later.`)}</p>
+        <label className="fl-reason">
+          <span>{t('Raison (facultatif)', 'Reason (optional)')}</span>
+          <textarea className="textarea" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} />
+        </label>
+      </Modal>
+    </Page>
+  );
+}
+
+/** Compte GL of the invoices block: typed, kept on the file. */
+function GlField({ value, onSave, disabled }: { value: string; onSave: (v: string) => void; disabled: boolean }) {
+  const { t } = useI18n();
+  const [v, setV] = useState(value);
+  useEffect(() => setV(value), [value]);
+  return (
+    <label className="fl-gl">
+      <span>{t('Compte GL', 'GL account')}</span>
+      <input className="input" value={v} disabled={disabled} onChange={(e) => setV(e.target.value)} onBlur={() => v !== value && onSave(v)} />
+    </label>
+  );
+}
+
+/** h:mm:ss from hours, for the totals ("28:42:00"). */
+function hms(hours: number): string {
+  const s = Math.round((Number.isFinite(hours) ? hours : 0) * 3600);
+  return `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+}
+
+type FlipFn = (l: 'printed' | 'done' | 'ordered', k: string) => void;
+
+/** The Détails tab of the file: the shop's layout (components, global operations, purchases | packaging, transport, operations), read from the estimate. */
+function DetailsTab({ file, item, setItemId, state, flip, canWork, wo, estLink, onPrint, onRefresh }: { file: EstimateFile | null; item?: FileItem; setItemId: (id: string) => void; state: NonNullable<WorkOrder['fileState']>; flip: FlipFn; canWork: boolean; wo: WorkOrder; estLink?: string; onPrint: () => void; onRefresh: () => void }) {
+  const { t, fmtNum } = useI18n();
+  if (!file || !item) {
+    return (
+      <div className="card">
+        <Empty icon={<FolderOpen size={36} />} title={file ? t(`L’estimation ${file.estimate.no} n’a pas d’item configuré`, `Estimate ${file.estimate.no} has no configured item`) : t('Aucun détail : l’ordre n’est pas relié à une estimation', 'No details: the order is not linked to an estimate')} />
+        {file && estLink && (
+          <p className="center">
+            <Link className="btn primary" to={estLink}>
+              {t('Configurer l’item dans l’estimation', 'Configure the item in the estimate')}
+            </Link>
+          </p>
+        )}
+      </div>
+    );
+  }
+  const totalH = item.ops.reduce((s, o) => s + (o.hours ?? 0), 0);
+  const doneH = item.ops.filter((o) => state.done.includes(o.key)).reduce((s, o) => s + (o.hours ?? 0), 0);
+  const money = (n: number) => n.toLocaleString('fr-CA', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  /** The "+" of the shop's screen: what is built is read from the estimate, so adding means going to the estimate. */
+  const plus = (what: string) =>
+    estLink ? (
+      <Link className="fl-plus" to={estLink} title={t(`Ajouter dans l’estimation : ${what}`, `Add in the estimate: ${what}`)} aria-label={t(`Ajouter dans l’estimation : ${what}`, `Add in the estimate: ${what}`)}>
+        <Plus size={18} aria-hidden="true" />
+      </Link>
+    ) : null;
+
+  return (
+    <div className="fl-details print-area">
+      <h2 className="fl-print-head">
+        {t('Bon de production', 'Production ticket')} — {wo.docket?.bcNo || wo.no} — {wo.customer} — {wo.project}
+        {wo.dueDate ? ` — ${t('Livraison', 'Delivery')} ${wo.dueDate}` : ''}
+      </h2>
+      {file.items.length > 1 && (
+        <div className="fl-items" role="tablist" aria-label={t('Items', 'Items')}>
+          {file.items.map((i) => (
+            <button key={i.id} type="button" role="tab" aria-selected={i.id === item.id} className={i.id === item.id ? 'on' : ''} onClick={() => setItemId(i.id)}>
+              {i.no || ''} {i.name}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="fl-qtybar">
+        <span>{t('Quantité', 'Quantity')} :</span>
+        <b className="fl-qtybox" aria-label={t('Quantité', 'Quantity')}>{fmtNum(item.qty)}</b>
+      </div>
+
+      <div className="fl-cols">
+        <div className="fl-col">
+          <Card title={t('Composantes', 'Components')} aside={plus(t('composante', 'component'))}>
+            <div className="fl-ruled">
+              {item.components.map((c) => (
+                <div key={c.key} className="fl-rrow">
+                  {c.text}
+                </div>
+              ))}
+            </div>
+          </Card>
+          <Card
+            title={t('Opérations globales', 'Global operations')}
+            aside={
+              <>
+                <span className="fl-sub-legend">
+                  <HandCoins size={14} aria-hidden="true" /> {t('Sous-Traitance', 'Subcontract')}
+                </span>
+                {plus(t('opération', 'operation'))}
+              </>
+            }
+          >
+            <div className="fl-ruled">
+              {item.globalOps.map((o) => (
+                <div key={o.key} className="fl-rrow fl-gop">
+                  <span>{o.name}</span>
+                  {o.external && (
+                    <span className="fl-subicon" title={o.supplier ? `${t('Sous-traitance', 'Subcontract')} — ${o.supplier}` : t('Sous-traitance', 'Subcontract')}>
+                      <HandCoins size={17} aria-label={t('Sous-traitance', 'Subcontract')} />
+                      {o.supplier && <small>{o.supplier}</small>}
+                    </span>
+                  )}
+                </div>
+              ))}
+            </div>
+          </Card>
+          <Card title={t('Réquisitions', 'Requisitions')} className="fl-reqcard">
+            <div className="fl-reqhead">
+              <span>{t('Produit', 'Product')}</span>
+              <span className="n">{t('Budget', 'Budget')}</span>
+              <span className="n">{t('Quantité', 'Quantity')}</span>
+              <span className="v">{t('Commandé', 'Ordered')}</span>
+            </div>
+            <div className="fl-ruled tall">
+              {item.buys.map((b) => (
+                <div key={b.key} className="fl-rrow fl-reqrow">
+                  <span>{b.product}</span>
+                  <span className="n">{money(b.budget)} $</span>
+                  <span className="n">{b.qty ? fmtNum(b.qty) : '—'}</span>
+                  <span className="v">
+                    <input type="checkbox" className="fl-box" aria-label={`${t('Commandé', 'Ordered')} — ${b.product}`} checked={state.ordered.includes(b.key)} disabled={!canWork} onChange={() => flip('ordered', b.key)} />
+                  </span>
+                </div>
+              ))}
+            </div>
+          </Card>
+        </div>
+
+        <div className="fl-col">
+          <Card title={t('Emballages globaux', 'Global packaging')} aside={plus(t('emballage', 'packaging'))}>
+            <div className="fl-ruled short">
+              {item.packaging.map((p) => (
+                <div key={p.key} className="fl-rrow">
+                  {p.text}
+                </div>
+              ))}
+            </div>
+          </Card>
+          <Card
+            title={t('Transports & Livraisons', 'Transport & Deliveries')}
+            aside={
+              <>
+                <label className="fl-pick">
+                  <span>{t('Client vient chercher', 'Customer pickup')}</span>
+                  <input type="checkbox" className="fl-box" checked={item.pickup} readOnly disabled aria-label={t('Client vient chercher', 'Customer pickup')} />
+                </label>
+                {plus(t('transport', 'transport'))}
+              </>
+            }
+          >
+            <div className="fl-ruled short">
+              {item.shipments.map((s) => (
+                <div key={s.key} className="fl-rrow">
+                  <span>{s.text}</span>
+                  {s.cost > 0 && <em className="fl-cost">{money(s.cost)} $</em>}
+                </div>
+              ))}
+            </div>
+          </Card>
+          <Card
+            title={t('Opérations', 'Operations')}
+            className="fl-opscard"
+            aside={
+              <>
+                <button type="button" className="fl-iconbtn" onClick={onPrint} aria-label={t('Imprimer le bon de production', 'Print the production ticket')} title={t('Imprimer le bon de production', 'Print the production ticket')}>
+                  <Printer size={19} aria-hidden="true" />
+                </button>
+                <button type="button" className="fl-iconbtn" onClick={onRefresh} disabled={!canWork} aria-label={t('Mettre à jour avec l’estimation', 'Update from the estimate')} title={t('Mettre à jour avec l’estimation', 'Update from the estimate')}>
+                  <RefreshCw size={19} aria-hidden="true" />
+                </button>
+              </>
+            }
+          >
+            <div className="fl-ophead">
+              <span>{t('Description', 'Description')}</span>
+              <span className="n">{t('Temps prévu', 'Planned time')}</span>
+              <span className="c">{t('Imprimer', 'Print')}</span>
+              <span className="c">{t('Complété', 'Done')}</span>
+            </div>
+            <div className="fl-opsbody">
+              {item.ops.length ? (
+                item.ops.map((o) => (
+                  <div key={o.key} className="fl-oprow">
+                    <div className="fl-opname">
+                      <b>{o.group}</b>
+                      <span>
+                        {o.label}
+                        {o.external && <HandCoins size={14} className="fl-opext" aria-label={t('Sous-traitance', 'Subcontract')} />}
+                      </span>
+                    </div>
+                    <span className="n">{o.hours !== undefined ? hhmm(o.hours) : ''}</span>
+                    <span className="c">
+                      <input type="checkbox" className="fl-box" aria-label={`${t('Imprimer', 'Print')} — ${o.label}`} checked={state.printed.includes(o.key)} disabled={!canWork} onChange={() => flip('printed', o.key)} />
+                    </span>
+                    <span className="c">
+                      <input type="checkbox" className="fl-box" aria-label={`${t('Complété', 'Done')} — ${o.label}`} checked={state.done.includes(o.key)} disabled={!canWork} onChange={() => flip('done', o.key)} />
+                    </span>
+                  </div>
+                ))
+              ) : (
+                <p className="fl-line faint">{t('Aucune opération dans l’estimation.', 'No operation in the estimate.')}</p>
+              )}
+            </div>
+            <div className="fl-totals">
+              <span>
+                {t('Total', 'Total')} : <b>{hms(totalH)}</b>
+              </span>
+              <span>
+                {t('Restant', 'Remaining')} : <b>{hms(Math.max(0, totalH - doneH))}</b>
+              </span>
+            </div>
+          </Card>
+        </div>
+      </div>
+      <p className="fl-foot faint small">{t(`Tout vient de l’estimation ${file.estimate.no} : pour changer une composante, une opération ou un emballage, modifie l’estimation (le bouton + y mène).`, `Everything comes from estimate ${file.estimate.no}: to change a component, operation or packaging, edit the estimate (the + button goes there).`)}</p>
+    </div>
+  );
+}
+
+/** The production file of a project: basic information and details, read from its estimate. */
+export function FilePage() {
+  const { id } = useParams();
+  const { t } = useI18n();
+  const { rows, loading } = useCollection(workOrders);
+  const wo = rows.find((w) => w.id === id);
+  if (!wo) {
+    return (
+      <Page>
+        <div className="card">
+          <Empty icon={<FolderOpen size={36} />} title={loading ? t('Chargement…', 'Loading…') : t('Dossier introuvable', 'File not found')} />
+        </div>
+      </Page>
+    );
+  }
+  return <FileScreen key={wo.id} wo={wo} />;
+}

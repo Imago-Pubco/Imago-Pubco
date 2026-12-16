@@ -23,6 +23,11 @@ export interface QuantityPrice {
   quantity: number;
   /** Always one line per CostKey, in the order of the array. */
   lines: CostLine[];
+  /**
+   * The steps the base model is made of, so an operation of the catalog can replace exactly one of them:
+   * print, die, cut, glue, pack, assemble and `fin:<finish>` for each finish.
+   */
+  parts: Record<string, number>;
   /** Direct costs + overhead + freight. */
   cost: number;
   price: number;
@@ -241,20 +246,37 @@ interface Layout {
 
 /** Pieces per sheet, trying both orientations. */
 function nUp(pw: number, ph: number, uw: number, uh: number, gap: number): number {
-  const fit = (a: number, b: number) => Math.max(0, Math.floor((uw + gap) / (a + gap))) * Math.max(0, Math.floor((uh + gap) / (b + gap)));
-  return Math.max(fit(pw, ph), fit(ph, pw));
+  return gridFit(pw, ph, uw, uh, gap).n;
+}
+
+/** The regular grid of pieces that fits a usable area, best of both orientations (a × b is the piece as placed). */
+export function gridFit(pw: number, ph: number, uw: number, uh: number, gap: number) {
+  const fit = (a: number, b: number) => ({ cols: Math.max(0, Math.floor((uw + gap) / (a + gap))), rows: Math.max(0, Math.floor((uh + gap) / (b + gap))), a, b });
+  const x = fit(pw, ph);
+  const y = fit(ph, pw);
+  const best = x.cols * x.rows >= y.cols * y.rows ? x : y;
+  return { ...best, n: best.cols * best.rows, rotated: best === y && x.cols * x.rows !== y.cols * y.rows };
+}
+
+/** Printable area of a sheet: the imposition drawing's margins when set, otherwise the shop's gripper margin all round. */
+export function usableArea(imp: PackagingSpec['imposition'], sheetW: number, sheetH: number, grip: number) {
+  if (imp) return { x: imp.leftMm, y: imp.colorbarMm, w: Math.max(0, sheetW - imp.leftMm - imp.rightMm), h: Math.max(0, sheetH - imp.colorbarMm - imp.gripperMm) };
+  return { x: grip, y: grip, w: Math.max(0, sheetW - 2 * grip), h: Math.max(0, sheetH - 2 * grip) };
 }
 
 function build(sp: PackagingSpec, s: S, material?: Material): { layout: Layout; steps: TraceStep[] } {
   const pv = (g: string) => s.validated[g] !== 'confirmed';
-  const matSheetW = material?.sheetWidthMm && material.sheetWidthMm > 0 ? material.sheetWidthMm : undefined;
-  const matSheetH = material?.sheetHeightMm && material.sheetHeightMm > 0 ? material.sheetHeightMm : undefined;
+  const own = !!(sp.sheetWidthMm && sp.sheetWidthMm > 0 && sp.sheetHeightMm && sp.sheetHeightMm > 0);
+  const matSheetW = own ? sp.sheetWidthMm : material?.sheetWidthMm && material.sheetWidthMm > 0 ? material.sheetWidthMm : undefined;
+  const matSheetH = own ? sp.sheetHeightMm : material?.sheetHeightMm && material.sheetHeightMm > 0 ? material.sheetHeightMm : undefined;
   const sheetW = matSheetW ?? s.sheetWidthMm;
   const sheetH = matSheetH ?? s.sheetHeightMm;
   const grip = s.gripperMarginMm;
   const gap = s.gutterMm;
-  const uw = Math.max(0, sheetW - 2 * grip);
-  const uh = Math.max(0, sheetH - 2 * grip);
+  const area = usableArea(sp.imposition, sheetW, sheetH, grip);
+  const uw = area.w;
+  const uh = area.h;
+  const bleed = sp.imposition?.bleedMm ?? 0;
   const geoms = geometry(sp);
   const steps: TraceStep[] = [];
   const sheetSource: TraceInput['source'] = matSheetW || matSheetH ? 'material' : 'setting';
@@ -269,7 +291,7 @@ function build(sp: PackagingSpec, s: S, material?: Material): { layout: Layout; 
   }
 
   const pieces: PieceLayout[] = geoms.map((g) => {
-    const n = nUp(g.w, g.h, uw, uh, gap);
+    const n = nUp(g.w + 2 * bleed, g.h + 2 * bleed, uw, uh, gap);
     return { name: g.name, w: g.w, h: g.h, perUnit: g.perUnit, ups: Math.max(1, n), fits: n > 0 };
   });
 
@@ -398,6 +420,7 @@ export function priceBreaks(
         return {
           quantity: q,
           lines: zeroLines,
+          parts: {} as Record<string, number>,
           cost: 0,
           price: 0,
           unitPrice: 0,
@@ -767,9 +790,23 @@ export function priceBreaks(
         ),
       );
 
+      const parts: Record<string, number> = {
+        print: fin(print$),
+        die: fin(tooling$),
+        cut: fin(dieCut$),
+        glue: fin(gluing$),
+        pack: fin(packing$),
+        assemble: fin(assembly$),
+      };
+      for (const k of finishKeys) {
+        const r = s.finishRates[k] ?? { setup: s.finishSetup, perThousand: s.finishRunUnit * 1000 };
+        parts[`fin:${k}`] = fin(r.setup + (r.perThousand * q) / 1000);
+      }
+
       return {
         quantity: q,
         lines,
+        parts,
         cost: fin(cost),
         price: fin(price),
         unitPrice: fin(unitPrice),

@@ -318,6 +318,8 @@ async function createWorkOrder(request: SalesRequest, by: string): Promise<WorkO
       contact: request.contact,
       project: request.project,
       specSummary: quote?.specSummary ?? '',
+      representativeId: estimate?.representativeId ?? '',
+      itemNames: (estimate?.items ?? []).map((i) => i.name).filter(Boolean),
       quantity,
       unitPrice: line?.unitPrice ?? 0,
       total: line?.total ?? 0,

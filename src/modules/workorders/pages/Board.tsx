@@ -53,7 +53,7 @@ export function Board() {
   if (!loading && !rows.length) {
     return (
       <Page>
-        <PageHeader eyebrow={t('Production', 'Production')} title={t('Ordres de travail', 'Work orders')} />
+        <PageHeader eyebrow={t('Production', 'Production')} title={t('Projet', 'Project')} />
         <div className="card">
           <Empty icon={<Kanban size={36} />} title={t('Aucun ordre de travail', 'No work orders')}>
             <span className="muted small">{t('Un ordre est créé quand une soumission acceptée passe en production.', 'An order is created when an accepted quote goes to production.')}</span>
@@ -67,7 +67,7 @@ export function Board() {
     <Page wide>
       <PageHeader
         eyebrow={t('Production', 'Production')}
-        title={t('Ordres de travail', 'Work orders')}
+        title={t('Projet', 'Project')}
         subtitle={canManage ? t('Glissez une carte d’une colonne à l’autre, ou utilisez « Déplacer vers ».', 'Drag a card to another column, or use “Move to”.') : undefined}
         actions={
           <Link to="/workorders/list" className="btn">
@@ -75,7 +75,7 @@ export function Board() {
           </Link>
         }
       />
-      <div className="wo-board" role="list" aria-label={t('Tableau des ordres de travail', 'Work order board')}>
+      <div className="wo-board" role="list" aria-label={t('Tableau des projets', 'Project board')}>
         {WO_STATUSES.map((s) => {
           const list = columns.get(s) ?? [];
           const label = t(WO_STATUS_LABEL[s]);

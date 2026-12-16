@@ -57,6 +57,7 @@ const STATUS_BADGE: Record<WorkOrderStatus, string> = {
   hold: 'badge-err',
   done: 'badge-ok',
   shipped: 'badge-ok',
+  cancelled: 'badge-err',
 };
 
 export function WoStatusBadge({ status }: { status: WorkOrderStatus }) {

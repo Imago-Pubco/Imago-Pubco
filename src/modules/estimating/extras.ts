@@ -1,6 +1,7 @@
 /** Costs of everything around the base model: operations, packaging and shipping. Pure: no React. */
-import type { EstimateItem, EstimatingSettings, ItemOperation, ItemPackaging, ItemShipping, Material } from './types';
-import { priceBreaks, type QuantityPrice } from './pricing';
+import type { EstimateItem, EstimatingSettings, ItemOperation, ItemPackaging, ItemShipping, Material, OperationDef } from './types';
+import { priceBreaks, type CostKey, type QuantityPrice } from './pricing';
+import { resolveSettings } from './defaults';
 
 const fin = (n: number) => (Number.isFinite(n) ? n : 0);
 
@@ -10,14 +11,58 @@ export const chosenQty = (it: EstimateItem): number => it.quantity ?? it.quantit
 /** Cost of one operation for a quantity. */
 export function opCost(op: ItemOperation, qty: number): number {
   const a = fin(op.amount);
-  const run = op.unit === 'hour' ? a * op.rate : op.unit === 'unit' ? qty * a * op.rate : op.unit === 'thousand' ? (qty / 1000) * a * op.rate : a * op.rate;
+  const total = opTotalQty(op, qty);
+  const hours = opHours(op, qty) ?? a;
+  const run = op.unit === 'hour' ? hours * op.rate : op.unit === 'unit' ? total * a * op.rate : op.unit === 'thousand' ? (total / 1000) * a * op.rate : a * op.rate;
   return fin(run + op.setup);
+}
+
+/** Units the operation works on: its own count (sheets…) or the quantity of the item. */
+export const opUnits = (op: ItemOperation, qty: number): number => (op.units && op.units > 0 ? op.units : qty);
+
+/** Total quantity: (units + waste) combined with the factor by the rule (x, ÷ or +). */
+export function opTotalQty(op: ItemOperation, qty: number): number {
+  const base = opUnits(op, qty) + fin(op.waste ?? 0);
+  const f = op.qtyFactor ?? 1;
+  const total = op.qtyOp === 'x' ? base * f : op.qtyOp === '/' ? (f > 0 ? base / f : base) : op.qtyOp === '+' ? base + f : base;
+  return fin(Math.max(0, total));
+}
+
+/** Hours worked, when the operation has a speed: make-ready + total quantity ÷ (speed × efficiency). null = the hours are typed. */
+export function opHours(op: ItemOperation, qty: number): number | null {
+  if (op.unit !== 'hour' || !(op.speed && op.speed > 0)) return null;
+  const eff = (op.efficiency && op.efficiency > 0 ? op.efficiency : 100) / 100;
+  return fin((op.makeReadyMin ?? 0) / 60 + opTotalQty(op, qty) / (op.speed * eff));
+}
+
+/** The quantity fields an item operation copies from its catalog operation. */
+export function opQtyFromDef(d: OperationDef): Partial<ItemOperation> {
+  const [h, m, s] = (d.makeReady ?? '').split(':').map((x) => +x || 0);
+  const mr = (h ?? 0) * 60 + (m ?? 0) + (s ?? 0) / 60;
+  return {
+    qtyOp: d.qtyOp,
+    qtyFactor: d.qtyFactor,
+    speed: d.speed,
+    speedUnit: d.speedUnit,
+    crew: d.crew,
+    makeReadyMin: mr > 0 ? Math.round(mr * 100) / 100 : undefined,
+    waste: d.wasteStart,
+  };
 }
 
 /** Cost of one packaging line for a quantity. */
 export function packCost(p: ItemPackaging, qty: number): number {
-  return fin(Math.ceil(qty / Math.max(1, p.perPackage)) * p.unitCost);
+  return fin(packMaterialCost(p, qty) + packLabourCost(p));
 }
+
+/** Number of packages needed for a quantity. */
+export const packCount = (p: ItemPackaging, qty: number): number => Math.ceil(qty / Math.max(1, p.perPackage));
+
+/** Material line of a packaging: packages × cost of one package. */
+export const packMaterialCost = (p: ItemPackaging, qty: number): number => fin(packCount(p, qty) * p.unitCost);
+
+/** Labour line of a packaging: total time × hourly cost. */
+export const packLabourCost = (p: ItemPackaging): number => fin(((p.labourMin ?? 0) / 60) * (p.labourRate ?? 0));
 
 export function shipCost(s: ItemShipping | undefined): number {
   if (!s || s.pickup) return 0;
@@ -47,14 +92,39 @@ export interface ItemPrice extends QuantityPrice {
 
 /** The base model's prices plus the operations, packaging and shipping of the item (the margin applies to the total). */
 export function itemPriceBreaks(item: EstimateItem, material: Material | undefined, settings: EstimatingSettings, quantities = item.quantities): ItemPrice[] {
+  const comps = item.components ?? [];
+  const allOps = [...(item.operations ?? []), ...comps.flatMap((c) => c.operations)];
+  const replaced = new Set(allOps.map((o) => o.replaces).filter((k): k is string => !!k));
+  const rs = resolveSettings(settings) as Required<EstimatingSettings>;
   return priceBreaks(item.spec, quantities, item.marginPct, material, settings).map((p) => {
     const extras = itemExtras(item, p.quantity);
-    if (!extras.total) return { ...p, extras };
-    const cost = p.cost + extras.total;
+    if (!extras.total && !replaced.size) return { ...p, extras };
+    let lines = p.lines;
+    if (replaced.size) {
+      // The operations that take the place of a step of the base model remove that step's cost; overhead and freight follow the direct costs.
+      const cut: Partial<Record<CostKey, number>> = {};
+      for (const k of replaced) cut[partLine(k)] = (cut[partLine(k)] ?? 0) + (p.parts[k] ?? 0);
+      lines = lines.map((l) => (cut[l.key] ? { ...l, amount: Math.max(0, l.amount - (cut[l.key] ?? 0)) } : l));
+      const replacingOps = allOps.filter((o) => o.replaces).reduce((s, o) => s + opCost(o, p.quantity), 0);
+      const direct = lines.filter((l) => l.key !== 'overhead' && l.key !== 'freight').reduce((s, l) => s + l.amount, 0) + replacingOps;
+      const overhead = (direct * rs.overheadPct) / 100;
+      const freight = ((direct + overhead) * rs.freightPct) / 100;
+      lines = lines.map((l) => (l.key === 'overhead' ? { ...l, amount: fin(overhead) } : l.key === 'freight' ? { ...l, amount: fin(freight) } : l));
+    }
+    const cost = lines.reduce((s, l) => s + l.amount, 0) + extras.total;
     const m = p.marginPct;
     const price = m >= 90 ? cost : cost / (1 - m / 100);
-    return { ...p, extras, cost, price, margin: price - cost, unitPrice: p.quantity > 0 ? price / p.quantity : 0 };
+    return { ...p, lines, extras, cost, price, margin: price - cost, unitPrice: p.quantity > 0 ? price / p.quantity : 0 };
   });
+}
+
+/** Cost line of the base model a step belongs to. */
+function partLine(part: string): CostKey {
+  if (part === 'print') return 'print';
+  if (part === 'die') return 'tooling';
+  if (part === 'assemble') return 'assembly';
+  if (part.startsWith('fin:')) return 'finishing';
+  return 'labor';
 }
 
 /** Price of an item at its chosen quantity. */

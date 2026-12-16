@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Boxes, Factory, Layers, MapPin, Package, Printer, Truck, Pencil, Plus, Trash2, Users } from 'lucide-react';
+import { Boxes, Factory, Layers, Lock, MapPin, Package, Printer, Truck, Pencil, Plus, Trash2, Users } from 'lucide-react';
 import { useAuth } from '@/auth/AuthContext';
 import { uid, useCollection } from '@/data/db';
 import { useI18n } from '@/i18n';
@@ -10,6 +10,7 @@ import { estClients, estItems, materials, projectTypes } from '../estimating/sto
 import { ClientForm, blankClient } from '../estimating/components/ClientForm';
 import { ProjectTypeForm, blankProjectType } from '../estimating/components/ProjectTypeForm';
 import { ensureProjectTypes } from '../estimating/items';
+import { BcCustomersList } from '../sales/components/BcCustomersList';
 import { PACKAGING_TYPES } from '../estimating/catalog';
 import { DestinationsTab, OperationsTab, PressesTab, ProductsTab } from './CatalogTabs';
 import type { EstClient, ProjectType } from '../estimating/types';
@@ -60,7 +61,36 @@ export function DatabasePage() {
   );
 }
 
+/** Clients: the Business Central customers (read only) or the clients saved in Imago. */
 function ClientsTab() {
+  const { t } = useI18n();
+  const { can } = useAuth();
+  const bcAllowed = can('sales.customers');
+  const [source, setSource] = useState<'bc' | 'imago'>(bcAllowed ? 'bc' : 'imago');
+  if (!bcAllowed) return <ImagoClients />;
+  return (
+    <>
+      <div className="row row-wrap" style={{ gap: 12, marginBottom: 12, alignItems: 'center' }}>
+        <div className="pl-views" role="tablist" aria-label={t('Source des clients', 'Customer source')}>
+          <button role="tab" aria-selected={source === 'bc'} className={source === 'bc' ? 'active' : ''} onClick={() => setSource('bc')}>
+            {t('Business Central', 'Business Central')}
+          </button>
+          <button role="tab" aria-selected={source === 'imago'} className={source === 'imago' ? 'active' : ''} onClick={() => setSource('imago')}>
+            {t('Clients Imago', 'Imago clients')}
+          </button>
+        </div>
+        {source === 'bc' && (
+          <span className="badge" title={t('Imago ne peut rien modifier dans Business Central', 'Imago cannot change anything in Business Central')}>
+            <Lock size={12} aria-hidden="true" /> {t('Lecture seule', 'Read only')}
+          </span>
+        )}
+      </div>
+      {source === 'bc' ? <BcCustomersList /> : <ImagoClients />}
+    </>
+  );
+}
+
+function ImagoClients() {
   const { t } = useI18n();
   const { can } = useAuth();
   const toast = useToast();

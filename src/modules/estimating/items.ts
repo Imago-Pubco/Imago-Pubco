@@ -1,9 +1,9 @@
 /** Helpers for the items of an estimate. Pure: no React. */
-import { uid } from '@/data/db';
+import { API_MODE, uid } from '@/data/db';
 import { STYLES } from './catalog';
 import { estDestinations, estOperations, estPresses, estProducts, projectTypes } from './stores';
 import { SEED_DESTINATIONS, SEED_OPERATIONS, SEED_PRESSES, SEED_PRODUCTS } from './catalogSeeds';
-import type { Estimate, EstimateItem, PackagingSpec, PackagingType, ProjectType } from './types';
+import type { Estimate, EstimateItem, OperationDef, PackagingSpec, PackagingType, ProjectType } from './types';
 
 export const DEFAULT_PROJECT_TYPES: ProjectType[] = [
   { id: 'pt_folding', name: 'Boîte pliante', family: 'folding', description: 'Carton plat, SBS / CRB', active: true },
@@ -40,7 +40,7 @@ export function newItem(opts: { type: PackagingType; materialId: string; marginP
 
 /** The items of an estimate; an estimate saved before items existed gets one built from its own spec. */
 export function itemsOf(e: Estimate): EstimateItem[] {
-  if (e.items) return e.items;
+  if (e.items?.length) return e.items;
   return [{
     id: `${e.id}_1`, name: e.project, spec: e.spec, quantity: e.quantities[0], quantities: e.quantities, marginPct: e.marginPct, photo: e.photo,
     dielineFileIds: e.dielineFileIds, studioNotes: e.studioNotes,
@@ -84,6 +84,29 @@ export function ensureProjectTypes(): Promise<void> {
   return seeding;
 }
 
+/**
+ * Dev only, browser backend only: when the dev server has a local dev-seed/operations.json (git-ignored, the shop's own operations),
+ * the catalog is replaced by it once, and again whenever that file changes. Nothing of this reaches a build or the real server.
+ */
+async function devSeedOperations(): Promise<void> {
+  if (!import.meta.env.DEV || API_MODE) return;
+  try {
+    const res = await fetch('/__dev-seed/operations.json');
+    if (!res.ok || !(res.headers.get('content-type') ?? '').includes('json')) return;
+    const text = await res.text();
+    // The suppliers' operations (the file only lists the shop's own work) stay from the starting catalog.
+    const external = SEED_OPERATIONS.filter((o) => o.kind === 'external');
+    const stamp = `${text.length}+${external.length}`;
+    if (localStorage.getItem('imago:dev-seed:operations') === stamp) return;
+    const rows = JSON.parse(text) as OperationDef[];
+    if (!Array.isArray(rows) || rows.length === 0) return;
+    await estOperations.replaceAll([...rows.filter((o) => o.kind !== 'external'), ...external]);
+    localStorage.setItem('imago:dev-seed:operations', stamp);
+  } catch {
+    /* no local seed: keep the catalog as it is */
+  }
+}
+
 let seedingCatalogs: Promise<void> | null = null;
 /** Fills the production catalogs (operations, products, destinations, presses) the first time; each list is only filled while empty. */
 export function ensureCatalogs(): Promise<void> {
@@ -99,6 +122,7 @@ export function ensureCatalogs(): Promise<void> {
     await fill(estProducts, SEED_PRODUCTS);
     await fill(estDestinations, SEED_DESTINATIONS);
     await fill(estPresses, SEED_PRESSES);
+    await devSeedOperations();
   })().finally(() => {
     seedingCatalogs = null;
   });

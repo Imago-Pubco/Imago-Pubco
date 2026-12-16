@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, ArrowRight, Check, Droplet, Factory, FileText, Layers, PenLine, Ruler, Sparkles, Boxes } from 'lucide-react';
 import { ApiError, uid, useCollection } from '@/data/db';
 import { useI18n, type L } from '@/i18n';
@@ -207,6 +207,44 @@ interface Props {
 }
 
 /** Product configurator: pick a kind of product, fill the request details, get a budget price and create a ready-to-quote item. */
+/** A dimension in inches: keeps what is typed (so it can be emptied and retyped) and only commits a valid number. */
+function DimField({ label, value, onChange }: { label: string; value: number; onChange: (v: number) => void }) {
+  const [text, setText] = useState(String(value));
+  useEffect(() => {
+    if (Number(text.replace(',', '.')) !== value) setText(String(value));
+  }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
+  const commit = (raw: string) => {
+    setText(raw);
+    const n = Number(raw.replace(',', '.'));
+    if (Number.isFinite(n) && n > 0) onChange(n);
+  };
+  const nudge = (d: number) => {
+    const n = Math.max(0.125, Math.round(((Number(text.replace(',', '.')) || value) + d) * 1000) / 1000);
+    setText(String(n));
+    onChange(n);
+  };
+  return (
+    <div className="pg-dim">
+      <span className="pg-dim-label">{label}</span>
+      <div className="pg-dim-box">
+        <button type="button" className="pg-step" tabIndex={-1} aria-label={`${label} −`} onClick={() => nudge(-0.125)}>−</button>
+        <input
+          className="pg-dim-input"
+          inputMode="decimal"
+          value={text}
+          aria-label={label}
+          onChange={(e) => commit(e.target.value)}
+          onBlur={() => setText(String(value))}
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowUp') { e.preventDefault(); nudge(0.125); }
+            if (e.key === 'ArrowDown') { e.preventDefault(); nudge(-0.125); }
+          }}
+        />
+        <button type="button" className="pg-step" tabIndex={-1} aria-label={`${label} +`} onClick={() => nudge(0.125)}>+</button>
+      </div>
+    </div>
+  );
+}
 export function ProductGeneratorSection({ items, onItems, editable, seeCosts }: Props) {
   const { t, fmtMoney, fmtNum } = useI18n();
   const settings = useEstSettings();
@@ -273,7 +311,6 @@ export function ProductGeneratorSection({ items, onItems, editable, seeCosts }: 
   const planItem = items.find((i) => i.id === planId);
   const planBadge = (it: EstimateItem) =>
     it.production?.status === 'confirmed' ? { cls: 'badge-ok', label: t('Confirmé', 'Confirmed') } : it.production ? { cls: 'badge-warn', label: t('À confirmer', 'To confirm') } : { cls: '', label: t('Aucun gabarit', 'No template') };
-  const num = (v: string) => Math.max(0.1, Number(v) || 0);
 
   /** Puts what the AI understood into the configurator; the price table and the item follow from it. */
   const applyReading = (r: ProductReading) => {
@@ -436,50 +473,39 @@ export function ProductGeneratorSection({ items, onItems, editable, seeCosts }: 
               )}
 
               <div className="pg-card pg-specs">
+                <section className="pg-spec pg-spec-wide" aria-labelledby="pg-spec-dims">
+                  <div className="pg-spec-head"><Ruler size={20} /><b id="pg-spec-dims">{t('Dimensions', 'Dimensions')}</b><span className="pg-unit-tag">{t('pouces', 'inches')}</span></div>
+                  <div className="pg-dims3">
+                    <DimField label={t('Longueur', 'Length')} value={c.l} onChange={(v) => set({ l: v })} />
+                    <DimField label={t('Largeur', 'Width')} value={c.w} onChange={(v) => set({ w: v })} />
+                    <DimField label={t('Hauteur', 'Height')} value={c.h} onChange={(v) => set({ h: v })} />
+                  </div>
+                  <p className="pg-hint">{`${Math.round(c.l * 25.4)} × ${Math.round(c.w * 25.4)} × ${Math.round(c.h * 25.4)} mm`}</p>
+                </section>
                 <label className="pg-spec">
-                  <Layers size={20} />
-                  <span>
-                    <b>{t('Carton', 'Board')}</b>
-                    <select className="pg-input" value={material?.id ?? ''} onChange={(e) => set({ materialId: e.target.value })}>
-                      {typeMats.map((m) => (
-                        <option key={m.id} value={m.id}>{m.name} {m.caliper}</option>
-                      ))}
-                    </select>
-                  </span>
-                </label>
-                <div className="pg-spec">
-                  <Ruler size={20} />
-                  <span>
-                    <b>{t('Dimensions (po)', 'Dimensions (in)')}</b>
-                    <span className="pg-dims">
-                      <input className="pg-input pg-num" type="number" min="0.1" step="0.125" value={c.l} onChange={(e) => set({ l: num(e.target.value) })} aria-label="L" />
-                      ×
-                      <input className="pg-input pg-num" type="number" min="0.1" step="0.125" value={c.w} onChange={(e) => set({ w: num(e.target.value) })} aria-label="l" />
-                      ×
-                      <input className="pg-input pg-num" type="number" min="0.1" step="0.125" value={c.h} onChange={(e) => set({ h: num(e.target.value) })} aria-label="H" />
-                    </span>
-                  </span>
-                </div>
-                <label className="pg-spec">
-                  <Droplet size={20} />
-                  <span>
-                    <b>{t('Impression', 'Printing')}</b>
-                    <select className="pg-input" value={c.print} onChange={(e) => set({ print: e.target.value })}>
-                      {PRINTS.map((p) => (
-                        <option key={p.key} value={p.key}>{t(p.label)}</option>
-                      ))}
-                    </select>
-                  </span>
+                  <span className="pg-spec-head"><Layers size={20} /><b>{t('Carton', 'Board')}</b></span>
+                  <select className="pg-input" value={material?.id ?? ''} onChange={(e) => set({ materialId: e.target.value })}>
+                    {typeMats.map((m) => (
+                      <option key={m.id} value={m.id}>{m.name} {m.caliper}</option>
+                    ))}
+                  </select>
                 </label>
                 <label className="pg-spec">
-                  <Boxes size={20} />
-                  <span>
-                    <b>{t('Quantités', 'Quantities')}</b>
-                    <input className="pg-input" value={c.qtys} onChange={(e) => set({ qtys: e.target.value })} placeholder="5000, 10000, 25000" />
+                  <span className="pg-spec-head"><Droplet size={20} /><b>{t('Impression', 'Printing')}</b></span>
+                  <select className="pg-input" value={c.print} onChange={(e) => set({ print: e.target.value })}>
+                    {PRINTS.map((p) => (
+                      <option key={p.key} value={p.key}>{t(p.label)}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="pg-spec pg-spec-wide">
+                  <span className="pg-spec-head"><Boxes size={20} /><b>{t('Quantités', 'Quantities')}</b></span>
+                  <input className="pg-input" inputMode="numeric" value={c.qtys} onChange={(e) => set({ qtys: e.target.value })} placeholder="5000, 10000, 25000" />
+                  <span className="pg-chips" aria-live="polite">
+                    {qtys.length ? qtys.map((q) => <span key={q} className="pg-chip">{fmtNum(q)}</span>) : <span className="pg-hint">{t('Sépare les quantités par une virgule.', 'Separate quantities with a comma.')}</span>}
                   </span>
                 </label>
               </div>
-
               <div className="pg-card pg-finishes">
                 <h4>{t('Finitions', 'Finishes')}</h4>
                 <div className="pg-fin-grid">
@@ -537,7 +563,7 @@ export function ProductGeneratorSection({ items, onItems, editable, seeCosts }: 
               </dl>
               <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
                 {lastId && items.some((i) => i.id === lastId) && (
-                  <button type="button" className="btn btn-primary btn-sm" onClick={() => setPlanId(lastId)}><Factory size={14} /> {t('Ouvrir la soumission', 'Open the quote')}</button>
+                  <button type="button" className="btn btn-primary btn-sm" onClick={() => setPlanId(lastId)}><Factory size={14} /> {t('Suggestion gabarit', 'Template suggestion')}</button>
                 )}
                 <a className="btn btn-sm" href="#items">{t('Voir l’item', 'See the item')}</a>
                 <button type="button" className="btn btn-sm" onClick={() => setStep(3)}>{t('Documents à recueillir', 'Documents to collect')}</button>
@@ -589,7 +615,7 @@ export function ProductGeneratorSection({ items, onItems, editable, seeCosts }: 
 
       {items.length > 0 && (
         <div className="pg-plans" style={mode === 'text' ? { display: 'none' } : undefined}>
-          <h4><Factory size={16} /> {t('Soumission', 'Quote')}</h4>
+          <h4><Factory size={16} /> {t('Item configuré', 'Configured item')}</h4>
           <p className="faint small" style={{ margin: '0 0 8px' }}>{t('La méthode de chiffrage proposée pour chaque item (presse, opérations, sous-traitance), d’après vos machines. L’estimateur revoit ce qui a changé puis confirme.', 'The costing method proposed for each item (press, operations, subcontracting), from your machines. The estimator reviews what changed, then confirms.')}</p>
           {items.map((it) => {
             const b = planBadge(it);
@@ -597,7 +623,7 @@ export function ProductGeneratorSection({ items, onItems, editable, seeCosts }: 
               <div key={it.id} className="pg-plan-row">
                 <div className="pg-plan-name"><strong>{it.name || t('Item sans nom', 'Unnamed item')}</strong> <span className={`badge ${b.cls}`}>{b.label}</span></div>
                 <button type="button" className="btn btn-sm" onClick={() => setPlanId(it.id)}>
-                  {t('Ouvrir la soumission', 'Open the quote')}
+                  {t('Suggestion gabarit', 'Template suggestion')}
                 </button>
               </div>
             );

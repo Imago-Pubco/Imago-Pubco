@@ -443,6 +443,8 @@ async function createWorkOrder(request: SalesRequest, by: string) {
       contact: request.contact,
       project: request.project,
       specSummary: quote?.specSummary ?? '',
+      representativeId: estimate?.representativeId ?? '',
+      itemNames: (estimate?.items ?? []).map((i) => i.name).filter(Boolean),
       quantity,
       unitPrice: line?.unitPrice ?? 0,
       total: line?.total ?? 0,
@@ -579,6 +581,76 @@ export function registerSalesRoutes(r: express.Router, h: SalesHelpers) {
     broadcast('sales.requests');
     await audit(a.user.id, 'sales.request.reanalyze', request.no, req.ip ?? '');
     res.json({ analysis });
+  }));
+
+  /** A production file created by hand (not from an accepted quote). The server gives it its WO- number. */
+  r.post('/sales/work-orders', wrap(async (req, res) => {
+    const a = me(req);
+    if (!a.can('workorders.manage')) return forbid(res);
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const customer = str(body.customer, 200);
+    const project = str(body.project, 300);
+    if (!customer || !project) return res.status(400).json({ error: 'customer_and_project_required' });
+    const quantityRaw = Number(body.quantity);
+    const managerId = str(body.managerId, 80);
+    const manager = managerId ? await db.getDoc<{ id: string }>('users', managerId) : undefined;
+    const repId = str(body.representativeId, 80);
+    const rep = repId ? await db.getDoc<{ id: string }>('users', repId) : undefined;
+    const item = str(body.item, 200);
+    const wo = await serial(async () => {
+      const at = now();
+      const doc = {
+        id: uid('wo_'),
+        no: `WO-${await nextSeq('wo.orders')}`,
+        requestId: '',
+        quoteId: '',
+        estimateId: '',
+        customer,
+        contact: str(body.contact, 200),
+        project,
+        specSummary: str(body.specSummary, 4000),
+        representativeId: rep ? repId : '',
+        itemNames: item ? [item] : [],
+        quantity: Number.isFinite(quantityRaw) && quantityRaw > 0 ? Math.round(quantityRaw) : 0,
+        unitPrice: 0,
+        total: 0,
+        dueDate: isoDate(body.dueDate),
+        status: 'new',
+        managerId: manager ? managerId : '',
+        tasks: [],
+        notes: '',
+        createdAt: at,
+        updatedAt: at,
+        history: [{ at, by: a.user.id, text: 'Créé manuellement' }],
+      };
+      await db.insertDoc('wo.orders', doc);
+      broadcast('wo.orders');
+      return doc;
+    });
+    await audit(a.user.id, 'workorders.create', wo.no, req.ip ?? '');
+    res.status(201).json(wo);
+  }));
+
+  /** Points a production file at another estimate. The browser may not write `estimateId` itself (server-owned), so this is the way. */
+  r.post('/sales/work-orders/:id/estimate', wrap(async (req, res) => {
+    const a = me(req);
+    if (!a.can('workorders.manage')) return forbid(res);
+    type WoDoc = db.Doc & { no: string; history?: { at: string; by: string; text: string }[] };
+    const wo = await db.getDoc<WoDoc>('wo.orders', String(req.params.id));
+    if (!wo) return res.status(404).json({ error: 'not_found' });
+    const est = await db.getDoc<Estimate>('est.estimates', str(req.body?.estimateId, 80));
+    if (!est) return res.status(400).json({ error: 'estimate_not_found' });
+    const at = now();
+    // The ticks of the old estimate's lines mean nothing for the new one: start them over.
+    await db.updateDoc<WoDoc & { estimateId: string; fileState: object; updatedAt: string }>('wo.orders', wo.id, {
+      estimateId: est.id,
+      fileState: { printed: [], done: [], ordered: [] },
+      updatedAt: at,
+      history: [...(wo.history ?? []), { at, by: a.user.id, text: `Estimé de référence : ${est.no}` }],
+    });
+    broadcast('wo.orders');
+    await audit(a.user.id, 'workorders.estimate', `${wo.no} ${est.no}`, req.ip ?? '');
+    res.json({ ok: true });
   }));
 
   r.post('/sales/requests/:id/transition', wrap(async (req, res) => {

@@ -1,8 +1,12 @@
 import { Route, Routes } from 'react-router-dom';
-import { ClipboardList, Kanban, ListChecks } from 'lucide-react';
+import { CalendarRange, ClipboardList, FolderOpen, Kanban, ListChecks } from 'lucide-react';
 import type { ModuleDef } from '../types';
 import { Board } from './pages/Board';
 import { WorkOrderList } from './pages/WorkOrderList';
+import { ProductionFiles } from './pages/ProductionFiles';
+import { DocketPage } from './pages/DocketPage';
+import { FilePage } from './pages/FilePage';
+import { Planning } from './pages/Planning';
 import { WorkOrderDetail } from './pages/WorkOrderDetail';
 import { MyTasks, WorkOrderKpis } from './widgets';
 import './workorders.css';
@@ -11,6 +15,10 @@ function WorkOrdersRoutes() {
   return (
     <Routes>
       <Route index element={<Board />} />
+      <Route path="dossier" element={<ProductionFiles />} />
+      <Route path="dossier/:id" element={<FilePage />} />
+      <Route path="dossier/:id/docket" element={<DocketPage />} />
+      <Route path="planning" element={<Planning />} />
       <Route path="list" element={<WorkOrderList />} />
       <Route path=":id" element={<WorkOrderDetail />} />
     </Routes>
@@ -21,7 +29,7 @@ function WorkOrdersRoutes() {
 export const workOrdersModule: ModuleDef = {
   id: 'workorders',
   path: '/workorders',
-  name: { fr: 'Ordres de travail', en: 'Work orders' },
+  name: { fr: 'Projet', en: 'Project' },
   tagline: { fr: 'Suivi de production des commandes acceptées', en: 'Production tracking for accepted orders' },
   icon: ClipboardList,
   accent: '#7c3aed',
@@ -38,14 +46,16 @@ export const workOrdersModule: ModuleDef = {
     },
   ],
   nav: [
+    { path: 'dossier', label: { fr: 'Dossier de production', en: 'Production file' }, icon: FolderOpen },
     { path: '', label: { fr: 'Tableau', en: 'Board' }, icon: Kanban },
+    { path: 'planning', label: { fr: 'Planification', en: 'Planning' }, icon: CalendarRange },
     { path: 'list', label: { fr: 'Liste', en: 'List' }, icon: ListChecks },
   ],
   component: WorkOrdersRoutes,
   widgets: [
     {
       id: 'workorders.kpis',
-      title: { fr: 'Ordres de travail', en: 'Work orders' },
+      title: { fr: 'Projet', en: 'Project' },
       permission: 'workorders.access',
       size: 2,
       component: WorkOrderKpis,

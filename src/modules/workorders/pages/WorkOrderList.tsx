@@ -44,7 +44,7 @@ export function WorkOrderList() {
 
   return (
     <Page>
-      <PageHeader eyebrow={t('Production', 'Production')} title={t('Ordres de travail', 'Work orders')} />
+      <PageHeader eyebrow={t('Production', 'Production')} title={t('Projet', 'Project')} />
       <div className="row row-wrap" style={{ marginBottom: 16 }}>
         <div className="tabs wo-tabs" role="tablist" aria-label={t('Filtrer par statut', 'Filter by status')} style={{ marginBottom: 0, borderBottom: 'none' }}>
           {FILTERS.map((f) => (

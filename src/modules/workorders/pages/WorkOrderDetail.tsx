@@ -43,7 +43,7 @@ export function WorkOrderDetail() {
       <Page>
         <BackLink />
         <div className="card">
-          <Empty icon={<ClipboardList size={36} />} title={loading ? t('Chargement…', 'Loading…') : t('Ordre de travail introuvable', 'Work order not found')} />
+          <Empty icon={<ClipboardList size={36} />} title={loading ? t('Chargement…', 'Loading…') : t('Projet introuvable', 'Project not found')} />
         </div>
       </Page>
     );

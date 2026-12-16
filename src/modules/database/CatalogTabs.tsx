@@ -7,6 +7,7 @@ import { Empty, Modal, useToast } from '@/components/ui';
 import { estDestinations, estOperations, estPresses, estProducts } from '../estimating/stores';
 import { ensureCatalogs } from '../estimating/items';
 import { Field } from '../estimating/components/ClientForm';
+import { FoldButton } from '../estimating/components/bits';
 import { OperationEditor } from './OperationEditor';
 import { UNIT_LABEL } from '../estimating/components/pickers';
 import type { Destination, OperationDef, Press, ProductDef } from '../estimating/types';
@@ -143,8 +144,8 @@ export function OperationsTab() {
   const [kind, setKind] = useState<OperationDef['kind']>('internal');
   const [q, setQ] = useState('');
   const [edit, setEdit] = useState<OperationDef | null>(null);
-  const [fold, setFold] = useState(0);
-  const [allOpen, setAllOpen] = useState(true);
+  /** Families whose card is folded (key: kind + family); all open at first. */
+  const [closed, setClosed] = useState<Set<string>>(() => new Set());
   const manage = can('estimating.catalog') || can('estimating.edit');
 
   useEffect(() => {
@@ -175,10 +176,13 @@ export function OperationsTab() {
     toast(t('Supprimé', 'Deleted'));
   };
   const blank = (family = ''): OperationDef => ({ id: uid('op_'), name: '', family, kind, unit: 'hour', rate: 0, setup: 0 });
-  const toggleAll = (open: boolean) => {
-    setAllOpen(open);
-    setFold((n) => n + 1);
-  };
+  const toggleAll = (open: boolean) => setClosed(open ? new Set() : new Set(rows.map((r) => `${r.kind}:${r.family}`)));
+  const toggleFamily = (key: string) =>
+    setClosed((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
 
   return (
     <div className="card">
@@ -199,23 +203,26 @@ export function OperationsTab() {
         ))}
       </div>
       {families.length ? (
-        <div style={{ padding: '4px 16px 16px', display: 'grid', gap: 10 }} key={`${kind}-${fold}`}>
+        <div style={{ padding: '4px 16px 16px', display: 'grid', gap: 10 }}>
           {families.map(([family, ops]) => {
             const machines = kind === 'internal' && PRESS_FAMILY.test(family) ? presses : [];
+            const key = `${kind}:${family}`;
+            const folded = closed.has(key) && !s;
             return (
-              <details key={family} open={allOpen || !!s} className="card" style={{ background: 'var(--bg-sunken)' }}>
-                <summary style={{ cursor: 'pointer', padding: '10px 14px', display: 'flex', gap: 10, alignItems: 'center', listStyle: 'revert' }}>
-                  <strong>{family}</strong>
+              <section key={family} className="card" style={{ background: 'var(--bg-sunken)' }}>
+                <div style={{ padding: '10px 14px', display: 'flex', gap: 10, alignItems: 'center' }}>
+                  <FoldButton collapsed={folded} onClick={() => toggleFamily(key)} controls={`opfam-${key}`} label={family} />
+                  <strong style={{ cursor: 'pointer' }} onClick={() => toggleFamily(key)}>{family}</strong>
                   <span className="badge">{ops.length} {ops.length > 1 ? t('opérations', 'operations') : t('opération', 'operation')}</span>
                   {machines.length > 0 && <span className="badge badge-info">{machines.length} {machines.length > 1 ? t('machines', 'machines') : t('machine', 'machine')}</span>}
                   <span className="spacer" />
                   {manage && (
-                    <button className="btn btn-sm" onClick={(e) => { e.preventDefault(); setEdit(blank(family)); }}>
+                    <button className="btn btn-sm" onClick={() => setEdit(blank(family))}>
                       <Plus size={14} /> {t('Opération', 'Operation')}
                     </button>
                   )}
-                </summary>
-                <div className="table-wrap" style={{ padding: '0 14px 12px' }}>
+                </div>
+                <div className="table-wrap" id={`opfam-${key}`} style={{ padding: '0 14px 12px', ...(folded ? { display: 'none' } : {}) }}>
                   <table className="table">
                     <thead>
                       <tr>
@@ -276,7 +283,7 @@ export function OperationsTab() {
                     </>
                   )}
                 </div>
-              </details>
+              </section>
             );
           })}
         </div>

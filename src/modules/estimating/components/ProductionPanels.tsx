@@ -5,7 +5,7 @@ import { useI18n } from '@/i18n';
 import { Modal } from '@/components/ui';
 import { estPresses, materials } from '../stores';
 import { ensureCatalogs } from '../items';
-import { opCost, packCost, shipCost } from '../extras';
+import { opCost, opHours, opQtyFromDef, opTotalQty, packCost, packCount, packLabourCost, packMaterialCost, shipCost } from '../extras';
 import { SHIP_METHODS } from '../catalogSeeds';
 import { Field } from './ClientForm';
 import { DestinationPicker, OperationPicker, ProductPicker, UNIT_LABEL } from './pickers';
@@ -36,7 +36,7 @@ export const blankComponent = (name = ''): ItemComponent => ({
 });
 
 const toOperation = (d: OperationDef): ItemOperation => ({
-  id: uid('io_'), defId: d.id, name: d.name, family: d.family, kind: d.kind, unit: d.unit, rate: d.rate, setup: d.setup, supplier: d.supplier, amount: 1,
+  id: uid('io_'), defId: d.id, name: d.name, family: d.family, kind: d.kind, unit: d.unit, rate: d.rate, setup: d.setup, supplier: d.supplier, amount: 1, ...opQtyFromDef(d),
 });
 const toPackaging = (p: ProductDef): ItemPackaging => ({
   id: uid('ip_'), productId: p.id, code: p.code, category: p.category, description: p.description, unitCost: p.unitCost, perPackage: 1,
@@ -60,18 +60,37 @@ const num = (v: string) => (v === '' ? 0 : +v);
 export function OperationsEditor({ value, onChange, qty, editable = true }: { value: ItemOperation[]; onChange: (v: ItemOperation[]) => void; qty: number; editable?: boolean }) {
   const { t, fmtMoney } = useI18n();
   const [picking, setPicking] = useState(false);
+  const [editId, setEditId] = useState<string | null>(null);
   const patch = (id: string, p: Partial<ItemOperation>) => onChange(value.map((o) => (o.id === id ? { ...o, ...p } : o)));
+  const editing = value.find((o) => o.id === editId);
   return (
     <div>
       {value.length === 0 && <div className="prod-empty">{t('Aucune opération.', 'No operation.')}</div>}
       {value.map((o) => (
         <div key={o.id} className="prod-row" style={{ gridTemplateColumns: 'minmax(0,1fr) auto auto auto' }}>
-          <div>
+          <div
+            className={editable ? 'prod-open' : undefined}
+            role={editable ? 'button' : undefined}
+            tabIndex={editable ? 0 : undefined}
+            title={editable ? t('Ouvrir pour saisir le taux, la mise en route, l’unité…', 'Open to enter rate, set-up, unit…') : undefined}
+            onClick={editable ? () => setEditId(o.id) : undefined}
+            onKeyDown={editable ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setEditId(o.id); } } : undefined}
+          >
             <strong>{o.name}</strong> <span className={`badge ${o.kind === 'external' ? 'badge-warn' : ''}`}>{o.kind === 'external' ? t('Externe', 'External') : t('Interne', 'Internal')}</span>
             <div className="faint small">{o.family}{o.supplier ? ` · ${o.supplier}` : ''} · {fmtMoney(o.rate)} / {t(UNIT_LABEL[o.unit])}{o.setup ? ` + ${fmtMoney(o.setup)}` : ''}</div>
           </div>
           <label className="row small" style={{ gap: 6 }}>
-            <input className="input input-sm num" type="number" min={0} step="0.25" style={{ width: 80 }} disabled={!editable} value={o.amount} onChange={(e) => patch(o.id, { amount: num(e.target.value) })} />
+            <input
+              className="input input-sm num"
+              type="number"
+              min={0}
+              step="0.25"
+              style={{ width: 80 }}
+              disabled={!editable || opHours(o, qty) !== null}
+              title={opHours(o, qty) !== null ? t('Calculé avec la vitesse de l’opération', 'Calculated from the operation speed') : undefined}
+              value={opHours(o, qty) !== null ? Math.round((opHours(o, qty) ?? 0) * 100) / 100 : o.amount}
+              onChange={(e) => patch(o.id, { amount: num(e.target.value) })}
+            />
             {o.unit === 'hour' ? t('h', 'h') : o.unit === 'flat' ? t('×', '×') : o.unit === 'thousand' ? t('/ 1 000', '/ 1,000') : t('/ pièce', '/ piece')}
           </label>
           <strong className="num">{fmtMoney(opCost(o, qty))}</strong>
@@ -85,7 +104,8 @@ export function OperationsEditor({ value, onChange, qty, editable = true }: { va
           <Plus size={14} /> {t('Ajouter une opération', 'Add an operation')}
         </button>
       )}
-      <OperationPicker open={picking} onClose={() => setPicking(false)} onPick={(d) => { onChange([...value, toOperation(d)]); setPicking(false); }} />
+      <OperationPicker open={picking} onClose={() => setPicking(false)} onPick={(d) => { const op = toOperation(d); onChange([...value, op]); setPicking(false); setEditId(op.id); }} />
+      {editing && <OperationModal op={editing} qty={qty} onClose={() => setEditId(null)} onSave={(p) => { patch(editing.id, p); setEditId(null); }} />}
     </div>
   );
 }
@@ -94,13 +114,22 @@ export function OperationsEditor({ value, onChange, qty, editable = true }: { va
 export function PackagingEditor({ value, onChange, qty, editable = true }: { value: ItemPackaging[]; onChange: (v: ItemPackaging[]) => void; qty: number; editable?: boolean }) {
   const { t, fmtMoney, fmtNum } = useI18n();
   const [picking, setPicking] = useState(false);
+  const [editId, setEditId] = useState<string | null>(null);
   const patch = (id: string, p: Partial<ItemPackaging>) => onChange(value.map((o) => (o.id === id ? { ...o, ...p } : o)));
+  const editing = value.find((o) => o.id === editId);
   return (
     <div>
       {value.length === 0 && <div className="prod-empty">{t('Aucun emballage.', 'No packaging.')}</div>}
       {value.map((p) => (
         <div key={p.id} className="prod-row" style={{ gridTemplateColumns: 'minmax(0,1fr) auto auto auto' }}>
-          <div>
+          <div
+            className={editable ? 'prod-open' : undefined}
+            role={editable ? 'button' : undefined}
+            tabIndex={editable ? 0 : undefined}
+            title={editable ? t('Ouvrir pour modifier l’emballage', 'Open to edit the packaging') : undefined}
+            onClick={editable ? () => setEditId(p.id) : undefined}
+            onKeyDown={editable ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setEditId(p.id); } } : undefined}
+          >
             <strong className="mono">{p.code}</strong> <span className="faint small">{p.category}</span>
             <div className="small">{p.description}</div>
             <div className="faint small">{fmtNum(Math.ceil(qty / Math.max(1, p.perPackage)))} {t('emballage(s)', 'package(s)')} × {fmtMoney(p.unitCost)}</div>
@@ -120,8 +149,295 @@ export function PackagingEditor({ value, onChange, qty, editable = true }: { val
           <Plus size={14} /> {t('Ajouter un emballage', 'Add packaging')}
         </button>
       )}
-      <ProductPicker open={picking} onClose={() => setPicking(false)} onPick={(p) => { onChange([...value, toPackaging(p)]); setPicking(false); }} />
+      <ProductPicker open={picking} onClose={() => setPicking(false)} onPick={(p) => { const pk = toPackaging(p); onChange([...value, pk]); setPicking(false); setEditId(pk.id); }} />
+      {editing && <PackagingModal pack={editing} qty={qty} onClose={() => setEditId(null)} onSave={(p) => { patch(editing.id, p); setEditId(null); }} />}
     </div>
+  );
+}
+
+/* ---------------------------------------------------------------- operation and packaging sheets */
+
+/** One operation of an item: every number the price uses, editable for this item only (the catalog is not changed). */
+function OperationModal({ op, qty, onSave, onClose }: { op: ItemOperation; qty: number; onSave: (p: Partial<ItemOperation>) => void; onClose: () => void }) {
+  const { t, fmtMoney, fmtNum } = useI18n();
+  const [d, setD] = useState<ItemOperation>(op);
+  const set = (p: Partial<ItemOperation>) => setD((x) => ({ ...x, ...p }));
+  const hoursNow = opHours(d, qty);
+  const per = d.unit === 'hour' ? t('heures', 'hours') : d.unit === 'flat' ? t('fois', 'times') : d.unit === 'thousand' ? t('par 1 000 pièces', 'per 1,000 pieces') : t('par pièce', 'per piece');
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={`${t('Opération', 'Operation')} · ${d.name || ''}`}
+      footer={
+        <>
+          <span className="spacer" />
+          <button className="btn btn-ghost" onClick={onClose}>{t('Annuler', 'Cancel')}</button>
+          <button
+            className="btn btn-primary"
+            onClick={() =>
+              onSave({
+                name: d.name.trim() || op.name,
+                kind: d.kind,
+                supplier: d.supplier?.trim() || undefined,
+                unit: d.unit,
+                rate: d.rate,
+                setup: d.setup,
+                amount: d.amount,
+                notes: d.notes?.trim() || undefined,
+                units: d.units || undefined,
+                waste: d.waste || undefined,
+                qtyOp: d.qtyOp,
+                qtyFactor: d.qtyFactor,
+                speed: d.speed || undefined,
+                speedUnit: d.speedUnit,
+                efficiency: d.efficiency,
+                crew: d.crew || undefined,
+                makeReadyMin: d.makeReadyMin || undefined,
+              })
+            }
+          >
+            {t('Enregistrer', 'Save')}
+          </button>
+        </>
+      }
+    >
+      <div className="form-grid">
+        <Field label={t('Nom', 'Name')} span={3}>
+          <input className="input" autoFocus value={d.name} onChange={(e) => set({ name: e.target.value })} />
+        </Field>
+        <Field label={t('Type', 'Type')}>
+          <select className="select" value={d.kind} onChange={(e) => set({ kind: e.target.value as ItemOperation['kind'] })}>
+            <option value="internal">{t('Interne (atelier)', 'Internal (shop)')}</option>
+            <option value="external">{t('Externe (sous-traitance)', 'External (subcontract)')}</option>
+          </select>
+        </Field>
+        <Field label={t('Fournisseur', 'Supplier')} span={2}>
+          <input className="input" disabled={d.kind !== 'external'} value={d.supplier ?? ''} onChange={(e) => set({ supplier: e.target.value })} placeholder={d.kind === 'external' ? t('Nom du sous-traitant', 'Subcontractor name') : '—'} />
+        </Field>
+        <div className="op-qty" style={{ gridColumn: '1 / -1' }}>
+          <div className="op-qty-title">{t('Quantité de l’opération', 'Operation quantity')}</div>
+          <div className="op-qty-grid">
+            <label>
+              <span>{t('Unités', 'Units')}</span>
+              <input className="input num" type="number" min={0} value={d.units ?? ''} placeholder={fmtNum(qty)} onChange={(e) => set({ units: e.target.value === '' ? undefined : num(e.target.value) })} />
+            </label>
+            <label>
+              <span>{t('Perte requise', 'Waste')}</span>
+              <input className="input num" type="number" min={0} value={d.waste ?? ''} onChange={(e) => set({ waste: e.target.value === '' ? undefined : num(e.target.value) })} />
+            </label>
+            <label>
+              <span>{t('Opér.', 'Op.')}</span>
+              <select className="select" value={d.qtyOp ?? ''} onChange={(e) => set({ qtyOp: (e.target.value || undefined) as ItemOperation['qtyOp'] })}>
+                <option value="">—</option>
+                <option value="x">×</option>
+                <option value="/">÷</option>
+                <option value="+">+</option>
+              </select>
+            </label>
+            <label>
+              <span>{t('Facteur', 'Factor')}</span>
+              <input className="input num" type="number" min={0} step="0.01" value={d.qtyFactor ?? ''} onChange={(e) => set({ qtyFactor: e.target.value === '' ? undefined : num(e.target.value) })} />
+            </label>
+            <div className="op-qty-ro">
+              <span>{t('Qté totale', 'Total qty')}</span>
+              <strong>{fmtNum(opTotalQty(d, qty), 2)}</strong>
+            </div>
+            <label>
+              <span>{t('Vitesse / h', 'Speed / h')}</span>
+              <input className="input num" type="number" min={0} step="0.1" value={d.speed ?? ''} onChange={(e) => set({ speed: e.target.value === '' ? undefined : num(e.target.value) })} />
+            </label>
+            <label>
+              <span>{t('Unité de vitesse', 'Speed unit')}</span>
+              <select className="select" value={d.speedUnit ?? 'unit'} onChange={(e) => set({ speedUnit: e.target.value as ItemOperation['speedUnit'] })}>
+                <option value="unit">{t('unités', 'units')}</option>
+                <option value="sheet">{t('feuilles', 'sheets')}</option>
+                <option value="sqft">pi²</option>
+                <option value="m">m</option>
+              </select>
+            </label>
+            <label>
+              <span>{t('Efficacité %', 'Efficiency %')}</span>
+              <input className="input num" type="number" min={1} max={200} value={d.efficiency ?? 100} onChange={(e) => set({ efficiency: num(e.target.value) || 100 })} />
+            </label>
+            <label>
+              <span>{t('Mise en route (min)', 'Make-ready (min)')}</span>
+              <input className="input num" type="number" min={0} step="1" value={d.makeReadyMin ?? ''} onChange={(e) => set({ makeReadyMin: e.target.value === '' ? undefined : num(e.target.value) })} />
+            </label>
+            <label>
+              <span>{t('Aide(s) requis', 'Helpers')}</span>
+              <input className="input num" type="number" min={0} value={d.crew ?? ''} onChange={(e) => set({ crew: e.target.value === '' ? undefined : num(e.target.value) })} />
+            </label>
+            <div className="op-qty-ro">
+              <span>{t('Temps total', 'Total time')}</span>
+              <strong>{hoursNow === null ? '—' : fmtHM(hoursNow * 60)}</strong>
+            </div>
+          </div>
+          <p className="faint small" style={{ margin: '6px 0 0' }}>
+            {t('Avec une vitesse, les heures se calculent : mise en route + quantité totale ÷ (vitesse × efficacité). « Unités » vide = la quantité de l’item. Les aides requis sont informatifs.', 'With a speed, hours are calculated: make-ready + total quantity ÷ (speed × efficiency). Empty “Units” = the item quantity. Helpers are informational.')}
+          </p>
+        </div>
+        <Field label={t('Facturée par', 'Charged per')}>
+          <select className="select" value={d.unit} onChange={(e) => set({ unit: e.target.value as ItemOperation['unit'] })}>
+            {(['hour', 'unit', 'thousand', 'flat'] as const).map((u) => <option key={u} value={u}>{t(UNIT_LABEL[u])}</option>)}
+          </select>
+        </Field>
+        <Field label={t('Taux ($)', 'Rate ($)')}>
+          <input className="input num" type="number" min={0} step="0.0001" value={d.rate || ''} onChange={(e) => set({ rate: num(e.target.value) })} />
+        </Field>
+        <Field label={t('Mise en route ($)', 'Set-up ($)')}>
+          <input className="input num" type="number" min={0} step="0.01" value={d.setup || ''} onChange={(e) => set({ setup: num(e.target.value) })} />
+        </Field>
+        <Field label={`${t('Quantité utilisée', 'Amount used')} (${per})`}>
+          <input className="input num" type="number" min={0} step="0.25" disabled={hoursNow !== null} value={hoursNow !== null ? Math.round(hoursNow * 100) / 100 : d.amount || ''} onChange={(e) => set({ amount: num(e.target.value) })} title={hoursNow !== null ? t('Calculé avec la vitesse', 'Calculated from the speed') : undefined} />
+        </Field>
+        <Field label={t('Notes', 'Notes')} span={3}>
+          <textarea className="textarea" value={d.notes ?? ''} onChange={(e) => set({ notes: e.target.value })} />
+        </Field>
+        <div className="card" style={{ gridColumn: '1 / -1', padding: 12 }}>
+          <span className="small muted">{t('Coût à la quantité choisie', 'Cost at the chosen quantity')} ({fmtNum(qty)}) : </span>
+          <strong>{fmtMoney(opCost(d, qty))}</strong>
+        </div>
+      </div>
+      <p className="faint small" style={{ marginBottom: 0 }}>{t('Ces valeurs ne s’appliquent qu’à cet item : le catalogue des opérations n’est pas modifié.', 'These values apply to this item only: the operations catalog is not changed.')}</p>
+    </Modal>
+  );
+}
+
+const fmtHM = (min: number) => `${Math.floor(min / 60)}:${String(Math.round(min % 60)).padStart(2, '0')}`;
+const parseHM = (s: string): number => {
+  const v = s.trim();
+  if (!v) return 0;
+  if (v.includes(':')) {
+    const [h, m] = v.split(':');
+    return Math.max(0, (+h || 0) * 60 + (+m || 0));
+  }
+  return Math.max(0, +v.replace(',', '.') * 60 || 0);
+};
+/** Selling price that gives a margin on the selling price. */
+const sellOf = (cost: number, marginPct: number) => (marginPct >= 100 ? cost : cost / (1 - marginPct / 100));
+
+/** One packaging line of an item, laid out like the shop's packaging sheet: pieces per package, labour (M-O), material (M.P.), weight, cost / margin / selling. */
+function PackagingModal({ pack, qty, onSave, onClose }: { pack: ItemPackaging; qty: number; onSave: (p: Partial<ItemPackaging>) => void; onClose: () => void }) {
+  const { t, fmtMoney, fmtNum } = useI18n();
+  const [d, setD] = useState<ItemPackaging>(pack);
+  const [hm, setHm] = useState(fmtHM(pack.labourMin ?? 0));
+  const set = (p: Partial<ItemPackaging>) => setD((x) => ({ ...x, ...p }));
+  const packs = packCount(d, qty);
+  const weight = packs * (d.weightLb ?? 0);
+  const matCost = packMaterialCost(d, qty);
+  const labCost = packLabourCost({ ...d, labourMin: parseHM(hm) });
+  const matM = d.matMarginPct ?? 35;
+  const labM = d.labMarginPct ?? 0;
+  const matSell = sellOf(matCost, matM);
+  const labSell = sellOf(labCost, labM);
+  return (
+    <Modal
+      open
+      wide
+      onClose={onClose}
+      title={t('Emballages · Item', 'Packaging · Item')}
+      footer={
+        <>
+          <span className="spacer" />
+          <button className="btn btn-ghost" onClick={onClose}>{t('Annuler', 'Cancel')}</button>
+          <button
+            className="btn btn-primary"
+            onClick={() =>
+              onSave({
+                code: d.code.trim() || pack.code,
+                category: d.category.trim(),
+                description: d.description.trim(),
+                unitCost: d.unitCost,
+                perPackage: Math.max(1, d.perPackage),
+                notes: d.notes?.trim() || undefined,
+                weightLb: d.weightLb || undefined,
+                labourMin: parseHM(hm) || undefined,
+                labourRate: d.labourRate || undefined,
+                matMarginPct: d.matMarginPct,
+                labMarginPct: d.labMarginPct,
+              })
+            }
+          >
+            {t('Enregistrer', 'Save')}
+          </button>
+        </>
+      }
+    >
+      <div className="pk">
+        <section className="pk-card">
+          <div className="pk-title">
+            <input className="input mono pk-code" value={d.code} onChange={(e) => set({ code: e.target.value })} aria-label={t('Code', 'Code')} />
+            <input className="input pk-desc" value={d.description} onChange={(e) => set({ description: e.target.value })} placeholder={t('Description', 'Description')} aria-label={t('Description', 'Description')} />
+            <input className="input pk-cat" value={d.category} onChange={(e) => set({ category: e.target.value })} placeholder={t('Catégorie', 'Category')} aria-label={t('Catégorie', 'Category')} />
+          </div>
+          <textarea className="textarea pk-notes" value={d.notes ?? ''} onChange={(e) => set({ notes: e.target.value })} placeholder={t('Notes', 'Notes')} />
+        </section>
+
+        <div className="pk-qty">
+          <span className="muted">{t('Quantité de l’item', 'Item quantity')}</span>
+          <span className="pk-chip">{fmtNum(qty)}</span>
+        </div>
+
+        <section className="pk-card">
+          <table className="pk-grid">
+            <thead>
+              <tr>
+                <th />
+                <th>{t('Total à emballer', 'Total to pack')}</th>
+                <th>{t('Par emballage', 'Per package')}</th>
+                <th />
+                <th>{t('Total', 'Total')}</th>
+                <th>{t('Prix un.', 'Unit price')}</th>
+                <th />
+                <th className="r">{t('Coûtant', 'Cost')}</th>
+                <th className="r">{t('Marge', 'Margin')}</th>
+                <th className="r">{t('Vendant', 'Selling')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th className="row-h">{t('Qté', 'Qty')}</th>
+                <td><input className="input num" value={fmtNum(qty)} readOnly aria-label={t('Total à emballer', 'Total to pack')} /></td>
+                <td><input className="input num" type="number" min={1} value={d.perPackage} onChange={(e) => set({ perPackage: Math.max(1, num(e.target.value)) })} aria-label={t('Pièces par emballage', 'Pieces per package')} /></td>
+                <th className="row-h">{t('M-O', 'Labour')}</th>
+                <td><input className="input num" value={hm} placeholder="h:mm" onChange={(e) => setHm(e.target.value)} onBlur={() => setHm(fmtHM(parseHM(hm)))} aria-label={t('Temps total de main-d’œuvre (h:mm)', 'Total labour time (h:mm)')} /></td>
+                <td><input className="input num" type="number" min={0} step="0.01" value={d.labourRate || ''} onChange={(e) => set({ labourRate: num(e.target.value) })} placeholder="$/h" aria-label={t('Taux de main-d’œuvre ($/h)', 'Labour rate ($/h)')} /></td>
+                <td className="u">$/h</td>
+                <td className="r">{fmtMoney(labCost)}</td>
+                <td className="r"><input className="input num pk-m" type="number" min={0} max={99} step="1" value={d.labMarginPct ?? ''} onChange={(e) => set({ labMarginPct: e.target.value === '' ? undefined : num(e.target.value) })} placeholder="—" aria-label={t('Marge main-d’œuvre (%)', 'Labour margin (%)')} />%</td>
+                <td className="r">{fmtMoney(labSell)}</td>
+              </tr>
+              <tr>
+                <th className="row-h">{t('Poids', 'Weight')}</th>
+                <td><input className="input num" value={`${fmtNum(weight, 1)} lbs`} readOnly aria-label={t('Poids total', 'Total weight')} /></td>
+                <td><input className="input num" type="number" min={0} step="0.1" value={d.weightLb || ''} onChange={(e) => set({ weightLb: num(e.target.value) })} placeholder="lbs" aria-label={t('Poids d’un emballage (lbs)', 'Weight of one package (lbs)')} /></td>
+                <th className="row-h">{t('M.P.', 'Mat.')}</th>
+                <td><input className="input num" value={fmtNum(packs)} readOnly aria-label={t('Nombre d’emballages', 'Number of packages')} /></td>
+                <td><input className="input num" type="number" min={0} step="0.01" value={d.unitCost || ''} onChange={(e) => set({ unitCost: num(e.target.value) })} aria-label={t('Coût d’un emballage ($)', 'Cost of one package ($)')} /></td>
+                <td className="u">{t('unité', 'unit')}</td>
+                <td className="r">{fmtMoney(matCost)}</td>
+                <td className="r"><input className="input num pk-m" type="number" min={0} max={99} step="1" value={d.matMarginPct ?? 35} onChange={(e) => set({ matMarginPct: num(e.target.value) })} aria-label={t('Marge matériel (%)', 'Material margin (%)')} />%</td>
+                <td className="r">{fmtMoney(matSell)}</td>
+              </tr>
+            </tbody>
+            <tfoot>
+              <tr>
+                <th className="row-h pk-small">{t('Poids unitaire', 'Unit weight')}</th>
+                <td className="pk-small">{fmtNum(qty > 0 ? weight / qty : 0, 2)} lbs</td>
+                <td colSpan={4} />
+                <td className="r pk-sum">{fmtMoney(labCost + matCost)}</td>
+                <td />
+                <td className="r pk-sum">{fmtMoney(labSell + matSell)}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </section>
+      </div>
+      <p className="faint small" style={{ marginBottom: 0 }}>
+        {t('Le coût (main-d’œuvre + matériel) entre dans le prix de la soumission. La marge et le prix vendant de cette fiche sont indicatifs : la soumission applique la marge de l’item. Ces valeurs ne s’appliquent qu’à cet item.', 'The cost (labour + material) goes into the quote price. The margin and selling price on this sheet are indicative: the quote applies the item margin. These values apply to this item only.')}
+      </p>
+    </Modal>
   );
 }
 

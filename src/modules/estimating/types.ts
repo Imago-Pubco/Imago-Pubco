@@ -25,6 +25,22 @@ export interface PackagingSpec {
   /** New cutting die needed (tooling cost). */
   newDie: boolean;
   notes: string;
+  /** Press sheet chosen on the dieline tab (mm); empty = the material's sheet, then the shop's default sheet. */
+  sheetWidthMm?: number;
+  sheetHeightMm?: number;
+  /** Imposition drawing of the item: margins of the press sheet and bleed (mm). When present, it replaces the shop's gripper margin. */
+  imposition?: ImpositionSetup;
+}
+
+export interface ImpositionSetup {
+  /** Bleed added around each piece. */
+  bleedMm: number;
+  /** Strip kept at the top of the sheet for the colour bar. */
+  colorbarMm: number;
+  leftMm: number;
+  rightMm: number;
+  /** Gripper margin, at the bottom edge of the sheet. */
+  gripperMm: number;
 }
 
 export interface PhotoAnalysis {
@@ -163,6 +179,8 @@ export interface OperationDef {
   image?: string;
   /** Materials consumed by the operation, with the quantity factor. */
   materials?: { id: string; materialId: string; op?: QtyOp; factor: number }[];
+  /** Free notes: the machine, its source capacity and limits, anything the sheet has no field for. */
+  notes?: string;
 }
 
 /** An operation used by an item, attached to a component or global to the item. Values are copied from the catalog and can be changed. */
@@ -179,6 +197,28 @@ export interface ItemOperation {
   /** Hours, or times per piece / per 1 000 pieces, or count — see OpUnit. */
   amount: number;
   notes?: string;
+  /**
+   * Step of the base price model this operation takes the place of (print, die, cut, glue, pack, assemble, fin:<finish>):
+   * the base cost of that step is removed so it is not counted twice.
+   */
+  replaces?: string;
+
+  /* ---- Quantity of the operation (like the shop's operation sheet): units → waste → rule → total quantity → time ---- */
+  /** Units the operation works on; empty = the quantity of the item (use the sheets here for a press-sheet speed). */
+  units?: number;
+  /** Extra units needed to start and set up (waste). */
+  waste?: number;
+  /** The units (with the waste) are multiplied / divided / added with the factor to get the total quantity. */
+  qtyOp?: QtyOp;
+  qtyFactor?: number;
+  /** Speed per hour (in `speedUnit`), efficiency in % (100 = full speed). */
+  speed?: number;
+  speedUnit?: 'unit' | 'sheet' | 'sqft' | 'm';
+  efficiency?: number;
+  /** Helpers needed (information). */
+  crew?: number;
+  /** Make-ready, minutes. */
+  makeReadyMin?: number;
 }
 
 /** A product of the catalog used to pack or ship the item (box, envelope, pallet…). */
@@ -202,6 +242,15 @@ export interface ItemPackaging {
   unitCost: number;
   /** Finished pieces per package: the number of packages is the quantity divided by this, rounded up. */
   perPackage: number;
+  notes?: string;
+  /** Weight of one full package, in pounds. */
+  weightLb?: number;
+  /** Labour to pack the whole quantity (total minutes) and its cost per hour. */
+  labourMin?: number;
+  labourRate?: number;
+  /** Margin shown for the material line and the labour line of the packaging sheet (indicative: the quote margin is the item's). */
+  matMarginPct?: number;
+  labMarginPct?: number;
 }
 
 /** A place to ship to (customer, carrier account, warehouse…). */
@@ -354,6 +403,10 @@ export interface Estimate {
   language?: 'fr' | 'en';
   /** Sales representative of the client (user id). */
   representativeId?: string;
+  /** "Facturé à": same as the client by default; otherwise another name and contact. */
+  billToSame?: boolean;
+  billToCustomer?: string;
+  billToContact?: string;
   /** What the client gives us: key of SUPPLIED_MATERIAL in ClientSection. */
   suppliedMaterial?: string;
   createdAt: string;

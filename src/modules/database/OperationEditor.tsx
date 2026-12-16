@@ -130,6 +130,11 @@ export function OperationEditor({
               <F label={t('Nom client (Anglais)', 'Customer name (English)')}><input className="input" value={v.nameEn ?? ''} onChange={(e) => set({ nameEn: e.target.value })} /></F>
               {v.kind === 'external' && <F label={t('Fournisseur', 'Supplier')}><input className="input" value={v.supplier ?? ''} onChange={(e) => set({ supplier: e.target.value })} /></F>}
             </div>
+            <div style={{ marginTop: 12 }}>
+              <F label={t('Notes (machine, capacité, limites)', 'Notes (machine, capacity, limits)')}>
+                <textarea className="input" rows={v.notes ? Math.min(8, v.notes.split('\n').length + 1) : 2} style={{ resize: 'vertical' }} value={v.notes ?? ''} onChange={(e) => set({ notes: e.target.value || undefined })} />
+              </F>
+            </div>
           </div>
 
           {/* Calculation */}

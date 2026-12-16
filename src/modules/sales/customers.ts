@@ -118,11 +118,41 @@ const demoCard =(d: (typeof DEMO)[number]): CustomerCard => ({
   contactsOData: { state: 'notConfigured', message: 'BC_ODATA_CONTACTS' },
 });
 
+/* ---------- dev server only: the same read-only calls, made by the local dev server with the credentials of .env.local ---------- */
+
+let devLive: Promise<boolean> | null = null;
+/** True when `npm run dev` found the Business Central credentials in `.env.local` (git-ignored): the customers are then the real ones, still read only. */
+function devBcLive(): Promise<boolean> {
+  devLive ??=
+    import.meta.env.DEV && !API_MODE
+      ? fetch('/__dev-bc/status')
+          .then((r) => (r.ok ? r.json() : { configured: false }))
+          .then((j: { configured?: boolean; environment?: string }) => {
+            if (j.configured) {
+              IS_DEMO = false;
+              BC_LIVE_ENV = j.environment || 'Production';
+            }
+            return !!j.configured;
+          })
+          .catch(() => false)
+      : Promise.resolve(false);
+  return devLive;
+}
+async function devGet<T>(path: string): Promise<T> {
+  const r = await fetch(`/__dev-bc${path}`);
+  if (!r.ok) {
+    const j = (await r.json().catch(() => ({}))) as { error?: string };
+    throw Object.assign(new Error(j.error || `HTTP ${r.status}`), { status: r.status });
+  }
+  return r.json() as Promise<T>;
+}
+
 /* ---------- read-only access ---------- */
 
 /** Search by number or name. `skip` pages through the results. */
 export async function listCustomers(q: string, skip = 0): Promise<{ rows: CustomerRow[]; hasMore: boolean }> {
   if (API_MODE) return api(`/bc/customers?${new URLSearchParams({ q, skip: String(skip), top: String(PAGE) })}`);
+  if (await devBcLive()) return devGet(`/customers?${new URLSearchParams({ q, skip: String(skip), top: String(PAGE) })}`);
   const s = q.trim().toLowerCase();
   const rows = DEMO.map((d) => ({ ...d.row, ...LIST_EXTRA[d.row.number] })).filter((r) => !s || r.number.toLowerCase().startsWith(s) || r.name.toLowerCase().includes(s));
   return { rows: rows.slice(skip, skip + PAGE), hasMore: rows.length > skip + PAGE };
@@ -137,6 +167,14 @@ export async function getCustomer(number: string): Promise<CustomerCard | null> 
       throw e;
     }
   }
+  if (await devBcLive()) {
+    try {
+      return await devGet<CustomerCard>(`/customers/${encodeURIComponent(number)}`);
+    } catch (e) {
+      if ((e as { status?: number }).status === 404) return null;
+      throw e;
+    }
+  }
   const d = DEMO.find((x) => x.row.number.toLowerCase() === number.toLowerCase());
   return d ? demoCard(d) : null;
 }
@@ -144,6 +182,7 @@ export async function getCustomer(number: string): Promise<CustomerCard | null> 
 /** For the administrator: what the connection can and cannot read. */
 export async function probeCustomers(): Promise<ProbeResult> {
   if (API_MODE) return api('/bc/customers/probe');
+  if (await devBcLive()) return devGet('/customers/probe');
   const c = demoCard(DEMO[1]);
   return {
     environment: 'Démonstration',
@@ -159,4 +198,7 @@ export async function probeCustomers(): Promise<ProbeResult> {
   };
 }
 
-export const IS_DEMO = !API_MODE;
+/** True while the customers shown are the fictional ones (false on the server, and on the dev server once it holds the Business Central credentials). */
+export let IS_DEMO = !API_MODE;
+/** The Business Central environment the dev server reads from, once it is connected (empty otherwise). */
+export let BC_LIVE_ENV = '';

@@ -11,6 +11,7 @@ import { ValidationBanner } from '../setup/SetupWizard';
 import { BoxPreview, useEstSettings } from '../ui';
 import { itemPriceBreaks } from '../extras';
 import { ProductionPanels } from './ProductionPanels';
+import { DielinePanel } from './DielinePanel';
 import { Dieline, BoxViews } from '../Dieline';
 import { PriceReport } from '../PriceReport';
 import { analyzeEstimateImage, uploadEstimateFile, type ImageSuggestion } from '../ai';
@@ -32,7 +33,7 @@ const TABS: { id: TabId; label: L; icon: LucideIcon }[] = [
   { id: 'base', label: { fr: 'Informations de base', en: 'Basic information' }, icon: Package },
   { id: 'production', label: { fr: 'Composantes & opérations', en: 'Components & operations' }, icon: Factory },
   { id: 'config', label: { fr: 'Configuration', en: 'Configuration' }, icon: Layers },
-  { id: 'plan', label: { fr: 'Plan', en: 'Plan' }, icon: Ruler },
+  { id: 'plan', label: { fr: 'Dieline', en: 'Dieline' }, icon: Ruler },
   { id: 'blueprint', label: { fr: 'Blueprint 3D', en: '3D blueprint' }, icon: Palette },
   { id: 'price', label: { fr: 'Quantités et prix', en: 'Quantities & price' }, icon: Calculator },
   { id: 'report', label: { fr: 'Rapport', en: 'Report' }, icon: FileText },
@@ -494,9 +495,21 @@ export function ItemModal({ est, item, isNew, editable, seeCosts, onSave, onClos
   );
 
   const planTab = (
-    <Section id="i-plan" title={t('Plan de découpe', 'Cutting plan')} icon={<Ruler size={16} />} badge={<span className="badge">{t(FAMILY_LABEL[styleFamily(spec.style)])}</span>}>
-      <Dieline spec={spec} showDims />
-    </Section>
+    <div className="dl-layout">
+      <Section id="i-plan" title={t('Plan de découpe', 'Cutting plan')} icon={<Ruler size={16} />} badge={<span className="badge">{t(FAMILY_LABEL[styleFamily(spec.style)])}</span>}>
+        <Dieline spec={spec} showDims />
+      </Section>
+      <DielinePanel
+        draft={draft}
+        inheritedFileIds={(view.dielineFileIds ?? []).filter((id) => !(draft.dielineFileIds ?? []).includes(id))}
+        material={material}
+        settings={settings}
+        qty={chosen}
+        editable={editable}
+        setSpec={setSpec}
+        onFiles={(ids) => set({ dielineFileIds: ids })}
+      />
+    </div>
   );
 
   const blueprintTab = (
@@ -632,7 +645,8 @@ export function ItemModal({ est, item, isNew, editable, seeCosts, onSave, onClos
     <>
     <Modal
       open
-      wide
+      full
+      backLabel={t('Retour à la soumission', 'Back to the quote')}
       onClose={onClose}
       title={`${draft.no || est.no ? `${draft.no ?? est.no} · ` : ''}${draft.name || t('Nouvel item', 'New item')}`}
       footer={

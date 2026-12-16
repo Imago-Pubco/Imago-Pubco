@@ -45,6 +45,8 @@ export interface PurchaseOrder {
   expectedAt: string;
   notes: string;
   createdBy: string;
+  /** Number of the matching purchase order in Business Central (the official record); read-only link, nothing is written to BC. */
+  bcNo?: string;
 }
 
 export const requisitions = collection<Requisition>('pur.requisitions');

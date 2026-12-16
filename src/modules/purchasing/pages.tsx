@@ -8,6 +8,8 @@ import { useUserName } from '@/data/hooks';
 import { useI18n } from '@/i18n';
 import { Page } from '@/components/Page';
 import { Can, Empty, Modal, PageHeader, useToast } from '@/components/ui';
+import { bcPurchaseOrders } from '@/modules/accounting/stores';
+import type { BcPurchaseOrder } from '@/modules/accounting/types';
 import {
   PO_STATUS, PRIORITIES, REQ_STATUS, UNITS, ensurePurchasingSeeded, lineTotal, linesTotal, nextPoNo, nextReqNo, purchaseOrders, requisitions,
   type PoStatus, type PurLine, type PurchaseOrder, type Priority, type ReqStatus, type Requisition,
@@ -307,6 +309,109 @@ export function Requisitions() {
   );
 }
 
+/* --------------------- Business Central purchase orders --------------------- */
+const BC_STATUS: Record<BcPurchaseOrder['status'], { fr: string; en: string; cls: string }> = {
+  Open: { fr: 'Ouverte', en: 'Open', cls: 'badge-info' },
+  Released: { fr: 'Lancée', en: 'Released', cls: 'badge-accent' },
+  Closed: { fr: 'Fermée', en: 'Closed', cls: 'badge-ok' },
+};
+const bcTotal = (p: BcPurchaseOrder) => p.lines.reduce((s, l) => s + l.quantity * l.directUnitCost, 0);
+const bcReceivedPct = (p: BcPurchaseOrder) => {
+  const q = p.lines.reduce((s, l) => s + l.quantity, 0);
+  return q ? Math.round((p.lines.reduce((s, l) => s + l.quantityReceived, 0) / q) * 100) : 0;
+};
+
+function BcStatusBadge({ status }: { status: BcPurchaseOrder['status'] }) {
+  const { t } = useI18n();
+  const s = BC_STATUS[status] ?? BC_STATUS.Open;
+  return <span className={`badge ${s.cls}`}>{t(s.fr, s.en)}</span>;
+}
+
+/** Purchase orders read from Business Central: read-only, Business Central stays the official record. */
+function BcOrders() {
+  const { t, fmtDate, fmtMoney, fmtNum } = useI18n();
+  const { rows, loading } = useCollection(bcPurchaseOrders);
+  const { rows: mine } = useCollection(purchaseOrders);
+  const [q, setQ] = useState('');
+  const [open, setOpen] = useState<BcPurchaseOrder | null>(null);
+  const shown = useMemo(() => {
+    const s = q.trim().toLowerCase();
+    return [...rows]
+      .filter((p) => !s || [p.no, p.vendorName, p.vendorNo].some((v) => (v ?? '').toLowerCase().includes(s)))
+      .sort((a, b) => b.orderDate.localeCompare(a.orderDate));
+  }, [rows, q]);
+  const linked = (no: string) => mine.find((m) => m.bcNo && m.bcNo.toLowerCase() === no.toLowerCase());
+
+  return (
+    <>
+      <div className="row row-wrap" style={{ marginBottom: 12 }}>
+        <span className="badge badge-info">{t('Lecture seule — Business Central', 'Read only — Business Central')}</span>
+        <span className="faint small">{t(`${shown.length} bon(s) de commande`, `${shown.length} purchase order(s)`)}</span>
+        <span className="spacer" />
+        <div style={{ position: 'relative', width: 300, maxWidth: '100%' }}>
+          <Search size={16} aria-hidden style={{ position: 'absolute', left: 10, top: 11, color: 'var(--text-3)' }} />
+          <input className="input" style={{ paddingLeft: 34 }} type="search" aria-label={t('Rechercher', 'Search')} placeholder={t('No ou fournisseur…', 'No. or vendor…')} value={q} onChange={(e) => setQ(e.target.value)} />
+        </div>
+      </div>
+      <div className="card">
+        {shown.length ? (
+          <div className="table-wrap">
+            <table className="table">
+              <thead><tr><th>{t('No BC', 'BC no.')}</th><th>{t('Fournisseur', 'Vendor')}</th><th>{t('Date', 'Date')}</th><th>{t('Statut', 'Status')}</th><th>{t('Reçu', 'Received')}</th><th>{t('Commande Imago', 'Imago order')}</th><th className="num">{t('Total', 'Total')}</th></tr></thead>
+              <tbody>
+                {shown.map((p) => {
+                  const imago = linked(p.no);
+                  return (
+                    <tr key={p.id} className="clickable" onClick={() => setOpen(p)}>
+                      <td className="mono">{p.no}</td>
+                      <td>{p.vendorName}<div className="faint small mono">{p.vendorNo}</div></td>
+                      <td className="muted">{fmtDate(p.orderDate)}</td>
+                      <td><BcStatusBadge status={p.status} /></td>
+                      <td className="muted">{bcReceivedPct(p)} %</td>
+                      <td className="mono muted">{imago?.no ?? '—'}</td>
+                      <td className="num">{fmtMoney(bcTotal(p))}{p.currency && p.currency !== 'CAD' ? ` ${p.currency}` : ''}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <Empty icon={<FileText size={36} />} title={loading ? t('Chargement…', 'Loading…') : t('Aucun bon de commande Business Central', 'No Business Central purchase order')} />
+        )}
+      </div>
+      <Modal open={!!open} onClose={() => setOpen(null)} wide title={open ? `${open.no} — ${open.vendorName}` : ''} footer={<button className="btn" onClick={() => setOpen(null)}>{t('Fermer', 'Close')}</button>}>
+        {open && (
+          <>
+            <p className="small muted" style={{ marginTop: 0 }}>
+              <BcStatusBadge status={open.status} /> {t('Commandée le', 'Ordered')} {fmtDate(open.orderDate)} · {t('Fournisseur', 'Vendor')} {open.vendorNo} · {t('Lecture seule : modifier la commande dans Business Central.', 'Read only: edit the order in Business Central.')}
+            </p>
+            <div className="table-wrap">
+              <table className="table">
+                <thead><tr><th>{t('Article', 'Item')}</th><th>{t('Description', 'Description')}</th><th className="num">{t('Qté', 'Qty')}</th><th className="num">{t('Reçu', 'Received')}</th><th className="num">{t('Facturé', 'Invoiced')}</th><th className="num">{t('Coût unitaire', 'Unit cost')}</th><th className="num">{t('Total', 'Total')}</th></tr></thead>
+                <tbody>
+                  {open.lines.map((l) => (
+                    <tr key={l.lineNo}>
+                      <td className="mono">{l.itemNo}</td>
+                      <td>{l.description}</td>
+                      <td className="num">{fmtNum(l.quantity)} <span className="faint small">{l.uom}</span></td>
+                      <td className="num">{fmtNum(l.quantityReceived)}</td>
+                      <td className="num">{fmtNum(l.quantityInvoiced)}</td>
+                      <td className="num">{fmtMoney(l.directUnitCost)}</td>
+                      <td className="num">{fmtMoney(l.quantity * l.directUnitCost)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot><tr><td colSpan={6} className="num"><strong>{t('Total', 'Total')}</strong></td><td className="num"><strong>{fmtMoney(bcTotal(open))}</strong></td></tr></tfoot>
+              </table>
+            </div>
+          </>
+        )}
+      </Modal>
+    </>
+  );
+}
+
 /* ------------------------------- Orders ------------------------------- */
 export function Orders() {
   useSeeded();
@@ -315,7 +420,20 @@ export function Orders() {
   const { user, can } = useAuth();
   const { rows } = useCollection(purchaseOrders);
   const { rows: reqs } = useCollection(requisitions);
+  const { rows: bcRows } = useCollection(bcPurchaseOrders);
+  const canBc = can('accounting.access');
+  const [tab, setTab] = useState<'imago' | 'bc'>('imago');
   const [open, setOpen] = useState<PurchaseOrder | null>(null);
+  const [bcNo, setBcNo] = useState('');
+  useEffect(() => setBcNo(open?.bcNo ?? ''), [open]);
+  const bcOf = (no?: string) => (no ? bcRows.find((b) => b.no.toLowerCase() === no.toLowerCase()) : undefined);
+  const saveBcNo = async () => {
+    if (!open || (open.bcNo ?? '') === bcNo.trim()) return;
+    await purchaseOrders.update(open.id, { bcNo: bcNo.trim() || undefined });
+    setOpen({ ...open, bcNo: bcNo.trim() || undefined });
+    if (user) await logAudit(user.id, 'purchasing.order.bcLink', `${open.no} → ${bcNo.trim() || '—'}`);
+    toast(t('Lien Business Central enregistré', 'Business Central link saved'));
+  };
   const today = new Date().toISOString().slice(0, 10);
   const sorted = useMemo(() => [...rows].sort((a, b) => b.orderedAt.localeCompare(a.orderedAt)), [rows]);
 
@@ -329,11 +447,18 @@ export function Orders() {
   return (
     <Page>
       <PageHeader eyebrow={t('Achats', 'Purchasing')} title={t('Commandes d’achat', 'Purchase orders')} subtitle={t('Les commandes se créent à partir d’une réquisition approuvée.', 'Orders are created from an approved requisition.')} />
+      {canBc && (
+        <div className="pl-views" role="group" aria-label={t('Source', 'Source')} style={{ marginBottom: 14 }}>
+          <button type="button" className={tab === 'imago' ? 'on' : ''} aria-pressed={tab === 'imago'} onClick={() => setTab('imago')}>{t('Commandes Imago', 'Imago orders')}</button>
+          <button type="button" className={tab === 'bc' ? 'on' : ''} aria-pressed={tab === 'bc'} onClick={() => setTab('bc')}>{t('Business Central', 'Business Central')} ({bcRows.length})</button>
+        </div>
+      )}
+      {tab === 'bc' && canBc ? <BcOrders /> : (
       <div className="card">
         {sorted.length ? (
           <div className="table-wrap">
             <table className="table">
-              <thead><tr><th>No</th><th>{t('Fournisseur', 'Supplier')}</th><th>{t('Réquisition', 'Requisition')}</th><th>{t('Commandée le', 'Ordered')}</th><th>{t('Livraison prévue', 'Expected')}</th><th>{t('Statut', 'Status')}</th><th className="num">{t('Total', 'Total')}</th></tr></thead>
+              <thead><tr><th>No</th><th>{t('Fournisseur', 'Supplier')}</th><th>{t('Réquisition', 'Requisition')}</th><th>{t('No BC', 'BC no.')}</th><th>{t('Commandée le', 'Ordered')}</th><th>{t('Livraison prévue', 'Expected')}</th><th>{t('Statut', 'Status')}</th><th className="num">{t('Total', 'Total')}</th></tr></thead>
               <tbody>
                 {sorted.map((p) => {
                   const late = p.status === 'open' && p.expectedAt.slice(0, 10) < today;
@@ -356,6 +481,7 @@ export function Orders() {
           <Empty icon={<FileText size={36} />} title={t('Aucune commande', 'No orders')} />
         )}
       </div>
+      )}
       <Modal
         open={!!open}
         onClose={() => setOpen(null)}
@@ -387,6 +513,23 @@ export function Orders() {
               </table>
             </div>
             {open.notes && <p className="small muted" style={{ marginTop: 10 }}>{open.notes}</p>}
+            {canBc && (
+              <div style={{ marginTop: 14 }}>
+                <label className="label" htmlFor="po-bcno">{t('No de commande dans Business Central', 'Business Central order no.')}</label>
+                <div className="row" style={{ gap: 8 }}>
+                  <input id="po-bcno" className="input mono" style={{ maxWidth: 240 }} list="po-bc-list" value={bcNo} disabled={!can('purchasing.order')} onChange={(e) => setBcNo(e.target.value)} onBlur={() => void saveBcNo()} placeholder="PO-…" />
+                  <datalist id="po-bc-list">{bcRows.map((b) => <option key={b.id} value={b.no}>{b.vendorName}</option>)}</datalist>
+                  {bcOf(bcNo.trim()) ? (
+                    <span className="small">
+                      <BcStatusBadge status={bcOf(bcNo.trim())!.status} /> {bcReceivedPct(bcOf(bcNo.trim())!)} % {t('reçu', 'received')} · {fmtMoney(bcTotal(bcOf(bcNo.trim())!))}
+                    </span>
+                  ) : bcNo.trim() ? (
+                    <span className="small faint">{t('Numéro introuvable dans Business Central.', 'Not found in Business Central.')}</span>
+                  ) : null}
+                </div>
+                <p className="faint small" style={{ margin: '6px 0 0' }}>{t('Lien en lecture seule : rien n’est écrit dans Business Central.', 'Read-only link: nothing is written to Business Central.')}</p>
+              </div>
+            )}
           </>
         )}
       </Modal>
