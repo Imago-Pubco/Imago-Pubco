@@ -1040,3 +1040,9 @@ textarea.qh-input { height: auto; padding: 8px 10px; resize: vertical; line-heig
 .ms-row:hover td { background: rgba(217, 43, 43, .06); }
 .ms-notes { display: grid; gap: 10px; }
 .ms-notes pre { margin: 2px 0 0; white-space: pre-wrap; font: inherit; font-size: 13px; color: var(--text-2); }
+
+/* ---- catalog export / import ---- */
+.ct-bar { display: flex; justify-content: flex-end; gap: 8px; margin-bottom: 8px; }
+.ct-body { display: grid; gap: 12px; }
+.ct-mode { display: grid; gap: 8px; border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; margin: 0; }
+.ct-mode label { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; }

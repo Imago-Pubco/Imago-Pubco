@@ -9,6 +9,7 @@ import { ensureCatalogs } from '../estimating/items';
 import { Field } from '../estimating/components/ClientForm';
 import { FoldButton } from '../estimating/components/bits';
 import { OperationEditor } from './OperationEditor';
+import { CatalogTransfer } from './CatalogTransfer';
 import { UNIT_LABEL } from '../estimating/components/pickers';
 import type { Destination, OperationDef, Press, ProductDef } from '../estimating/types';
 
@@ -190,6 +191,7 @@ export function OperationsTab() {
         <input className="input" style={{ maxWidth: 280 }} placeholder={t('Rechercher…', 'Search…')} value={q} onChange={(e) => setQ(e.target.value)} />
         <span className="faint small">{shown.length} / {rows.length}</span>
         <span className="spacer" />
+        <CatalogTransfer />
         <button className="btn btn-sm" onClick={() => toggleAll(true)}>{t('Tout ouvrir', 'Expand all')}</button>
         <button className="btn btn-sm" onClick={() => toggleAll(false)}>{t('Tout fermer', 'Collapse all')}</button>
         {manage && <button className="btn btn-primary" onClick={() => setEdit(blank())}><Plus size={16} /> {t('Nouvelle opération', 'New operation')}</button>}
