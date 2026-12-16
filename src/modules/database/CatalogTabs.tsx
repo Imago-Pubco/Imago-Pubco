@@ -121,7 +121,7 @@ const money = (n: number) => n.toFixed(2);
 /** Families whose work is done on a machine listed in the presses catalog. */
 const PRESS_FAMILY = /impression|print|numérique|numerique|offset|flexo|water base/i;
 
-const SPEED_UNIT: Record<NonNullable<OperationDef['speedUnit']>, { fr: string; en: string }> = {
+export const SPEED_UNIT: Record<NonNullable<OperationDef['speedUnit']>, { fr: string; en: string }> = {
   unit: { fr: 'unités', en: 'units' },
   sheet: { fr: 'feuilles', en: 'sheets' },
   sqft: { fr: 'pi²', en: 'sq ft' },
@@ -129,7 +129,7 @@ const SPEED_UNIT: Record<NonNullable<OperationDef['speedUnit']>, { fr: string; e
 };
 
 /** Margin of an operation: selling rate against cost rate, as an amount and as a share of the selling rate. */
-function marginOf(r: OperationDef): { amount: number; pct: number } | null {
+export function marginOf(r: OperationDef): { amount: number; pct: number } | null {
   if (!r.costRate || !r.rate) return null;
   return { amount: r.rate - r.costRate, pct: ((r.rate - r.costRate) / r.rate) * 100 };
 }

@@ -30,14 +30,18 @@ const addMonths = (s: string, n: number) => {
 };
 const lastOfMonth = (s: string) => addDays(addMonths(s, 1), -1);
 
-type View = 'week' | '2weeks' | 'month' | '2months';
+type View = 'week' | '2weeks' | 'month' | '2months' | '3months' | '6months';
 const VIEWS: { id: View; fr: string; en: string }[] = [
   { id: 'week', fr: '1 semaine', en: '1 week' },
   { id: '2weeks', fr: '2 semaines', en: '2 weeks' },
   { id: 'month', fr: '1 mois', en: '1 month' },
   { id: '2months', fr: '2 mois', en: '2 months' },
+  { id: '3months', fr: '3 mois', en: '3 months' },
+  { id: '6months', fr: '6 mois', en: '6 months' },
 ];
-const isMonthView = (v: View) => v === 'month' || v === '2months';
+/** How many months a month view shows (0 for the week views). */
+const monthCount = (v: View) => ({ month: 1, '2months': 2, '3months': 3, '6months': 6 } as Partial<Record<View, number>>)[v] ?? 0;
+const isMonthView = (v: View) => monthCount(v) > 0;
 const VIEW_KEY = 'imago:ui:wo-planning-view';
 
 interface Entry {
@@ -71,7 +75,8 @@ export function Planning() {
   const setView = (v: View) => {
     setViewState(v);
     localStorage.setItem(VIEW_KEY, v);
-    setAnchor(isMonthView(v) ? firstOfMonth(anchor) : mondayOf(anchor));
+    // from a week view, the month is the one the middle of the week falls in (a week starting on the 30th is mostly next month)
+    setAnchor(isMonthView(v) ? firstOfMonth(isMonthView(view) ? anchor : addDays(anchor, 3)) : mondayOf(anchor));
   };
 
   /** Weeks shown, each a list of 7 consecutive days starting on a Monday. */
@@ -85,7 +90,7 @@ export function Planning() {
       start = anchor;
       end = addDays(anchor, 13);
     } else {
-      const months = view === 'month' ? 1 : 2;
+      const months = monthCount(view);
       start = mondayOf(firstOfMonth(anchor));
       end = addDays(mondayOf(lastOfMonth(addMonths(anchor, months - 1))), 6);
     }
@@ -107,15 +112,15 @@ export function Planning() {
   const fmt = (s: string, o: Intl.DateTimeFormatOptions) => fromIso(s).toLocaleDateString(loc, o);
   const dayLabel = (s: string) => fmt(s, { weekday: 'short', day: 'numeric', month: 'short' });
   const rangeLabel = isMonthView(view)
-    ? view === 'month'
+    ? monthCount(view) === 1
       ? fmt(anchor, { month: 'long', year: 'numeric' })
-      : `${fmt(anchor, { month: 'long', year: 'numeric' })} – ${fmt(addMonths(anchor, 1), { month: 'long', year: 'numeric' })}`
+      : `${fmt(anchor, { month: 'long', year: 'numeric' })} – ${fmt(addMonths(anchor, monthCount(view) - 1), { month: 'long', year: 'numeric' })}`
     : `${fmt(rangeStart, { day: 'numeric', month: 'long' })} – ${fmt(rangeEnd, { day: 'numeric', month: 'long', year: 'numeric' })}`;
 
   const step = (dir: 1 | -1) => {
     if (view === 'week') setAnchor(addDays(anchor, 7 * dir));
     else if (view === '2weeks') setAnchor(addDays(anchor, 14 * dir));
-    else setAnchor(addMonths(anchor, (view === 'month' ? 1 : 2) * dir));
+    else setAnchor(addMonths(anchor, monthCount(view) * dir));
   };
   const goToday = () => setAnchor(isMonthView(view) ? firstOfMonth(today) : mondayOf(today));
   const atToday = anchor === (isMonthView(view) ? firstOfMonth(today) : mondayOf(today));
@@ -209,7 +214,7 @@ export function Planning() {
   /** Month calendar: one row per week, day numbers, tasks and due dates inside each day. */
   const monthGrid = () => {
     const monthOf = (d: string) => d.slice(0, 7);
-    const shown = new Set([monthOf(anchor), ...(view === '2months' ? [monthOf(addMonths(anchor, 1))] : [])]);
+    const shown = new Set(Array.from({ length: monthCount(view) }, (_, i) => monthOf(addMonths(anchor, i))));
     const head = weeks[0];
     return (
       <div className="pl-month">

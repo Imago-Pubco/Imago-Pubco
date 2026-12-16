@@ -1,9 +1,10 @@
-import { useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { ImagePlus, Plus, Trash2, X } from 'lucide-react';
 import { uid, useCollection } from '@/data/db';
 import { useI18n } from '@/i18n';
 import { Modal, useToast } from '@/components/ui';
-import { materials as materialsStore } from '../estimating/stores';
+import { estOperations, materials as materialsStore } from '../estimating/stores';
+import { machineOf } from '../estimating/machine';
 import type { OperationDef, QtyOp } from '../estimating/types';
 
 const QTY_OPS: { key: QtyOp; label: string }[] = [
@@ -79,6 +80,8 @@ export function OperationEditor({
   const toast = useToast();
   const file = useRef<HTMLInputElement>(null);
   const { rows: mats } = useCollection(materialsStore);
+  const { rows: allOps } = useCollection(estOperations);
+  const machines = useMemo(() => [...new Set(allOps.map(machineOf).filter(Boolean))].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' })), [allOps]);
   const [busy, setBusy] = useState(false);
   const v = value;
   const set = (patch: Partial<OperationDef>) => v && onChange({ ...v, ...patch });
@@ -125,6 +128,7 @@ export function OperationEditor({
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
               <F label={t('Famille', 'Family')}><input className="input" value={v.family} onChange={(e) => set({ family: e.target.value })} /></F>
+              <F label={t('Machine', 'Machine')}><input className="input" list="op-machines" value={v.machine ?? ''} placeholder={machineOf({ ...v, machine: undefined }) || t('ex. Eve, Lamineuse AMIGA', 'e.g. Eve, AMIGA laminator')} onChange={(e) => set({ machine: e.target.value || undefined })} /><datalist id="op-machines">{machines.map((c) => <option key={c} value={c} />)}</datalist></F>
               <F label={t('Nom interne', 'Internal name')}><input className="input" value={v.name} onChange={(e) => set({ name: e.target.value })} /></F>
               <F label={t('Nom client (Français)', 'Customer name (French)')}><input className="input" value={v.nameFr ?? ''} onChange={(e) => set({ nameFr: e.target.value })} /></F>
               <F label={t('Nom client (Anglais)', 'Customer name (English)')}><input className="input" value={v.nameEn ?? ''} onChange={(e) => set({ nameEn: e.target.value })} /></F>

@@ -143,6 +143,8 @@ export interface OperationDef {
   /* ---- Standard operation sheet (all optional: older operations keep working) ---- */
   /** Off = hidden from the pickers, kept in the catalog. Default on. */
   active?: boolean;
+  /** Machine the operation runs on (e.g. "Eve", "Lamineuse AMIGA"); empty = read from the notes, or none. */
+  machine?: string;
   /** Names shown to the customer on the quote. */
   nameFr?: string;
   nameEn?: string;
@@ -278,6 +280,21 @@ export interface ItemShipping {
 }
 
 /** A press of the shop (for the Press dropdown of a component). */
+/** A work centre (station) of the shop: the machines and operations assigned to it. A machine or an operation belongs to one centre. */
+export interface WorkCentre {
+  id: string;
+  name: string;
+  description?: string;
+  active?: boolean;
+  /** Logo (key of CENTRE_ICONS) and color (one of CENTRE_COLORS); empty = chosen from the name. */
+  icon?: string;
+  color?: string;
+  /** Names of the machines (see `machineOf`). */
+  equipment: string[];
+  /** Operations of the catalog (OperationDef ids). */
+  operationIds: string[];
+}
+
 export interface Press {
   id: string;
   name: string;

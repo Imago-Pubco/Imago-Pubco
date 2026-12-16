@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Boxes, Factory, Layers, Lock, MapPin, Package, Printer, Truck, Pencil, Plus, Trash2, Users } from 'lucide-react';
+import { Boxes, Cog, Factory, Layers, Lock, MapPin, Package, Printer, Truck, Pencil, Plus, Trash2, Users } from 'lucide-react';
 import { useAuth } from '@/auth/AuthContext';
 import { uid, useCollection } from '@/data/db';
 import { useI18n } from '@/i18n';
@@ -13,9 +13,10 @@ import { ensureProjectTypes } from '../estimating/items';
 import { BcCustomersList } from '../sales/components/BcCustomersList';
 import { PACKAGING_TYPES } from '../estimating/catalog';
 import { DestinationsTab, OperationsTab, PressesTab, ProductsTab } from './CatalogTabs';
+import { WorkCentresTab } from './WorkCentres';
 import type { EstClient, ProjectType } from '../estimating/types';
 
-type TabId = 'clients' | 'types' | 'items' | 'materials' | 'operations' | 'products' | 'destinations' | 'presses';
+type TabId = 'clients' | 'types' | 'items' | 'materials' | 'operations' | 'workcentres' | 'products' | 'destinations' | 'presses';
 
 /** Temporary home of every list the estimating tool uses: clients, project types, saved items, materials. */
 export function DatabasePage() {
@@ -28,6 +29,7 @@ export function DatabasePage() {
     { id: 'items', label: t('Items sauvegardés', 'Saved items'), icon: <Package size={15} /> },
     { id: 'materials', label: t('Matériaux', 'Materials'), icon: <Layers size={15} /> },
     { id: 'operations', label: t('Opérations', 'Operations'), icon: <Factory size={15} /> },
+    { id: 'workcentres', label: t('Centres de travail', 'Work centres'), icon: <Cog size={15} /> },
     { id: 'products', label: t('Produits d’emballage', 'Packaging products'), icon: <Truck size={15} /> },
     { id: 'destinations', label: t('Destinations', 'Destinations'), icon: <MapPin size={15} /> },
     { id: 'presses', label: t('Presses', 'Presses'), icon: <Printer size={15} /> },
@@ -54,6 +56,7 @@ export function DatabasePage() {
       {tab === 'items' && <ItemsTab />}
       {tab === 'materials' && <MaterialsTab />}
       {tab === 'operations' && <OperationsTab />}
+      {tab === 'workcentres' && <WorkCentresTab />}
       {tab === 'products' && <ProductsTab />}
       {tab === 'destinations' && <DestinationsTab />}
       {tab === 'presses' && <PressesTab />}

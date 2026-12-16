@@ -725,3 +725,6 @@
   .fl-details .fl-plus, .fl-details .fl-iconbtn { display: none; }
   .fl-ruled, .fl-ruled.tall, .fl-ruled.short, .fl-opsbody { max-height: none; overflow: visible; }
 }
+
+/* long month views (3 and 6 months): the weekday header stays visible while scrolling */
+.pl-month-head { position: sticky; top: 0; z-index: 2; background: var(--bg-elev); }
