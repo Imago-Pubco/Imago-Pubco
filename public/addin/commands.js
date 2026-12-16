@@ -53,20 +53,33 @@
     });
   }
 
-  // In a shared mailbox the signature is the mailbox's own: its address, when Outlook can tell (requirement set 1.8).
+  // Which mailbox is the message written from? A shared mailbox (or another address the person may send as) is not
+  // the signed-in person: its owner when Outlook says so (requirement set 1.8), else the "From" address of the draft.
+  function fromOther(item, done) {
+    try {
+      if (!item || !item.from || !item.from.getAsync) return done('');
+      item.from.getAsync(function (r) {
+        var a = r && r.status === Office.AsyncResultStatus.Succeeded && r.value && r.value.emailAddress ? String(r.value.emailAddress).toLowerCase() : '';
+        var me = String((Office.context.mailbox.userProfile && Office.context.mailbox.userProfile.emailAddress) || '').toLowerCase();
+        done(a && a !== me ? a : '');
+      });
+    } catch (e) {
+      done('');
+    }
+  }
   function sharedOwner(item) {
     return new Promise(function (resolve) {
       try {
-        if (!item || !item.getSharedPropertiesAsync) return resolve('');
+        if (!item || !item.getSharedPropertiesAsync) return fromOther(item, resolve);
         item.getSharedPropertiesAsync(function (r) {
-          resolve(r && r.status === Office.AsyncResultStatus.Succeeded && r.value && r.value.owner ? r.value.owner : '');
+          if (r && r.status === Office.AsyncResultStatus.Succeeded && r.value && r.value.owner) resolve(r.value.owner);
+          else fromOther(item, resolve);
         });
       } catch (e) {
-        resolve('');
+        fromOther(item, resolve);
       }
     });
   }
-
   function fetchSignature(kind) {
     return Promise.all([getToken(), sharedOwner(Office.context.mailbox.item)]).then(function (both) {
       var token = both[0];
