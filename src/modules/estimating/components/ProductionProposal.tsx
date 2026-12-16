@@ -52,7 +52,7 @@ export function ProductionProposal({ item, seeCosts, editable, onChange, onClose
   const prod = item.production;
   const press = presses.find((p) => p.id === prod?.pressId);
   const after = itemChosenPrice(item, material, settings);
-  const added = (item.operations ?? []).filter((o) => prod?.opIds.includes(o.id));
+  const added = [...(item.operations ?? []), ...(item.components ?? []).flatMap((c) => c.operations)].filter((o) => prod?.opIds.includes(o.id));
   const money = (n: number) => (seeCosts ? fmtMoney(n) : '—');
 
   const apply = () => {

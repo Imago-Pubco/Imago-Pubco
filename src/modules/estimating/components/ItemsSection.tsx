@@ -1,16 +1,16 @@
-import { useEffect, useState } from 'react';
-import { Copy, Eye, Package, Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { CalendarDays, Eye, Package, Plus, Search } from 'lucide-react';
 import { useAuth } from '@/auth/AuthContext';
 import { uid, useCollection } from '@/data/db';
 import { useI18n } from '@/i18n';
-import { Empty, Modal } from '@/components/ui';
+import { Modal } from '@/components/ui';
 import { estItems, materials, projectTypes } from '../stores';
 import { PACKAGING_TYPES } from '../catalog';
 import { itemChosenPrice } from '../extras';
 import { chosenQty, ensureProjectTypes, newItem } from '../items';
 import { useEstSettings } from '../ui';
 import { Section } from './bits';
-import { SUPPLIED_MATERIAL } from './ClientSection';
+import { ClientSection, SUPPLIED_MATERIAL } from './ClientSection';
 import { ItemModal } from './ItemModal';
 import type { Estimate, EstimateItem } from '../types';
 
@@ -26,12 +26,14 @@ interface Props {
   onSourceFile: (fileId: string) => void;
   /** Present when the estimate is locked but can be moved back to revision (sent or lost). */
   onReopen?: () => Promise<void>;
+  /** Creates the production file of an item; absent when the user may not create files. */
+  onCreateFile?: (item: EstimateItem) => Promise<void>;
 }
 
 /** The things built for this estimate. Adding one offers the saved library first; each item opens in its own large window. */
-export function ItemsSection({ est, items, onItems, onChange, editable, seeCosts, ensureSaved, onSourceFile, onReopen }: Props) {
+export function ItemsSection({ est, items, onItems, onChange, editable, seeCosts, ensureSaved, onSourceFile, onReopen, onCreateFile }: Props) {
   const { t, fmtMoney, fmtNum } = useI18n();
-  const { can } = useAuth();
+  const { can, user } = useAuth();
   const settings = useEstSettings();
   const { rows: mats } = useCollection(materials);
   const { rows: library } = useCollection(estItems);
@@ -43,6 +45,26 @@ export function ItemsSection({ est, items, onItems, onChange, editable, seeCosts
   const [chooser, setChooser] = useState(false);
   const [q, setQ] = useState('');
   const [editing, setEditing] = useState<{ item: EstimateItem; isNew: boolean } | null>(null);
+  /** Item whose calendar (required date) is open. */
+  const [dueOpen, setDueOpen] = useState<string | null>(null);
+  const notesRef = useRef<HTMLTextAreaElement>(null);
+
+  /** "Ajouter" under Notes: starts a new dated line signed by the user, like the notes list of the shop's quote screen. */
+  const addNote = () => {
+    const d = new Date();
+    const p = (n: number) => String(n).padStart(2, '0');
+    const stamp = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}${user?.displayName ? ` · ${user.displayName}` : ''} : `;
+    const cur = (est.quoteNotes ?? '').replace(/\s+$/, '');
+    const next = cur ? `${cur}\n${stamp}` : stamp;
+    onChange({ quoteNotes: next });
+    window.setTimeout(() => {
+      const el = notesRef.current;
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(next.length, next.length);
+      el.scrollTop = el.scrollHeight;
+    }, 0);
+  };
 
   const startNew = () => {
     setChooser(false);
@@ -72,9 +94,10 @@ export function ItemsSection({ est, items, onItems, onChange, editable, seeCosts
     setEditing(null);
   };
   const duplicate = (it: EstimateItem) => onItems([...items, { ...structuredClone(it), id: uid('itm_'), no: undefined, name: `${it.name} (copie)` }]);
-  const remove = (it: EstimateItem) => {
-    if (!window.confirm(t(`Retirer l’item « ${it.name || it.no} » ?`, `Remove item "${it.name || it.no}"?`))) return;
+  const remove = (it: EstimateItem): boolean => {
+    if (!window.confirm(t(`Retirer l’item « ${it.name || it.no} » ?`, `Remove item "${it.name || it.no}"?`))) return false;
     onItems(items.filter((x) => x.id !== it.id));
+    return true;
   };
 
   const priceOf = (it: EstimateItem) => {
@@ -91,108 +114,96 @@ export function ItemsSection({ est, items, onItems, onChange, editable, seeCosts
       title={t('Soumission', 'Quote')}
       icon={<Package size={16} />}
       badge={items.length > 0 && seeCosts ? <span className="badge">{t('Total', 'Total')} {fmtMoney(total)}</span> : undefined}
-      actions={
-        (editable || can('estimating.edit')) && (
-          <button
-            className="btn btn-primary btn-sm"
-            disabled={!editable && !onReopen}
-            title={!editable && !onReopen ? t('Estimation verrouillée : elle doit être rouverte en révision pour ajouter un item.', 'Estimate locked: it has to be reopened for revision before an item can be added.') : undefined}
-            onClick={addClicked}
-          >
-            <Plus size={14} /> {t('Ajouter un item', 'Add item')}
-          </button>
-        )
-      }
     >
+      {/* ---- top: sold to, billed to, date / language / number / team ---- */}
+      <ClientSection est={est} onChange={onChange} editable={editable} />
+
       <div className="qs2-grid">
         {/* ---- left: the project and the notes ---- */}
         <div className="qs2-left">
           <fieldset disabled={!editable} className="est-fieldset">
             <div className="qs2-title">{t('Informations', 'Information')}</div>
             <label className="qs2-field">
-              <span>{t('Nom du projet', 'Project name')}</span>
-              <input className="qh-input" value={est.project} onChange={(e) => onChange({ project: e.target.value })} placeholder={t('Ex. : Coffret cadeau des fêtes', 'E.g. Holiday gift box')} />
-            </label>
-            <label className="qs2-field">
               <span>{t('Description du projet', 'Project description')}</span>
-              <textarea className="qh-input" rows={3} value={est.projectDescription ?? ''} onChange={(e) => onChange({ projectDescription: e.target.value })} placeholder={t('Ce que le client veut : produit, usage, contraintes, échéance…', 'What the client wants: product, use, constraints, deadline…')} />
+              <input className="qh-input qs2-line" value={est.project} onChange={(e) => onChange({ project: e.target.value })} placeholder={t('Ex. : Coffret cadeau des fêtes — 2 lots', 'E.g. Holiday gift box — 2 lots')} />
             </label>
-            <div className="qs2-two">
+            {est.projectDescription?.trim() && (
               <label className="qs2-field">
-                <span>{t('Matériel fourni', 'Material supplied')}</span>
-                <select className="qh-input" value={est.suppliedMaterial ?? ''} onChange={(e) => onChange({ suppliedMaterial: e.target.value || undefined })}>
-                  <option value="">—</option>
-                  {SUPPLIED_MATERIAL.map((m) => <option key={m.key} value={m.key}>{t(m.fr, m.en)}</option>)}
-                </select>
+                <span>{t('Détails du projet', 'Project details')}</span>
+                <textarea className="qh-input" rows={3} value={est.projectDescription} onChange={(e) => onChange({ projectDescription: e.target.value })} />
               </label>
-              <label className="qs2-field">
-                <span>{t('Date requise', 'Due date')}</span>
-                <input className="qh-input" type="date" value={est.dueDate} onChange={(e) => onChange({ dueDate: e.target.value })} />
-              </label>
+            )}
+            <label className="qs2-field qs2-gap">
+              <span>{t('Matériel fourni', 'Material supplied')}</span>
+              <select className="qh-input qs2-line" value={est.suppliedMaterial ?? ''} onChange={(e) => onChange({ suppliedMaterial: e.target.value || undefined })}>
+                <option value="">—</option>
+                {SUPPLIED_MATERIAL.map((m) => <option key={m.key} value={m.key}>{t(m.fr, m.en)}</option>)}
+              </select>
+            </label>
+            <div className="qs2-title qs2-head">
+              <span>{t('Notes', 'Notes')}</span>
+              <button type="button" className="btn btn-sm qs2-add" onClick={addNote}>
+                {t('Ajouter', 'Add')} <Plus size={14} />
+              </button>
             </div>
-            <div className="qs2-title" style={{ marginTop: 18 }}>{t('Notes', 'Notes')}</div>
-            <textarea className="qh-input qs2-notes" rows={6} value={est.quoteNotes ?? ''} onChange={(e) => onChange({ quoteNotes: e.target.value })} placeholder={t('Notes pour la soumission', 'Notes for the quote')} />
+            <textarea ref={notesRef} className="qs2-notes" value={est.quoteNotes ?? ''} onChange={(e) => onChange({ quoteNotes: e.target.value })} aria-label={t('Notes', 'Notes')} />
           </fieldset>
         </div>
 
         {/* ---- right: the items of the quote ---- */}
         <div className="qs2-right">
-          <div className="qs2-title row" style={{ justifyContent: 'space-between' }}>
+          <div className="qs2-title qs2-head">
             <span>{t('Items', 'Items')}</span>
             {(editable || can('estimating.edit')) && (
-              <button className="btn btn-sm qs2-add" disabled={!editable && !onReopen} onClick={addClicked}>
+              <button type="button" className="btn btn-sm qs2-add" disabled={!editable && !onReopen} onClick={addClicked}>
                 {t('Ajouter', 'Add')} <Plus size={14} />
               </button>
             )}
           </div>
-          {items.length ? (
-            <div className="qs2-items">
-              {items.map((it) => {
-                const p = priceOf(it);
-                return (
-                  <div key={it.id} className="qs2-item" role="button" tabIndex={0} onClick={() => setEditing({ item: it, isNew: false })} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && setEditing({ item: it, isNew: false })}>
-                    <span className="qs2-no mono">{it.no ?? '—'}</span>
-                    <span className="qs2-name">
-                      <strong>{it.name || t('Sans nom', 'Unnamed')}</strong>
-                      <span className="faint small">{typeName(it)} · {it.spec.lengthMm}×{it.spec.widthMm}×{it.spec.heightMm} mm</span>
-                    </span>
-                    <span className="qs2-qty small">
-                      {t('Quantité(s)', 'Quantity')} : {it.quantities.length ? it.quantities.map((n) => fmtNum(n)).join(' · ') : fmtNum(chosenQty(it))}
-                    </span>
-                    {seeCosts && (
-                      <span className="qs2-price num">
-                        <strong>{p ? fmtMoney(p.price) : '—'}</strong>
-                        <span className="faint small">{p ? `${fmtMoney(p.unitPrice)} / ${t('unité', 'unit')}` : ''}</span>
-                      </span>
+          <div className="qs2-items">
+            {items.map((it) => (
+              <div
+                key={it.id}
+                className="qs2-item"
+                role="button"
+                tabIndex={0}
+                title={`${typeName(it)} · ${it.spec.lengthMm}×${it.spec.widthMm}×${it.spec.heightMm} mm`}
+                onClick={() => setEditing({ item: it, isNew: false })}
+                onKeyDown={(e) => e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ') && setEditing({ item: it, isNew: false })}
+              >
+                <span className="qs2-no mono">{it.no ?? '—'}</span>
+                <span className="qs2-name">{it.name || t('Sans nom', 'Unnamed')}</span>
+                <span className="qs2-qty">
+                  {t('Quantité(s)', 'Quantity')} : {it.quantities.length ? it.quantities.map((n) => fmtNum(n)).join(' · ') : fmtNum(chosenQty(it))}
+                </span>
+                <span className="qs2-actions" onClick={(e) => e.stopPropagation()}>
+                  <span
+                    className="qs2-due"
+                    onBlur={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setDueOpen(null)}
+                    onKeyDown={(e) => e.key === 'Escape' && dueOpen === it.id && (e.stopPropagation(), setDueOpen(null))}
+                  >
+                    <button type="button" className="qs2-icon" aria-expanded={dueOpen === it.id} aria-label={t('Date requise', 'Due date')} title={est.dueDate ? `${t('Date requise', 'Due date')} : ${est.dueDate}` : t('Date requise', 'Due date')} onClick={() => setDueOpen((v) => (v === it.id ? null : it.id))}>
+                      <CalendarDays size={19} />
+                    </button>
+                    {dueOpen === it.id && (
+                      <div className="qs2-due-pop" role="dialog" aria-label={t('Date requise', 'Due date')}>
+                        <label className="qs2-field" style={{ margin: 0 }}>
+                          <span>{t('Date requise', 'Due date')}</span>
+                          <input autoFocus className="qh-input" type="date" disabled={!editable} value={est.dueDate} onChange={(e) => onChange({ dueDate: e.target.value })} />
+                        </label>
+                      </div>
                     )}
-                    <span className="qs2-actions" onClick={(e) => e.stopPropagation()}>
-                      <button className="btn btn-ghost btn-icon btn-sm" aria-label={editable ? t('Modifier', 'Edit') : t('Ouvrir', 'Open')} title={editable ? t('Modifier', 'Edit') : t('Ouvrir', 'Open')} onClick={() => setEditing({ item: it, isNew: false })}>
-                        {editable ? <Pencil size={15} /> : <Eye size={15} />}
-                      </button>
-                      {editable && (
-                        <>
-                          <button className="btn btn-ghost btn-icon btn-sm" aria-label={t('Dupliquer', 'Duplicate')} onClick={() => duplicate(it)}>
-                            <Copy size={15} />
-                          </button>
-                          <button className="btn btn-ghost btn-icon btn-sm" aria-label={t('Retirer', 'Remove')} onClick={() => remove(it)}>
-                            <Trash2 size={15} />
-                          </button>
-                        </>
-                      )}
-                    </span>
-                  </div>
-                );
-              })}
+                  </span>
+                  <button type="button" className="qs2-icon" aria-label={editable ? t('Modifier', 'Edit') : t('Ouvrir', 'Open')} title={editable ? t('Modifier', 'Edit') : t('Ouvrir', 'Open')} onClick={() => setEditing({ item: it, isNew: false })}>
+                    <Eye size={19} />
+                  </button>
+                </span>
+              </div>
+            ))}
+            <div className="qs2-fill" aria-hidden={items.length > 0}>
+              {!items.length && <span className="faint small qs2-empty">{t('Aucun item — cliquez sur Ajouter.', 'No items — click Add.')}</span>}
             </div>
-          ) : (
-            <Empty icon={<Package size={32} />} title={t('Aucun item', 'No items')}>
-              {editable && (
-                <button className="btn btn-primary btn-sm" onClick={add}>
-                  <Plus size={14} /> {t('Ajouter un item', 'Add item')}
-                </button>
-              )}
-            </Empty>
-          )}
+          </div>
         </div>
       </div>
 
@@ -247,6 +258,15 @@ export function ItemsSection({ est, items, onItems, onChange, editable, seeCosts
           onClose={() => setEditing(null)}
           ensureSaved={ensureSaved}
           onSourceFile={onSourceFile}
+          onCreateFile={onCreateFile}
+          onDuplicate={(it) => {
+            duplicate(it);
+            setEditing(null);
+          }}
+          onRemove={(it) => {
+            if (remove(it)) setEditing(null);
+          }}
+          onRevise={!editable ? onReopen : undefined}
         />
       )}
     </Section>

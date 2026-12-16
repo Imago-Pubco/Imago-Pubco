@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertTriangle, BookmarkPlus, Factory, Calculator, Camera, Check, FileText, Info, Layers, Package, Palette, Plus, Ruler, Sparkles, UploadCloud, X, type LucideIcon,
+  AlertTriangle, BookmarkPlus, Factory, Calculator, Camera, Check, FileText, Info, Layers, Lock, Package, Palette, Plus, Ruler, Sparkles, UploadCloud, X, type LucideIcon,
 } from 'lucide-react';
 import { API_MODE, uid, useCollection } from '@/data/db';
 import { useI18n, type L } from '@/i18n';
@@ -8,7 +8,7 @@ import { Modal, useToast } from '@/components/ui';
 import { estItems, materials, projectTypes } from '../stores';
 import { FAMILY_LABEL, FINISHES, OPTIONS, PACKAGING_TYPES, PRINT_PROCESSES, STYLES, styleFamily } from '../catalog';
 import { ValidationBanner } from '../setup/SetupWizard';
-import { BoxPreview, useEstSettings } from '../ui';
+import { BoxPreview, EstStatusBadge, useEstSettings } from '../ui';
 import { itemPriceBreaks } from '../extras';
 import { ProductionPanels } from './ProductionPanels';
 import { DielinePanel } from './DielinePanel';
@@ -86,10 +86,30 @@ interface Props {
   /** Saves the estimate first (the photo analysis needs a stored estimate). */
   ensureSaved: () => Promise<Estimate>;
   onSourceFile: (fileId: string) => void;
+  /** Creates the production file of this item (saves the estimate with the item as it is now). Absent = no right to create files. */
+  onCreateFile?: (item: EstimateItem) => Promise<void>;
+  /** Duplicates this item and closes the window. */
+  onDuplicate?: (item: EstimateItem) => void;
+  /** Removes this item (after a confirmation) and closes the window. */
+  onRemove?: (item: EstimateItem) => void;
+  /** Moves a sent or lost quote back to revision so it can be edited. Absent when it is already editable or the user may not. */
+  onRevise?: () => Promise<void>;
+}
+
+/** A quantity typed in place: it is applied when the field is left or Enter is pressed, so the list does not reorder while typing. */
+function QtyInput({ value, onCommit, label }: { value: number; onCommit: (n: number) => void; label: string }) {
+  const [text, setText] = useState(String(value));
+  useEffect(() => setText(String(value)), [value]);
+  const commit = () => {
+    const n = Math.round(Number(text));
+    if (n > 0 && n !== value) onCommit(n);
+    else setText(String(value));
+  };
+  return <input className="pq-input" type="number" min={1} value={text} aria-label={label} onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />;
 }
 
 /** One item of an estimate in a large window of its own: basic information, configuration, plan, 3D blueprint, price and report. */
-export function ItemModal({ est, item, isNew, editable, seeCosts, onSave, onClose, ensureSaved, onSourceFile }: Props) {
+export function ItemModal({ est, item, isNew, editable, seeCosts, onSave, onClose, ensureSaved, onSourceFile, onCreateFile, onDuplicate, onRemove, onRevise }: Props) {
   const { t, fmtMoney, fmtNum } = useI18n();
   const toast = useToast();
   const settings = useEstSettings();
@@ -106,6 +126,29 @@ export function ItemModal({ est, item, isNew, editable, seeCosts, onSave, onClos
   const [analyzing, setAnalyzing] = useState(false);
   const [analysisError, setAnalysisError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const [menu, setMenu] = useState(false);
+  const [pendingQty, setPendingQty] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const revise = async () => {
+    setMenu(false);
+    if (!onRevise) return;
+    if (!window.confirm(t('Passer la soumission en révision pour la modifier ?', 'Move the quote back to revision so it can be edited?'))) return;
+    await onRevise();
+    onClose();
+  };
+  const createFile = async () => {
+    setMenu(false);
+    if (!draft.name.trim()) {
+      setTab('base');
+      return toast(t('Donnez un nom à l’item.', 'Give the item a name.'), 'err');
+    }
+    setCreating(true);
+    try {
+      await onCreateFile?.({ ...draft, name: draft.name.trim() });
+    } finally {
+      setCreating(false);
+    }
+  };
 
   useEffect(
     () => () => {
@@ -319,12 +362,58 @@ export function ItemModal({ est, item, isNew, editable, seeCosts, onSave, onClos
     </fieldset>
   );
 
+  /** Quantities as inputs, like the shop's item page: the ticked one is used for the costs, the others only give an idea of the price. */
+  const replaceQty = (old: number, n: number) =>
+    setDraft((d) => ({ ...d, quantities: [...new Set(d.quantities.map((x) => (x === old ? n : x)))].sort((x, y) => x - y), quantity: chosenQty(d) === old ? n : d.quantity }));
+  const removeQty = (q: number) => setDraft((d) => ({ ...d, quantities: d.quantities.filter((x) => x !== q) }));
+
   const productionTab = (
     <fieldset disabled={!editable} className="stack est-fieldset">
-      <Section id="i-desc" title={t('Description additionnelle', 'Additional description')} icon={<FileText size={16} />}>
-        <textarea className="textarea" value={draft.description ?? ''} onChange={(e) => set({ description: e.target.value })} placeholder={t('Ce qui accompagne l’item sur la soumission…', 'What goes with the item on the quote…')} />
-      </Section>
-      <p className="small muted" style={{ margin: 0 }}>{t('Les coûts sont calculés pour la quantité choisie', 'Costs are for the chosen quantity')} ({fmtNum(chosen)}).</p>
+      <div className="card pq-card">
+        <div className="pq-left">
+          <div className="qs2-title">{t('Quantités', 'Quantities')}</div>
+          <div className="pq-qtys">
+            {draft.quantities.map((q) => (
+              <span key={q} className={`pq-qty ${q === chosen ? 'on' : ''}`}>
+                <input type="radio" name="pq-chosen" className="pq-radio" checked={q === chosen} onChange={() => setChosen(q)} aria-label={t('Quantité utilisée pour les coûts', 'Quantity used for the costs')} title={t('Quantité utilisée pour les coûts', 'Quantity used for the costs')} />
+                <QtyInput value={q} label={t('Quantité', 'Quantity')} onCommit={(n) => replaceQty(q, n)} />
+                {editable && draft.quantities.length > 1 && q !== chosen && (
+                  <button type="button" className="pq-x" aria-label={t('Retirer cette quantité', 'Remove this quantity')} onClick={() => removeQty(q)}><X size={13} /></button>
+                )}
+              </span>
+            ))}
+            {pendingQty && (
+              <input
+                autoFocus
+                className="pq-input"
+                type="number"
+                min={1}
+                placeholder={t('Qté', 'Qty')}
+                aria-label={t('Nouvelle quantité', 'New quantity')}
+                onBlur={(e) => {
+                  const n = Math.round(Number(e.target.value));
+                  if (n > 0 && !draft.quantities.includes(n)) set({ quantities: [...draft.quantities, n].sort((x, y) => x - y) });
+                  setPendingQty(false);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') e.currentTarget.blur();
+                  if (e.key === 'Escape') (e.stopPropagation(), (e.currentTarget.value = ''), e.currentTarget.blur());
+                }}
+              />
+            )}
+            {!pendingQty && draft.quantities.length < 5 && (
+              <button type="button" className="pq-plus" disabled={!editable} aria-label={t('Ajouter une quantité', 'Add a quantity')} title={editable ? t('Ajouter une quantité', 'Add a quantity') : t('Soumission verrouillée : passez-la en révision pour modifier.', 'Quote locked: move it to revision to edit.')} onClick={() => setPendingQty(true)}>
+                <Plus size={20} />
+              </button>
+            )}
+          </div>
+          <p className="faint small pq-hint">{t('Les coûts sont calculés pour la quantité cochée', 'Costs are for the ticked quantity')} ({fmtNum(chosen)}).</p>
+        </div>
+        <label className="pq-desc">
+          <span className="qh-label">{t('Description additionnelle', 'Additional description')}</span>
+          <input className="qh-input" value={draft.description ?? ''} onChange={(e) => set({ description: e.target.value })} placeholder={t('Ce qui accompagne l’item sur la soumission…', 'What goes with the item on the quote…')} />
+        </label>
+      </div>
       <ProductionPanels item={draft} onChange={set} qty={chosen} editable={editable} />
     </fieldset>
   );
@@ -648,6 +737,29 @@ export function ItemModal({ est, item, isNew, editable, seeCosts, onSave, onClos
       full
       backLabel={t('Retour à la soumission', 'Back to the quote')}
       onClose={onClose}
+      headerActions={
+        <div className="item-actions" onBlur={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setMenu(false)}>
+          <button type="button" className="btn item-actions-btn" aria-haspopup="menu" aria-expanded={menu} disabled={creating} onClick={() => setMenu((v) => !v)} onKeyDown={(e) => e.key === 'Escape' && menu && (e.stopPropagation(), setMenu(false))}>
+            {creating ? t('Création…', 'Creating…') : t('Actions', 'Actions')} <span className="item-actions-caret" aria-hidden="true" />
+          </button>
+          {menu && (
+            <div className="item-actions-menu" role="menu" onKeyDown={(e) => e.key === 'Escape' && (e.stopPropagation(), setMenu(false))}>
+              <button type="button" role="menuitem" autoFocus disabled={!editable || isNew || !onDuplicate} title={!editable ? t('Passez d’abord la soumission en révision.', 'Move the quote to revision first.') : undefined} onClick={() => { setMenu(false); onDuplicate?.({ ...draft, name: draft.name.trim() || draft.name }); }}>
+                {t('Dupliquer', 'Duplicate')}
+              </button>
+              <button type="button" role="menuitem" disabled={!onRevise} title={onRevise ? undefined : editable ? t('La soumission est déjà modifiable.', 'The quote is already editable.') : t('Vous ne pouvez pas réviser cette soumission.', 'You cannot revise this quote.')} onClick={revise}>
+                {t('Réviser', 'Revise')}
+              </button>
+              <button type="button" role="menuitem" disabled={!editable || isNew || !onRemove} title={!editable ? t('Passez d’abord la soumission en révision.', 'Move the quote to revision first.') : undefined} onClick={() => { setMenu(false); onRemove?.(item); }}>
+                {t('Supprimer', 'Delete')}
+              </button>
+              <button type="button" role="menuitem" disabled={!onCreateFile} title={onCreateFile ? undefined : t('Vous ne pouvez pas créer de dossier.', 'You cannot create files.')} onClick={createFile}>
+                {t('Créer dossier', 'Create file')}
+              </button>
+            </div>
+          )}
+        </div>
+      }
       title={`${draft.no || est.no ? `${draft.no ?? est.no} · ` : ''}${draft.name || t('Nouvel item', 'New item')}`}
       footer={
         <>
@@ -665,6 +777,15 @@ export function ItemModal({ est, item, isNew, editable, seeCosts, onSave, onClos
         </>
       }
     >
+      {!editable && (
+        <div className="item-locked" role="status">
+          <Lock size={16} />
+          <span>
+            {t('Cette soumission est verrouillée', 'This quote is locked')} (<EstStatusBadge status={est.status} />) {t(': les boutons Ajouter sont désactivés.', ': the Add buttons are disabled.')}
+          </span>
+          {onRevise && <button type="button" className="btn btn-sm btn-primary" onClick={revise}>{t('Réviser pour modifier', 'Revise to edit')}</button>}
+        </div>
+      )}
       <div role="tablist" className="tabs est-tabs item-tabs">
         {TABS.map((tb) => {
           const Icon = tb.icon;

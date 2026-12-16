@@ -1,6 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { BookmarkPlus, Check, User as UserIcon } from 'lucide-react';
-import { FoldButton, useFold } from './bits';
+import { BookmarkPlus, Pencil, Search } from 'lucide-react';
 import { useCollection } from '@/data/db';
 import { users } from '@/data/stores';
 import { useI18n } from '@/i18n';
@@ -40,8 +39,7 @@ export function ClientSection({ est, onChange, editable }: { est: Estimate; onCh
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<EstClient | null>(null);
   const blurTimer = useRef<number | undefined>(undefined);
-  /** The block can be folded; the choice is remembered on this computer. */
-  const [collapsed, toggle] = useFold('client');
+  const nameRef = useRef<HTMLInputElement>(null);
 
   const q = est.customer.trim().toLowerCase();
   const saved = est.clientId ? clients.find((c) => c.id === est.clientId) : undefined;
@@ -61,8 +59,15 @@ export function ClientSection({ est, onChange, editable }: { est: Estimate; onCh
   const saveDraft = async () => {
     if (!draft || !draft.name.trim()) return;
     const c = { ...draft, name: draft.name.trim() };
-    await estClients.insert(c);
-    pick(c);
+    if (clients.some((x) => x.id === c.id)) {
+      // Editing a saved client (address, contacts): keep the contact already chosen when it still exists.
+      await estClients.update(c.id, c);
+      const keep = c.contacts.find((x) => x.name === est.contact);
+      onChange({ customer: c.name, clientId: c.id, ...(keep ? {} : { contact: c.contacts[0]?.name ?? '', email: c.contacts[0]?.email ?? est.email }) });
+    } else {
+      await estClients.insert(c);
+      pick(c);
+    }
     setDraft(null);
     toast(c.syncDynamics === 'pending' ? t('Client enregistré — synchronisation Dynamics 365 demandée', 'Client saved — Dynamics 365 sync requested') : t('Client enregistré', 'Client saved'));
   };
@@ -71,82 +76,92 @@ export function ClientSection({ est, onChange, editable }: { est: Estimate; onCh
   const billSame = est.billToSame !== false;
   const address = saved ? [saved.street, [saved.city, saved.province, saved.postalCode].filter(Boolean).join(' '), saved.country].filter(Boolean) : [];
   const activeUsers = allUsers.filter((u) => u.active);
+  /** Customer number shown at the top right of the cards, like the shop's quote screen. */
+  const codeOf = saved?.dynamicsNo || saved?.businessNo || '';
+  const editClient = () => {
+    if (saved) setDraft(structuredClone(saved));
+    else if (est.customer.trim()) setDraft(blankClient(est.customer.trim()));
+  };
+  const canEditClient = editable && (!!saved || !!est.customer.trim());
+  const editBtn = (
+    <button type="button" className="qh-icon" disabled={!canEditClient} aria-label={t('Modifier le client et ses contacts', 'Edit the client and its contacts')} title={t('Modifier le client et ses contacts', 'Edit the client and its contacts')} onClick={editClient}>
+      <Pencil size={16} />
+    </button>
+  );
 
   return (
-    <section id="client" className="card est-section">
-      <div className="card-head">
-        <h3 className="row" style={{ gap: 8 }}>
-          <FoldButton collapsed={collapsed} onClick={toggle} controls="client-body" label={t('Client et projet', 'Client & project')} />
-          <span className="est-section-icon"><UserIcon size={16} /></span>
-          {t('Client et projet', 'Client & project')}
-          {collapsed && (est.customer.trim() || est.project.trim()) && (
-            <span className="faint small" style={{ fontWeight: 400 }}>{[est.customer.trim(), est.project.trim()].filter(Boolean).join(' — ')}</span>
-          )}
-        </h3>
-        {saved ? (
-          <span className="badge badge-ok"><Check size={12} /> {t('Client enregistré', 'Saved client')}</span>
-        ) : est.customer.trim() ? (
-          <span className="badge">{t('Client ponctuel', 'One-time client')}</span>
-        ) : null}
-      </div>
-      <div className="card-pad" id="client-body" style={collapsed ? { display: 'none' } : undefined}>
-        <fieldset disabled={!editable} className="est-fieldset">
-          <div className="qh-cards">
-            {/* ---- Vendu à ---- */}
-            <div className="qh-card">
-              <div className="qh-label">{t('Vendu à', 'Sold to')}</div>
-              <div className="client-combo" style={{ position: 'relative' }}>
-                <input
-                  className="qh-input qh-name"
-                  value={est.customer}
-                  placeholder={t('Tapez pour chercher ou entrer un nouveau client', 'Type to search or enter a new client')}
-                  aria-label={t('Client', 'Client')}
-                  onChange={(e) => {
-                    onChange({ customer: e.target.value, clientId: undefined });
-                    setOpen(true);
-                  }}
-                  onFocus={() => {
-                    window.clearTimeout(blurTimer.current);
-                    setOpen(true);
-                  }}
-                  onBlur={() => {
-                    blurTimer.current = window.setTimeout(() => setOpen(false), 150);
-                  }}
-                  autoComplete="off"
-                  role="combobox"
-                  aria-expanded={open}
-                  aria-autocomplete="list"
-                />
-                {open && editable && (matches.length > 0 || isNewName) && (
-                  <div className="client-menu" role="listbox">
-                    {matches.map((c) => (
-                      <button key={c.id} type="button" role="option" aria-selected={c.id === est.clientId} className="client-opt" onMouseDown={(e) => e.preventDefault()} onClick={() => pick(c)}>
-                        <strong>{c.name}</strong>
-                        <span className="faint small">{[c.city, c.province].filter(Boolean).join(', ') || t('Aucune adresse', 'No address')}</span>
-                      </button>
-                    ))}
-                    {isNewName && (
-                      <div className="client-new">
-                        <div className="small">
-                          {t('« ', '“')}{est.customer.trim()}{t(' » n’est pas dans la liste.', '” is not in the list.')}
-                        </div>
-                        <div className="row row-wrap" style={{ gap: 8, marginTop: 6 }}>
-                          <button type="button" className="btn btn-sm" onMouseDown={(e) => e.preventDefault()} onClick={() => setOpen(false)}>
-                            {t('Utiliser une seule fois', 'Use once')}
-                          </button>
-                          <button type="button" className="btn btn-sm btn-primary" onMouseDown={(e) => e.preventDefault()} onClick={() => { setDraft(blankClient(est.customer.trim())); setOpen(false); }}>
-                            <BookmarkPlus size={14} /> {t('Enregistrer ce client…', 'Save this client…')}
-                          </button>
-                        </div>
+    <section id="client" className="est-quote-head" aria-label={t('Client et projet', 'Client & project')}>
+      <fieldset disabled={!editable} className="est-fieldset">
+        <div className="qh-cards">
+          {/* ---- Vendu à ---- */}
+          <div className="qh-card">
+            <div className="qh-top">
+              <span className="qh-label">{t('Vendu à', 'Sold to')}</span>
+              <span className="qh-code">
+                {saved ? (
+                  codeOf && <span className="qh-codeno" title={t('Numéro de client', 'Client number')}>{codeOf}</span>
+                ) : est.customer.trim() ? (
+                  <span className="badge">{t('Client ponctuel', 'One-time client')}</span>
+                ) : null}
+                <button type="button" className="qh-icon" aria-label={t('Chercher un client', 'Search a client')} title={t('Chercher un client', 'Search a client')} onClick={() => { nameRef.current?.focus(); setOpen(true); }}>
+                  <Search size={17} />
+                </button>
+              </span>
+            </div>
+            <div className="client-combo" style={{ position: 'relative' }}>
+              <input
+                ref={nameRef}
+                className="qh-input qh-name"
+                value={est.customer}
+                placeholder={t('Tapez pour chercher ou entrer un nouveau client', 'Type to search or enter a new client')}
+                aria-label={t('Client', 'Client')}
+                onChange={(e) => {
+                  onChange({ customer: e.target.value, clientId: undefined });
+                  setOpen(true);
+                }}
+                onFocus={() => {
+                  window.clearTimeout(blurTimer.current);
+                  setOpen(true);
+                }}
+                onBlur={() => {
+                  blurTimer.current = window.setTimeout(() => setOpen(false), 150);
+                }}
+                autoComplete="off"
+                role="combobox"
+                aria-expanded={open}
+                aria-autocomplete="list"
+              />
+              {open && editable && (matches.length > 0 || isNewName) && (
+                <div className="client-menu" role="listbox">
+                  {matches.map((c) => (
+                    <button key={c.id} type="button" role="option" aria-selected={c.id === est.clientId} className="client-opt" onMouseDown={(e) => e.preventDefault()} onClick={() => pick(c)}>
+                      <strong>{c.name}</strong>
+                      <span className="faint small">{[c.dynamicsNo, [c.city, c.province].filter(Boolean).join(', ')].filter(Boolean).join(' · ') || t('Aucune adresse', 'No address')}</span>
+                    </button>
+                  ))}
+                  {isNewName && (
+                    <div className="client-new">
+                      <div className="small">
+                        {t('« ', '“')}{est.customer.trim()}{t(' » n’est pas dans la liste.', '” is not in the list.')}
                       </div>
-                    )}
-                  </div>
-                )}
-              </div>
-              <div className="qh-address">
-                {address.length ? address.map((l, i) => <div key={i}>{l}</div>) : <span className="faint">{t('Adresse non enregistrée', 'No address saved')}</span>}
-              </div>
-              <div className="qh-label" style={{ marginTop: 10 }}>{t('Contact', 'Contact')}</div>
+                      <div className="row row-wrap" style={{ gap: 8, marginTop: 6 }}>
+                        <button type="button" className="btn btn-sm" onMouseDown={(e) => e.preventDefault()} onClick={() => setOpen(false)}>
+                          {t('Utiliser une seule fois', 'Use once')}
+                        </button>
+                        <button type="button" className="btn btn-sm btn-primary" onMouseDown={(e) => e.preventDefault()} onClick={() => { setDraft(blankClient(est.customer.trim())); setOpen(false); }}>
+                          <BookmarkPlus size={14} /> {t('Enregistrer ce client…', 'Save this client…')}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+            <div className="qh-address">
+              {address.length ? address.map((l, i) => <div key={i}>{l}</div>) : <span className="faint">{t('Adresse non enregistrée', 'No address saved')}</span>}
+            </div>
+            <div className="qh-label" style={{ marginTop: 10 }}>{t('Contact', 'Contact')}</div>
+            <div className="qh-contact">
               {contactOptions.length > 0 ? (
                 <select
                   className="qh-input"
@@ -162,80 +177,86 @@ export function ClientSection({ est, onChange, editable }: { est: Estimate; onCh
                   ))}
                 </select>
               ) : (
-                <input className="qh-input" value={est.contact} onChange={(e) => onChange({ contact: e.target.value })} />
+                <input className="qh-input" value={est.contact} aria-label={t('Contact', 'Contact')} onChange={(e) => onChange({ contact: e.target.value })} />
               )}
-              <input className="qh-input" style={{ marginTop: 6 }} type="email" value={est.email} placeholder={t('Courriel', 'E-mail')} aria-label={t('Courriel', 'E-mail')} onChange={(e) => onChange({ email: e.target.value })} />
+              {editBtn}
             </div>
-
-            {/* ---- Facturé à ---- */}
-            <div className="qh-card">
-              <div className="qh-label row" style={{ justifyContent: 'space-between' }}>
-                <span>{t('Facturé à', 'Billed to')}</span>
-                <label className="qh-same">
-                  <input type="checkbox" checked={billSame} onChange={(e) => onChange({ billToSame: e.target.checked })} /> {t('Même que Vendu à', 'Same as Sold to')}
-                </label>
-              </div>
-              {billSame ? (
-                <>
-                  <div className="qh-name qh-ro">{est.customer || '—'}</div>
-                  <div className="qh-address">{address.map((l, i) => <div key={i}>{l}</div>)}</div>
-                  <div className="qh-label" style={{ marginTop: 10 }}>{t('Contact', 'Contact')}</div>
-                  <div className="qh-ro">{est.contact || '—'}</div>
-                </>
-              ) : (
-                <>
-                  <input className="qh-input qh-name" value={est.billToCustomer ?? ''} placeholder={t('Nom du client à facturer', 'Client to bill')} onChange={(e) => onChange({ billToCustomer: e.target.value })} />
-                  <div className="qh-label" style={{ marginTop: 10 }}>{t('Contact', 'Contact')}</div>
-                  <input className="qh-input" value={est.billToContact ?? ''} onChange={(e) => onChange({ billToContact: e.target.value })} />
-                </>
-              )}
-            </div>
-
-            {/* ---- Date, langue, numéro, équipe ---- */}
-            <div className="qh-card qh-meta">
-              <div className="qh-meta-row">
-                <label>
-                  <span className="qh-label">{t('Date', 'Date')}</span>
-                  <input className="qh-input" type="datetime-local" value={toLocalInput(est.requestedAt ?? est.createdAt)} onChange={(e) => onChange({ requestedAt: e.target.value ? new Date(e.target.value).toISOString() : undefined })} />
-                </label>
-                <label>
-                  <span className="qh-label">{t('Langue', 'Language')}</span>
-                  <select className="qh-input" value={est.language ?? 'fr'} onChange={(e) => onChange({ language: e.target.value as 'fr' | 'en' })}>
-                    <option value="fr">Français</option>
-                    <option value="en">English</option>
-                  </select>
-                </label>
-                <div>
-                  <span className="qh-label qh-red">{t('Projet #', 'Project #')}</span>
-                  <div className="qh-num">{est.no || '—'}</div>
-                </div>
-              </div>
-              <label>
-                <span className="qh-label">{t('Estimateur', 'Estimator')}</span>
-                <select className="qh-input" value={est.ownerId} onChange={(e) => onChange({ ownerId: e.target.value })}>
-                  {activeUsers.map((u) => (
-                    <option key={u.id} value={u.id}>{u.displayName}</option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                <span className="qh-label">{t('Représentant', 'Representative')}</span>
-                <select className="qh-input" value={est.representativeId ?? ''} onChange={(e) => onChange({ representativeId: e.target.value || undefined })}>
-                  <option value="">—</option>
-                  {activeUsers.map((u) => (
-                    <option key={u.id} value={u.id}>{u.displayName}</option>
-                  ))}
-                </select>
-              </label>
-            </div>
+            <input className="qh-input" style={{ marginTop: 6 }} type="email" value={est.email} placeholder={t('Courriel', 'E-mail')} aria-label={t('Courriel', 'E-mail')} onChange={(e) => onChange({ email: e.target.value })} />
           </div>
-        </fieldset>
-      </div>
+
+          {/* ---- Facturé à ---- */}
+          <div className="qh-card">
+            <div className="qh-top">
+              <span className="qh-label">{t('Facturé à', 'Billed to')}</span>
+              <span className="qh-code">{billSame && codeOf && <span className="qh-codeno" title={t('Numéro de client', 'Client number')}>{codeOf}</span>}</span>
+            </div>
+            {billSame ? (
+              <>
+                <div className="qh-name qh-ro">{est.customer || '—'}</div>
+                <div className="qh-address">{address.map((l, i) => <div key={i}>{l}</div>)}</div>
+                <div className="qh-label" style={{ marginTop: 10 }}>{t('Contact', 'Contact')}</div>
+                <div className="qh-contact">
+                  <div className="qh-input qh-ro-box">{est.contact || '—'}</div>
+                  {editBtn}
+                </div>
+              </>
+            ) : (
+              <>
+                <input className="qh-input qh-name" value={est.billToCustomer ?? ''} placeholder={t('Nom du client à facturer', 'Client to bill')} aria-label={t('Facturé à', 'Billed to')} onChange={(e) => onChange({ billToCustomer: e.target.value })} />
+                <div className="qh-address" />
+                <div className="qh-label" style={{ marginTop: 10 }}>{t('Contact', 'Contact')}</div>
+                <input className="qh-input" value={est.billToContact ?? ''} aria-label={t('Contact', 'Contact')} onChange={(e) => onChange({ billToContact: e.target.value })} />
+              </>
+            )}
+            <label className="qh-same" style={{ marginTop: 10 }}>
+              <input type="checkbox" checked={billSame} onChange={(e) => onChange({ billToSame: e.target.checked })} /> {t('Même que Vendu à', 'Same as Sold to')}
+            </label>
+          </div>
+
+          {/* ---- Date, langue, numéro, équipe ---- */}
+          <div className="qh-card qh-meta">
+            <div className="qh-meta-row">
+              <label>
+                <span className="qh-label">{t('Date', 'Date')}</span>
+                <input className="qh-input" type="datetime-local" value={toLocalInput(est.requestedAt ?? est.createdAt)} onChange={(e) => onChange({ requestedAt: e.target.value ? new Date(e.target.value).toISOString() : undefined })} />
+              </label>
+              <label>
+                <span className="qh-label">{t('Langue', 'Language')}</span>
+                <select className="qh-input" value={est.language ?? 'fr'} onChange={(e) => onChange({ language: e.target.value as 'fr' | 'en' })}>
+                  <option value="fr">Français</option>
+                  <option value="en">English</option>
+                </select>
+              </label>
+              <div className="qh-projno">
+                <span className="qh-label qh-red">{t('Projet #', 'Project #')}</span>
+                <div className="qh-num">{est.no || '—'}</div>
+              </div>
+            </div>
+            <label>
+              <span className="qh-label">{t('Estimateur', 'Estimator')}</span>
+              <select className="qh-input" value={est.ownerId} onChange={(e) => onChange({ ownerId: e.target.value })}>
+                {activeUsers.map((u) => (
+                  <option key={u.id} value={u.id}>{u.displayName}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              <span className="qh-label">{t('Représentant', 'Representative')}</span>
+              <select className="qh-input" value={est.representativeId ?? ''} onChange={(e) => onChange({ representativeId: e.target.value || undefined })}>
+                <option value="">—</option>
+                {activeUsers.map((u) => (
+                  <option key={u.id} value={u.id}>{u.displayName}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+        </div>
+      </fieldset>
 
       <Modal
         open={!!draft}
         onClose={() => setDraft(null)}
-        title={t('Enregistrer le client', 'Save client')}
+        title={draft && clients.some((x) => x.id === draft.id) ? t('Modifier le client', 'Edit client') : t('Enregistrer le client', 'Save client')}
         large
         footer={
           <>

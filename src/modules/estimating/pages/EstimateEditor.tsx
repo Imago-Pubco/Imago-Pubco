@@ -13,11 +13,11 @@ import { Can, Modal, useToast } from '@/components/ui';
 import { Stages } from '@/components/Stages';
 import { estimates, getEstSettings, materials, nextEstimateNo } from '../stores';
 import { saveStudio, transitionRequest } from '@/modules/sales/stores';
+import { changeWorkOrderEstimate, createWorkOrder, workOrders } from '@/modules/workorders/stores';
 import { STYLES } from '../catalog';
 import { AutoBadge, EST_STAGES, EST_STATUS, EstStatusBadge, estStageIndex, isEditable, useEstSettings } from '../ui';
 import { itemChosenPrice } from '../extras';
 import { chosenQty, itemsOf, withItems } from '../items';
-import { ClientSection } from '../components/ClientSection';
 import { ItemsSection } from '../components/ItemsSection';
 import { SummarySection } from '../components/SummarySection';
 import { ProductGeneratorSection } from '../components/ProductGeneratorSection';
@@ -206,6 +206,51 @@ function EstimateEditor() {
     return next;
   };
   const persist = (patch: Partial<Estimate> = {}, action?: string, noteText?: string) => saveEst(est, patch, action, noteText);
+
+  /**
+   * "Créer dossier" from an item: saves the estimate with the item as it is now, creates a production file for that item,
+   * points the file at this estimate (so the file reads its operations, purchases and budget from it) and opens it.
+   */
+  const createFile = async (item: EstimateItem) => {
+    if (!est.customer.trim() || !est.project.trim()) {
+      toast(t('Client et projet requis.', 'Customer and project are required.'), 'err');
+      return;
+    }
+    setBusy(true);
+    try {
+      const list = itemsOf(est);
+      const next = list.some((x) => x.id === item.id) ? list.map((x) => (x.id === item.id ? item : x)) : [...list, item];
+      // A locked estimate (sent, approved…) is read as it is stored; an editable one is saved first so the file sees the item as shown.
+      const saved = editable ? await saveEst(est, withItems(est, next)) : est;
+      const savedItem = itemsOf(saved).find((x) => x.id === item.id) ?? item;
+      const already = (await workOrders.list()).find((w) => w.estimateId === saved.id);
+      if (already && !window.confirm(t(`Le dossier ${already.no} existe déjà pour cette soumission. Créer quand même un autre dossier pour « ${savedItem.name} » ?`, `File ${already.no} already exists for this quote. Create another file for "${savedItem.name}" anyway?`))) {
+        nav(`/workorders/dossier/${already.id}`);
+        return;
+      }
+      const sp = savedItem.spec;
+      const wo = await createWorkOrder(
+        {
+          customer: saved.customer,
+          project: saved.project,
+          contact: saved.contact,
+          dueDate: saved.dueDate,
+          quantity: chosenQty(savedItem),
+          specSummary: [savedItem.name, sp.lengthMm && sp.widthMm && sp.heightMm ? `${sp.lengthMm} × ${sp.widthMm} × ${sp.heightMm} mm` : ''].filter(Boolean).join(' — '),
+          representativeId: saved.representativeId,
+          item: savedItem.name,
+        },
+        user!.id,
+      );
+      await changeWorkOrderEstimate(wo, { id: saved.id, no: saved.no }, user!.id);
+      toast(t(`Dossier ${wo.no} créé pour « ${savedItem.name} ».`, `File ${wo.no} created for "${savedItem.name}".`));
+      nav(`/workorders/dossier/${wo.id}`);
+    } catch (e) {
+      toast(errText(e) || t('Création du dossier impossible.', 'Could not create the file.'), 'err');
+    } finally {
+      setBusy(false);
+    }
+  };
   saveRef.current = editable && !busy ? () => persist() : null;
 
   /**
@@ -485,7 +530,6 @@ function EstimateEditor() {
       <div className="est-layout">
         <div className="stack est-main">
           {topNotices}
-          <ClientSection est={est} onChange={set} editable={editable} />
           <ProductGeneratorSection items={items} onItems={setItems} editable={editable} seeCosts={seeCosts} />
           <ItemsSection
             est={est}
@@ -494,6 +538,7 @@ function EstimateEditor() {
             onChange={set}
             editable={editable}
             seeCosts={seeCosts}
+            onCreateFile={can('workorders.manage') && !busy ? createFile : undefined}
             ensureSaved={() => persist()}
             onSourceFile={(fileId) => set({ sourceFileIds: [...(est.sourceFileIds ?? []), fileId] })}
             onReopen={

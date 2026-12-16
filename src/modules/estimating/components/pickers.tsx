@@ -27,15 +27,18 @@ function SearchBox({ value, onChange, placeholder }: { value: string; onChange: 
 /* ---------------------------------------------------------------- operations */
 
 /** Pick an operation: internal (shop) or external (supplier) → family → operation. A missing family or operation can be created on the spot. */
-export function OperationPicker({ open, onClose, onPick }: { open: boolean; onClose: () => void; onPick: (d: OperationDef) => void }) {
+export function OperationPicker({ open, onClose, onPick, onlyKind }: { open: boolean; onClose: () => void; onPick: (d: OperationDef) => void; /** Offers one kind of operation only (the subcontracting card). */ onlyKind?: OpKind }) {
   const { t, fmtMoney } = useI18n();
   const toast = useToast();
   const { rows: allOps } = useCollection(estOperations);
   const rows = allOps.filter((r) => r.active !== false);
-  const [kind, setKind] = useState<OpKind>('internal');
+  const [kind, setKind] = useState<OpKind>(onlyKind ?? 'internal');
   const [q, setQ] = useState('');
   const [family, setFamily] = useState<string | null>(null);
   const [draft, setDraft] = useState<OperationDef | null>(null);
+  useEffect(() => {
+    if (onlyKind) setKind(onlyKind);
+  }, [onlyKind]);
 
   useEffect(() => {
     if (open) {
@@ -73,7 +76,7 @@ export function OperationPicker({ open, onClose, onPick }: { open: boolean; onCl
       title={family ? `${t('Opération', 'Operation')} · ${family}` : t('Sélection d’une famille d’opération', 'Pick an operation family')}
       large
     >
-      <div className="seg" role="tablist" style={{ marginBottom: 12 }}>
+      <div className="seg" role="tablist" style={{ marginBottom: 12, display: onlyKind ? 'none' : undefined }}>
         {(['internal', 'external'] as OpKind[]).map((k) => (
           <button key={k} role="tab" aria-selected={kind === k} className={`chip ${kind === k ? 'on' : ''}`} onClick={() => { setKind(k); setFamily(null); setQ(''); setDraft(null); }}>
             {k === 'internal' ? t('Interne (atelier)', 'Internal (shop)') : t('Externe (fournisseur)', 'External (supplier)')}

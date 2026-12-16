@@ -40,6 +40,7 @@ export function Modal({
   wide,
   full,
   backLabel,
+  headerActions,
 }: {
   open: boolean;
   onClose: () => void;
@@ -53,6 +54,8 @@ export function Modal({
   full?: boolean;
   /** With `full`: shows a red "back" button at the left of the title that closes the window. */
   backLabel?: string;
+  /** Buttons shown in the header, at the right of the title. */
+  headerActions?: ReactNode;
 }) {
   useEffect(() => {
     if (!open) return;
@@ -90,6 +93,7 @@ export function Modal({
                 </button>
               )}
               <h3>{title}</h3>
+              {headerActions && <div className="modal-head-actions">{headerActions}</div>}
               <button className="btn btn-ghost btn-icon btn-sm" onClick={onClose} aria-label="Close">
                 <X size={18} />
               </button>

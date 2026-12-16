@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Box, Copy, Layers, Plus, Settings2, Trash2, Truck, X } from 'lucide-react';
+import { Box, Copy, FilePenLine, Handshake, Layers, Plus, SlidersHorizontal, Trash2, Truck, X } from 'lucide-react';
 import { uid, useCollection } from '@/data/db';
 import { useI18n } from '@/i18n';
 import { Modal } from '@/components/ui';
@@ -9,7 +9,7 @@ import { opCost, opHours, opQtyFromDef, opTotalQty, packCost, packCount, packLab
 import { SHIP_METHODS } from '../catalogSeeds';
 import { Field } from './ClientForm';
 import { DestinationPicker, OperationPicker, ProductPicker, UNIT_LABEL } from './pickers';
-import type { EstimateItem, ItemComponent, ItemOperation, ItemPackaging, ItemShipment, OperationDef, ProductDef } from '../types';
+import type { EstimateItem, ItemComponent, ItemOperation, ItemPackaging, ItemShipment, OpKind, OperationDef, ProductDef } from '../types';
 
 export const blankComponent = (name = ''): ItemComponent => ({
   id: uid('cmp_'),
@@ -57,63 +57,71 @@ const num = (v: string) => (v === '' ? 0 : +v);
 /* ---------------------------------------------------------------- editors */
 
 /** The operations of a component or of the whole item, each with how much of it is used (hours, times per piece…). */
-export function OperationsEditor({ value, onChange, qty, editable = true }: { value: ItemOperation[]; onChange: (v: ItemOperation[]) => void; qty: number; editable?: boolean }) {
+export function OperationsEditor({ value, onChange, qty, editable = true, pickRequest = 0, hideAdd = false, onlyKind, emptyText }: { value: ItemOperation[]; onChange: (v: ItemOperation[]) => void; qty: number; editable?: boolean; /** Goes up by one each time the card header's Add button is pressed. */ pickRequest?: number; hideAdd?: boolean; /** Lists, and offers, one kind of operation only. */ onlyKind?: OpKind; emptyText?: string }) {
   const { t, fmtMoney } = useI18n();
   const [picking, setPicking] = useState(false);
+  useEffect(() => {
+    if (pickRequest > 0) setPicking(true);
+  }, [pickRequest]);
   const [editId, setEditId] = useState<string | null>(null);
   const patch = (id: string, p: Partial<ItemOperation>) => onChange(value.map((o) => (o.id === id ? { ...o, ...p } : o)));
   const editing = value.find((o) => o.id === editId);
+  const shown = onlyKind ? value.filter((o) => o.kind === onlyKind) : value;
   return (
     <div>
-      {value.length === 0 && <div className="prod-empty">{t('Aucune opération.', 'No operation.')}</div>}
-      {value.map((o) => (
-        <div key={o.id} className="prod-row" style={{ gridTemplateColumns: 'minmax(0,1fr) auto auto auto' }}>
-          <div
-            className={editable ? 'prod-open' : undefined}
-            role={editable ? 'button' : undefined}
-            tabIndex={editable ? 0 : undefined}
-            title={editable ? t('Ouvrir pour saisir le taux, la mise en route, l’unité…', 'Open to enter rate, set-up, unit…') : undefined}
-            onClick={editable ? () => setEditId(o.id) : undefined}
-            onKeyDown={editable ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setEditId(o.id); } } : undefined}
-          >
-            <strong>{o.name}</strong> <span className={`badge ${o.kind === 'external' ? 'badge-warn' : ''}`}>{o.kind === 'external' ? t('Externe', 'External') : t('Interne', 'Internal')}</span>
-            <div className="faint small">{o.family}{o.supplier ? ` · ${o.supplier}` : ''} · {fmtMoney(o.rate)} / {t(UNIT_LABEL[o.unit])}{o.setup ? ` + ${fmtMoney(o.setup)}` : ''}</div>
+      {shown.length === 0 && <div className="prod-empty">{emptyText ?? t('Aucune opération.', 'No operation.')}</div>}
+      {shown.map((o) => {
+        const hours = opHours(o, qty);
+        return (
+          <div key={o.id} className="prod-row prod-lined" style={{ gridTemplateColumns: 'minmax(0,1fr) auto auto auto' }}>
+            <div
+              className={editable ? 'prod-open' : undefined}
+              role={editable ? 'button' : undefined}
+              tabIndex={editable ? 0 : undefined}
+              title={editable ? t('Ouvrir pour saisir le taux, la mise en route, l’unité…', 'Open to enter rate, set-up, unit…') : undefined}
+              onClick={editable ? () => setEditId(o.id) : undefined}
+              onKeyDown={editable ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setEditId(o.id); } } : undefined}
+            >
+              <strong>{o.name}</strong> <span className={`badge ${o.kind === 'external' ? 'badge-warn' : ''}`}>{o.kind === 'external' ? t('Externe', 'External') : t('Interne', 'Internal')}</span>
+              <div className="faint small">
+                {o.family}{o.supplier ? ` · ${o.supplier}` : ''} · {fmtMoney(o.rate)} / {t(UNIT_LABEL[o.unit])}{o.setup ? ` + ${fmtMoney(o.setup)}` : ''} ·{' '}
+                {hours !== null ? `${Math.round(hours * 100) / 100} ${t('h', 'h')}` : `${o.amount} ${o.unit === 'hour' ? t('h', 'h') : o.unit === 'flat' ? t('×', '×') : o.unit === 'thousand' ? t('/ 1 000', '/ 1,000') : t('/ pièce', '/ piece')}`}
+              </div>
+            </div>
+            <strong className="num">{fmtMoney(opCost(o, qty))}</strong>
+            {editable ? (
+              <button className="prod-ico" type="button" aria-label={t('Ouvrir la fiche de l’opération', 'Open the operation sheet')} title={t('Ouvrir la fiche de l’opération', 'Open the operation sheet')} onClick={() => setEditId(o.id)}>
+                <SlidersHorizontal size={18} />
+              </button>
+            ) : (
+              <span />
+            )}
+            {editable ? (
+              <button className="btn btn-ghost btn-sm" type="button" aria-label={t('Retirer', 'Remove')} onClick={() => onChange(value.filter((x) => x.id !== o.id))}><X size={14} /></button>
+            ) : (
+              <span />
+            )}
           </div>
-          <label className="row small" style={{ gap: 6 }}>
-            <input
-              className="input input-sm num"
-              type="number"
-              min={0}
-              step="0.25"
-              style={{ width: 80 }}
-              disabled={!editable || opHours(o, qty) !== null}
-              title={opHours(o, qty) !== null ? t('Calculé avec la vitesse de l’opération', 'Calculated from the operation speed') : undefined}
-              value={opHours(o, qty) !== null ? Math.round((opHours(o, qty) ?? 0) * 100) / 100 : o.amount}
-              onChange={(e) => patch(o.id, { amount: num(e.target.value) })}
-            />
-            {o.unit === 'hour' ? t('h', 'h') : o.unit === 'flat' ? t('×', '×') : o.unit === 'thousand' ? t('/ 1 000', '/ 1,000') : t('/ pièce', '/ piece')}
-          </label>
-          <strong className="num">{fmtMoney(opCost(o, qty))}</strong>
-          {editable && (
-            <button className="btn btn-ghost btn-sm" type="button" aria-label={t('Retirer', 'Remove')} onClick={() => onChange(value.filter((x) => x.id !== o.id))}><X size={14} /></button>
-          )}
-        </div>
-      ))}
-      {editable && (
+        );
+      })}
+      {editable && !hideAdd && (
         <button className="btn btn-sm" type="button" style={{ marginTop: 10 }} onClick={() => setPicking(true)}>
           <Plus size={14} /> {t('Ajouter une opération', 'Add an operation')}
         </button>
       )}
-      <OperationPicker open={picking} onClose={() => setPicking(false)} onPick={(d) => { const op = toOperation(d); onChange([...value, op]); setPicking(false); setEditId(op.id); }} />
+      <OperationPicker open={picking} onlyKind={onlyKind} onClose={() => setPicking(false)} onPick={(d) => { const op = toOperation(d); onChange([...value, op]); setPicking(false); setEditId(op.id); }} />
       {editing && <OperationModal op={editing} qty={qty} onClose={() => setEditId(null)} onSave={(p) => { patch(editing.id, p); setEditId(null); }} />}
     </div>
   );
 }
 
 /** What the item (or a component) is packed in. */
-export function PackagingEditor({ value, onChange, qty, editable = true }: { value: ItemPackaging[]; onChange: (v: ItemPackaging[]) => void; qty: number; editable?: boolean }) {
+export function PackagingEditor({ value, onChange, qty, editable = true, pickRequest = 0, hideAdd = false }: { value: ItemPackaging[]; onChange: (v: ItemPackaging[]) => void; qty: number; editable?: boolean; pickRequest?: number; hideAdd?: boolean }) {
   const { t, fmtMoney, fmtNum } = useI18n();
   const [picking, setPicking] = useState(false);
+  useEffect(() => {
+    if (pickRequest > 0) setPicking(true);
+  }, [pickRequest]);
   const [editId, setEditId] = useState<string | null>(null);
   const patch = (id: string, p: Partial<ItemPackaging>) => onChange(value.map((o) => (o.id === id ? { ...o, ...p } : o)));
   const editing = value.find((o) => o.id === editId);
@@ -121,7 +129,7 @@ export function PackagingEditor({ value, onChange, qty, editable = true }: { val
     <div>
       {value.length === 0 && <div className="prod-empty">{t('Aucun emballage.', 'No packaging.')}</div>}
       {value.map((p) => (
-        <div key={p.id} className="prod-row" style={{ gridTemplateColumns: 'minmax(0,1fr) auto auto auto' }}>
+        <div key={p.id} className="prod-row prod-lined" style={{ gridTemplateColumns: 'minmax(0,1fr) auto auto' }}>
           <div
             className={editable ? 'prod-open' : undefined}
             role={editable ? 'button' : undefined}
@@ -130,21 +138,18 @@ export function PackagingEditor({ value, onChange, qty, editable = true }: { val
             onClick={editable ? () => setEditId(p.id) : undefined}
             onKeyDown={editable ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setEditId(p.id); } } : undefined}
           >
-            <strong className="mono">{p.code}</strong> <span className="faint small">{p.category}</span>
-            <div className="small">{p.description}</div>
-            <div className="faint small">{fmtNum(Math.ceil(qty / Math.max(1, p.perPackage)))} {t('emballage(s)', 'package(s)')} × {fmtMoney(p.unitCost)}</div>
+            <strong className="mono">{p.code}</strong> <span>{p.description}</span> <span className="faint small">{p.category}</span>
+            <div className="faint small">{fmtNum(Math.ceil(qty / Math.max(1, p.perPackage)))} {t('emballage(s)', 'package(s)')} × {fmtMoney(p.unitCost)} · {fmtNum(p.perPackage)} {t('pièces / emb.', 'pieces / pkg')}</div>
           </div>
-          <label className="row small" style={{ gap: 6 }}>
-            {t('Pièces / emb.', 'Pieces / pkg')}
-            <input className="input input-sm num" type="number" min={1} style={{ width: 76 }} disabled={!editable} value={p.perPackage} onChange={(e) => patch(p.id, { perPackage: Math.max(1, num(e.target.value)) })} />
-          </label>
           <strong className="num">{fmtMoney(packCost(p, qty))}</strong>
-          {editable && (
+          {editable ? (
             <button className="btn btn-ghost btn-sm" type="button" aria-label={t('Retirer', 'Remove')} onClick={() => onChange(value.filter((x) => x.id !== p.id))}><X size={14} /></button>
+          ) : (
+            <span />
           )}
         </div>
       ))}
-      {editable && (
+      {editable && !hideAdd && (
         <button className="btn btn-sm" type="button" style={{ marginTop: 10 }} onClick={() => setPicking(true)}>
           <Plus size={14} /> {t('Ajouter un emballage', 'Add packaging')}
         </button>
@@ -674,18 +679,54 @@ export function ComponentModal({
 
 /* ---------------------------------------------------------------- the four cards */
 
-function Card({ icon, title, total, action, children }: { icon: ReactNode; title: string; total: string; action?: ReactNode; children: ReactNode }) {
+function Card({ icon, title, total, action, extra, children }: { icon: ReactNode; title: string; total: string; action?: ReactNode; extra?: ReactNode; children: ReactNode }) {
   return (
     <section className="card prod-card">
       <div className="card-head row">
         {icon}
-        <strong>{title}</strong>
+        <strong className="prod-title">{title}</strong>
         <span className="spacer" />
-        <strong>{total}</strong>
+        {extra}
+        <strong className="prod-total">{total}</strong>
         {action}
       </div>
       <div className="prod-body">{children}</div>
     </section>
+  );
+}
+
+/** Editing sheet of one shipment: the way it goes and what it costs. */
+function ShipmentModal({ s, editable, onSave, onRemove, onClose }: { s: ItemShipment; editable: boolean; onSave: (p: Partial<ItemShipment>) => void; onRemove: () => void; onClose: () => void }) {
+  const { t } = useI18n();
+  const [d, setD] = useState<ItemShipment>(s);
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={`${t('Livraison', 'Delivery')} · ${s.name}`}
+      footer={
+        <>
+          {editable && <button className="btn btn-ghost" style={{ marginRight: 'auto' }} onClick={onRemove}><Trash2 size={15} /> {t('Retirer', 'Remove')}</button>}
+          <button className="btn btn-ghost" onClick={onClose}>{t('Annuler', 'Cancel')}</button>
+          {editable && <button className="btn btn-primary" onClick={() => onSave({ method: d.method || undefined, cost: d.cost, address: d.address })}>{t('Enregistrer', 'Save')}</button>}
+        </>
+      }
+    >
+      <fieldset disabled={!editable} className="est-fieldset form-grid">
+        <Field label={t('Adresse', 'Address')} span={2}>
+          <input className="input" value={d.address ?? ''} onChange={(e) => setD((x) => ({ ...x, address: e.target.value }))} />
+        </Field>
+        <Field label={t('Mode de transport', 'Shipping method')}>
+          <select className="select" value={d.method ?? ''} onChange={(e) => setD((x) => ({ ...x, method: e.target.value || undefined }))}>
+            <option value="">—</option>
+            {SHIP_METHODS.map((m) => <option key={m}>{m}</option>)}
+          </select>
+        </Field>
+        <Field label={t('Coût ($)', 'Cost ($)')}>
+          <input className="input num" type="number" min={0} step="0.01" value={d.cost} onChange={(e) => setD((x) => ({ ...x, cost: num(e.target.value) }))} />
+        </Field>
+      </fieldset>
+    </Modal>
   );
 }
 
@@ -694,10 +735,16 @@ export function ProductionPanels({ item, onChange, qty, editable }: { item: Esti
   const { t, fmtMoney } = useI18n();
   const comps = item.components ?? [];
   const ops = item.operations ?? [];
+  const subOps = ops.filter((o) => o.kind === 'external');
+  const inOps = ops.filter((o) => o.kind !== 'external');
   const packs = item.packaging ?? [];
   const shipping = item.shipping ?? { pickup: false, shipments: [] };
   const [editing, setEditing] = useState<{ c: ItemComponent; isNew: boolean } | null>(null);
   const [destPick, setDestPick] = useState(false);
+  const [shipEdit, setShipEdit] = useState<string | null>(null);
+  /** Header "Ajouter" buttons ask the lists below to open their picker. */
+  const [opAsk, setOpAsk] = useState(0);
+  const [packAsk, setPackAsk] = useState(0);
 
   useEffect(() => {
     ensureCatalogs().catch(() => {});
@@ -710,10 +757,17 @@ export function ProductionPanels({ item, onChange, qty, editable }: { item: Esti
     onChange({ components: comps.some((x) => x.id === c.id) ? comps.map((x) => (x.id === c.id ? c : x)) : [...comps, c] });
     setEditing(null);
   };
-  const add = (onClick: () => void) =>
-    editable ? (
-      <button className="btn btn-sm" type="button" onClick={onClick}><Plus size={14} /> {t('Ajouter', 'Add')}</button>
-    ) : null;
+  const add = (onClick: () => void) => (
+    <button
+      className="btn btn-sm qs2-add"
+      type="button"
+      disabled={!editable}
+      title={editable ? undefined : t('Soumission verrouillée : passez-la en révision pour modifier.', 'Quote locked: move it to revision to edit.')}
+      onClick={onClick}
+    >
+      {t('Ajouter', 'Add')} <Plus size={14} />
+    </button>
+  );
 
   return (
     <div className="prod-grid">
@@ -725,66 +779,94 @@ export function ProductionPanels({ item, onChange, qty, editable }: { item: Esti
       >
         {comps.length === 0 && <div className="prod-empty">{t('Aucune composante : couvercle, base, livret, insertion…', 'No component: lid, base, booklet, insert…')}</div>}
         {comps.map((c) => (
-          <div key={c.id} className="prod-row clickable" style={{ gridTemplateColumns: 'minmax(0,1fr) auto' }} onClick={() => setEditing({ c, isNew: false })}>
-            <div>
-              <strong>{c.name}</strong>
-              <div className="faint small">
-                {c.finished.h || c.finished.w ? `${c.finished.h} × ${c.finished.w} po · ` : ''}
-                {c.printProcess === 'none' ? t('Sans impression', 'No print') : `${c.printProcess} ${c.inksFront}/${c.inksBack}`} · {c.operations.length} {t('op.', 'op.')} · {c.packaging.length} {t('emb.', 'pkg.')}
-              </div>
-            </div>
+          <div
+            key={c.id}
+            className="prod-row prod-lined clickable"
+            style={{ gridTemplateColumns: 'minmax(0,1fr) auto' }}
+            role="button"
+            tabIndex={0}
+            title={`${c.finished.h || c.finished.w ? `${c.finished.h} × ${c.finished.w} po · ` : ''}${c.printProcess === 'none' ? t('Sans impression', 'No print') : `${c.printProcess} ${c.inksFront}/${c.inksBack}`} · ${c.operations.length} ${t('op.', 'op.')} · ${c.packaging.length} ${t('emb.', 'pkg.')}`}
+            onClick={() => setEditing({ c, isNew: false })}
+            onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), setEditing({ c, isNew: false }))}
+          >
+            <span className="prod-name">{c.name}</span>
             <strong className="num">{fmtMoney(compCost(c))}</strong>
           </div>
         ))}
       </Card>
 
       <Card
-        icon={<Settings2 size={16} />}
-        title={t('Opérations globales', 'Global operations')}
-        total={fmtMoney(ops.reduce((s, o) => s + opCost(o, qty), 0))}
+        icon={<Handshake size={16} />}
+        title={t('Sous-traitance', 'Subcontracting')}
+        total={fmtMoney(subOps.reduce((s, o) => s + opCost(o, qty), 0))}
+        action={add(() => setOpAsk((n) => n + 1))}
       >
-        <OperationsEditor value={ops} onChange={(operations) => onChange({ operations })} qty={qty} editable={editable} />
+        <OperationsEditor value={ops} onChange={(operations) => onChange({ operations })} qty={qty} editable={editable} pickRequest={opAsk} hideAdd onlyKind="external" emptyText={t('Aucune sous-traitance.', 'No subcontracting.')} />
+        {inOps.length > 0 && (
+          <div className="prod-note">
+            {inOps.length} {t('opération(s) interne(s) du gabarit', 'internal operation(s) from the template')} · {fmtMoney(inOps.reduce((s, o) => s + opCost(o, qty), 0))} — {t('comptées dans le prix, visibles dans la grille de chiffrage', 'counted in the price, shown in the costing grid')}
+          </div>
+        )}
       </Card>
 
       <Card
         icon={<Box size={16} />}
         title={t('Emballages globaux', 'Global packaging')}
         total={fmtMoney(packs.reduce((s, p) => s + packCost(p, qty), 0))}
+        action={add(() => setPackAsk((n) => n + 1))}
       >
-        <PackagingEditor value={packs} onChange={(packaging) => onChange({ packaging })} qty={qty} editable={editable} />
+        <PackagingEditor value={packs} onChange={(packaging) => onChange({ packaging })} qty={qty} editable={editable} pickRequest={packAsk} hideAdd />
       </Card>
 
       <Card
         icon={<Truck size={16} />}
         title={t('Transports & Livraisons', 'Transport & delivery')}
         total={fmtMoney(shipCost(shipping))}
-        action={editable && !shipping.pickup ? <button className="btn btn-sm" type="button" onClick={() => setDestPick(true)}><Plus size={14} /> {t('Ajouter', 'Add')}</button> : null}
+        extra={
+          <label className="prod-pickup">
+            {t('Client vient chercher', 'Customer picks up')}
+            <input type="checkbox" disabled={!editable} checked={shipping.pickup} onChange={(e) => setShipping({ pickup: e.target.checked })} />
+          </label>
+        }
+        action={!shipping.pickup ? add(() => setDestPick(true)) : null}
       >
-        <label className="check" style={{ padding: '4px 4px 10px' }}>
-          <input type="checkbox" disabled={!editable} checked={shipping.pickup} onChange={(e) => setShipping({ pickup: e.target.checked })} /> {t('Client vient chercher', 'Customer picks up')}
-        </label>
         {shipping.pickup ? (
           <div className="prod-empty">{t('Aucune livraison : le client récupère la commande.', 'No delivery: the customer collects the order.')}</div>
         ) : shipping.shipments.length === 0 ? (
           <div className="prod-empty">{t('Aucune destination. Choisissez un lieu ou cochez « Client vient chercher ».', 'No destination. Pick a place or tick “Customer picks up”.')}</div>
         ) : (
           shipping.shipments.map((s) => (
-            <div key={s.id} className="prod-row" style={{ gridTemplateColumns: 'minmax(0,1fr) auto auto auto' }}>
+            <div
+              key={s.id}
+              className="prod-row prod-lined clickable"
+              style={{ gridTemplateColumns: 'minmax(0,1fr) auto auto' }}
+              role="button"
+              tabIndex={0}
+              onClick={() => setShipEdit(s.id)}
+              onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), setShipEdit(s.id))}
+            >
               <div>
-                <strong>{s.name}</strong>
+                <span className="prod-name">{s.name}{s.method ? ` ${t('via', 'via')} ${s.method}` : ''}</span>
                 {s.address && <div className="faint small">{s.address}</div>}
               </div>
-              <select className="select input-sm" disabled={!editable} value={s.method ?? ''} onChange={(e) => patchShipment(s.id, { method: e.target.value || undefined })} aria-label={t('Mode', 'Method')}>
-                <option value="">{t('Mode…', 'Method…')}</option>
-                {SHIP_METHODS.map((m) => <option key={m}>{m}</option>)}
-              </select>
-              <input className="input input-sm num" type="number" min={0} step="0.01" disabled={!editable} value={s.cost} onChange={(e) => patchShipment(s.id, { cost: num(e.target.value) })} aria-label={t('Coût', 'Cost')} />
-              {editable && <button className="btn btn-ghost btn-sm" type="button" aria-label={t('Retirer', 'Remove')} onClick={() => setShipping({ shipments: shipping.shipments.filter((x) => x.id !== s.id) })}><X size={14} /></button>}
+              <strong className="num">{fmtMoney(s.cost)}</strong>
+              <button className="prod-ico" type="button" aria-label={t('Modifier la livraison', 'Edit the delivery')} title={t('Modifier la livraison', 'Edit the delivery')} onClick={(e) => { e.stopPropagation(); setShipEdit(s.id); }}>
+                <FilePenLine size={18} />
+              </button>
             </div>
           ))
         )}
       </Card>
 
+      {shipEdit && shipping.shipments.find((x) => x.id === shipEdit) && (
+        <ShipmentModal
+          s={shipping.shipments.find((x) => x.id === shipEdit)!}
+          editable={editable}
+          onClose={() => setShipEdit(null)}
+          onSave={(p) => { patchShipment(shipEdit, p); setShipEdit(null); }}
+          onRemove={() => { setShipping({ shipments: shipping.shipments.filter((x) => x.id !== shipEdit) }); setShipEdit(null); }}
+        />
+      )}
       <DestinationPicker
         open={destPick}
         onClose={() => setDestPick(false)}

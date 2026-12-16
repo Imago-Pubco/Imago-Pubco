@@ -7,7 +7,7 @@ import { useI18n } from '@/i18n';
 import { Page } from '@/components/Page';
 import { Empty, Modal, useToast } from '@/components/ui';
 import { estimates } from '@/modules/estimating/stores';
-import { nextReqNo, requisitions, type Requisition } from '@/modules/purchasing/store';
+import { nextReqNo, purchaseOrders, requisitions, type Requisition } from '@/modules/purchasing/store';
 import { useManagers, useUsers, WoStatusBadge } from '../ui';
 import { changeWorkOrder, changeWorkOrderEstimate, workOrders } from '../stores';
 import { newDocket } from '../docket';
@@ -570,7 +570,7 @@ function FileScreen({ wo }: { wo: WorkOrder }) {
           </div>
         </div>
       ) : (
-        <DetailsTab file={file} item={item} setItemId={setItemId} state={state} flip={flip} canWork={canWork} wo={wo} estLink={canManage ? estLink : undefined} onPrint={printTicket} onRefresh={() => void refreshOps()} />
+        <DetailsTab file={file} item={item} setItemId={setItemId} state={state} flip={flip} canWork={canWork} wo={wo} reqIds={reqIds} canReq={canReq} busy={busy} onMakeReqs={() => void makeRequisitions()} estLink={canManage ? estLink : undefined} onPrint={printTicket} onRefresh={() => void refreshOps()} />
       )}
 
       <Modal
@@ -651,7 +651,19 @@ function hms(hours: number): string {
 type FlipFn = (l: 'printed' | 'done' | 'ordered', k: string) => void;
 
 /** The Détails tab of the file: the shop's layout (components, global operations, purchases | packaging, transport, operations), read from the estimate. */
-function DetailsTab({ file, item, setItemId, state, flip, canWork, wo, estLink, onPrint, onRefresh }: { file: EstimateFile | null; item?: FileItem; setItemId: (id: string) => void; state: NonNullable<WorkOrder['fileState']>; flip: FlipFn; canWork: boolean; wo: WorkOrder; estLink?: string; onPrint: () => void; onRefresh: () => void }) {
+function DetailsTab({ file, item, setItemId, state, flip, canWork, wo, reqIds, canReq, busy, onMakeReqs, estLink, onPrint, onRefresh }: { file: EstimateFile | null; item?: FileItem; setItemId: (id: string) => void; state: NonNullable<WorkOrder['fileState']>; flip: FlipFn; canWork: boolean; wo: WorkOrder; reqIds: string[]; canReq: boolean; busy: boolean; onMakeReqs: () => void; estLink?: string; onPrint: () => void; onRefresh: () => void }) {
+  const { rows: allReqs } = useCollection(requisitions);
+  const { rows: allPos } = useCollection(purchaseOrders);
+  /** Where one line to buy stands: not requested yet, in a requisition, or ordered on a purchase order. */
+  const buyStatus = (product: string) => {
+    const req = allReqs.find((r) => reqIds.includes(r.id) && r.lines.some((l) => l.description === product));
+    if (!req) return null;
+    const po = allPos.find((p) => p.id === req.poId || p.requisitionId === req.id);
+    return { req, po };
+  };
+  const REQ_LABEL: Record<string, [string, string]> = { draft: ['Brouillon', 'Draft'], submitted: ['Soumise', 'Submitted'], approved: ['Approuvée', 'Approved'], rejected: ['Rejetée', 'Rejected'], ordered: ['Commandée', 'Ordered'] };
+  const PO_LABEL: Record<string, [string, string]> = { open: ['Ouverte', 'Open'], received: ['Reçue', 'Received'], cancelled: ['Annulée', 'Cancelled'] };
+
   const { t, fmtNum } = useI18n();
   if (!file || !item) {
     return (
@@ -734,11 +746,33 @@ function DetailsTab({ file, item, setItemId, state, flip, canWork, wo, estLink, 
               ))}
             </div>
           </Card>
-          <Card title={t('Réquisitions', 'Requisitions')} className="fl-reqcard">
+          <Card
+            title={t('Réquisitions et achats', 'Requisitions & purchasing')}
+            className="fl-reqcard"
+            aside={
+              <>
+                {reqIds.length > 0 && (
+                  <Link className="fl-reqlink" to="/purchasing/requisitions">
+                    {t('Voir', 'See')} ({reqIds.length})
+                  </Link>
+                )}
+                <button
+                  type="button"
+                  className="fl-plus fl-reqadd"
+                  disabled={!canReq || !file || busy || reqIds.length > 0}
+                  title={!canReq ? t('Droit « réquisition » requis', 'Requisition right needed') : reqIds.length ? t('Déjà créées pour ce dossier', 'Already created for this file') : t('Créer les réquisitions de ce dossier', 'Create this file’s requisitions')}
+                  onClick={onMakeReqs}
+                >
+                  <Plus size={16} aria-hidden="true" /> {t('Créer les réquisitions', 'Create requisitions')}
+                </button>
+              </>
+            }
+          >
             <div className="fl-reqhead">
               <span>{t('Produit', 'Product')}</span>
               <span className="n">{t('Budget', 'Budget')}</span>
               <span className="n">{t('Quantité', 'Quantity')}</span>
+              <span>{t('Réquisition / achat', 'Requisition / purchase')}</span>
               <span className="v">{t('Commandé', 'Ordered')}</span>
             </div>
             <div className="fl-ruled tall">
@@ -747,6 +781,23 @@ function DetailsTab({ file, item, setItemId, state, flip, canWork, wo, estLink, 
                   <span>{b.product}</span>
                   <span className="n">{money(b.budget)} $</span>
                   <span className="n">{b.qty ? fmtNum(b.qty) : '—'}</span>
+                  <span className="fl-buystat">
+                    {(() => {
+                      const st = buyStatus(b.product);
+                      if (!st) return <span className="faint">{state.ordered.includes(b.key) ? t('Commandé', 'Ordered') : t('Non demandé', 'Not requested')}</span>;
+                      return (
+                        <>
+                          <Link to="/purchasing/requisitions" title={t('Ouvrir les réquisitions', 'Open the requisitions')}>{st.req.no}</Link> <small>{t(...(REQ_LABEL[st.req.status] ?? [st.req.status, st.req.status]))}</small>
+                          {st.po && (
+                            <>
+                              {' · '}
+                              <Link to="/purchasing/orders" title={t('Ouvrir les achats', 'Open the purchase orders')}>{st.po.no}</Link> <small>{t(...(PO_LABEL[st.po.status] ?? [st.po.status, st.po.status]))}</small>
+                            </>
+                          )}
+                        </>
+                      );
+                    })()}
+                  </span>
                   <span className="v">
                     <input type="checkbox" className="fl-box" aria-label={`${t('Commandé', 'Ordered')} — ${b.product}`} checked={state.ordered.includes(b.key)} disabled={!canWork} onChange={() => flip('ordered', b.key)} />
                   </span>

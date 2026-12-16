@@ -254,7 +254,7 @@ export function toItemOperation(s: ProposedStep, amount = s.amount): ItemOperati
   return { id: uid('io_'), defId: d.id, name: d.name, family: d.family, kind: d.kind, unit: d.unit, rate: d.rate, setup: d.setup, supplier: d.supplier, amount, notes: PROPOSED_NOTE, replaces: s.replaces, ...opQtyFromDef(d), units: s.units };
 }
 
-/** Puts the chosen steps on the item: the press (on a component) and the operations. A previous proposal is replaced. */
+/** Puts the chosen steps on the item: the press and the shop's own operations on the component, the subcontracting on the item. A previous proposal is replaced. */
 export function applyProposal(
   item: EstimateItem,
   proposal: ProductionProposal,
@@ -265,25 +265,26 @@ export function applyProposal(
 ): EstimateItem {
   const withdrawn = withdrawProposal(item);
   const ops = [...(withdrawn.operations ?? [])];
+  const shopOps: ItemOperation[] = [];
   const opIds: string[] = [];
   for (const s of proposal.steps) {
     if (!(s.key in chosen)) continue;
     const op = toItemOperation(s, chosen[s.key]);
     if (op) {
-      ops.push(op);
+      (op.kind === 'external' ? ops : shopOps).push(op);
       opIds.push(op.id);
     }
   }
   let components = withdrawn.components ?? [];
   let compId: string | undefined;
   const sp = item.spec;
-  if (proposal.press) {
+  if (proposal.press || shopOps.length) {
     if (components.length === 0) {
       const inch = (mm: number) => Math.round((mm / 25.4) * 8) / 8;
       const c: ItemComponent = {
         ...blank(item.name || 'Corps'),
         printProcess: sp.printProcess,
-        pressId: proposal.press.id,
+        pressId: proposal.press?.id,
         inksFront: sp.colorsOutside,
         inksBack: sp.colorsInside,
         materialId: sp.materialId,
@@ -291,10 +292,11 @@ export function applyProposal(
       };
       components = [c];
       compId = c.id;
-    } else if (!components[0].pressId) {
+    } else if (proposal.press && !components[0].pressId) {
       components = components.map((c, i) => (i === 0 ? { ...c, pressId: proposal.press!.id } : c));
     }
   }
+  if (shopOps.length) components = components.map((c, i) => (i === 0 ? { ...c, operations: [...c.operations, ...shopOps] } : c));
   return {
     ...withdrawn,
     operations: ops,
@@ -312,6 +314,6 @@ export function withdrawProposal(item: EstimateItem): EstimateItem {
   return {
     ...rest,
     operations: (item.operations ?? []).filter((o) => !p.opIds.includes(o.id)),
-    components: p.compId ? (item.components ?? []).filter((c) => c.id !== p.compId) : item.components,
+    components: (p.compId ? (item.components ?? []).filter((c) => c.id !== p.compId) : item.components)?.map((c) => ({ ...c, operations: c.operations.filter((o) => !p.opIds.includes(o.id)) })),
   };
 }
