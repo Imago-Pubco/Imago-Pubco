@@ -31,8 +31,8 @@ export function Materials() {
 
   const SOURCE: Record<MaterialSource, { cls: string; fr: string; en: string }> = {
     bc: { cls: 'badge-ok', fr: 'BC', en: 'BC' },
-    modified: { cls: 'badge-warn', fr: 'Portail (modifié)', en: 'Portal (modified)' },
-    portal: { cls: '', fr: 'Portail', en: 'Portal' },
+    modified: { cls: 'badge-warn', fr: 'Imago-override', en: 'Imago-override' },
+    portal: { cls: '', fr: 'Imago', en: 'Imago' },
   };
 
   const save = async () => {
@@ -48,7 +48,7 @@ export function Materials() {
       <PageHeader
         eyebrow={t('Estimation', 'Estimating')}
         title={t('Matériaux et tarifs', 'Materials & rates')}
-        subtitle={t('Coûts indicatifs par m², utilisés pour le chiffrage. La colonne Source indique si la ligne vient de Business Central (lecture seule) ou si elle a été modifiée dans le portail.', 'Indicative cost per m², used for costing. The Source column shows whether a row comes from Business Central (read-only) or was changed in the portal.')}
+        subtitle={t('Coûts indicatifs par m², utilisés pour le chiffrage. La colonne Source indique si la ligne vient de Business Central (lecture seule) ou si elle a été modifiée dans Imago (Imago-override).', 'Indicative cost per m², used for costing. The Source column shows whether a row comes from Business Central (read-only) or was changed in Imago (Imago-override).')}
         actions={
           manage && (
             <>
@@ -277,7 +277,7 @@ function ImportModal({ existing, onClose }: { existing: Material[]; onClose: () 
       const items: BcItemLite[] = r.rows.map((x) => ({ no: x.no, name: x.name, unitCost: x.unitCost ?? 0, blocked: x.blocked, category: x.category ?? '' }));
       const res = mergeBcItems(existing, items, { category: kind, caliper: '' }, new Date().toISOString(), () => uid('mat_'));
       await materials.replaceAll(res.materials);
-      toast(t(`Importé : ${res.added} ajouté(s), ${res.updated} mis à jour, ${res.keptEdits} modification(s) du portail conservée(s)`, `Imported: ${res.added} added, ${res.updated} updated, ${res.keptEdits} portal edit(s) kept`));
+      toast(t(`Importé : ${res.added} ajouté(s), ${res.updated} mis à jour, ${res.keptEdits} override(s) Imago conservé(s)`, `Imported: ${res.added} added, ${res.updated} updated, ${res.keptEdits} Imago override(s) kept`));
       onClose();
     } catch (e) {
       setError((e as Error).message);

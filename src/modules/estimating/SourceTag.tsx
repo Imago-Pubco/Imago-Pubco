@@ -6,7 +6,7 @@ import { useI18n } from '@/i18n';
  */
 export function SourceTag({ kind, at, bc, modified, portal }: { kind: 'bc' | 'portal' | 'mixed'; at?: string; bc?: number; modified?: number; portal?: number }) {
   const { t } = useI18n();
-  if (kind === 'portal') return <span className="badge" title={t('Données saisies dans le portail, pas dans Business Central', 'Data entered in the portal, not in Business Central')}>{t('Source : portail', 'Source: portal')}</span>;
+  if (kind === 'portal') return <span className="badge" title={t('Données saisies dans Imago, pas dans Business Central', 'Data entered in Imago, not in Business Central')}>{t('Source : Imago', 'Source: Imago')}</span>;
   if (kind === 'bc') {
     return (
       <span className="badge badge-ok" title={t('Lu dans Business Central, lecture seule', 'Read from Business Central, read-only')}>
@@ -15,16 +15,15 @@ export function SourceTag({ kind, at, bc, modified, portal }: { kind: 'bc' | 'po
     );
   }
   return (
-    <span className="badge" title={t('BC = synchronisé de Business Central · modifié = changé dans le portail · portail = jamais venu de BC', 'BC = synced from Business Central · modified = changed in the portal · portal = never from BC')}>
-      {t('Source', 'Source')} : BC {bc ?? 0} · {t('modifié', 'modified')} {modified ?? 0} · {t('portail', 'portal')} {portal ?? 0}
+    <span className="badge" title={t('BC = synchronisé de Business Central · Imago-override = venu de BC mais modifié dans Imago · Imago = jamais venu de BC', 'BC = synced from Business Central · Imago-override = from BC but changed in Imago · Imago = never from BC')}>
+      {t('Source', 'Source')} : BC {bc ?? 0} · Imago-override {modified ?? 0} · Imago {portal ?? 0}
     </span>
   );
 }
 
-/** Per-row badge: BC (unchanged since the last sync), modified in the portal, or portal only. */
+/** Per-row badge: BC (unchanged since the last sync), overridden in Imago, or Imago only. */
 export function RowSource({ source, at }: { source: 'bc' | 'modified' | 'portal'; at?: string }) {
-  const { t } = useI18n();
   const cls = source === 'bc' ? 'badge badge-ok' : source === 'modified' ? 'badge badge-warn' : 'badge';
-  const label = source === 'bc' ? 'BC' : source === 'modified' ? t('Portail (modifié)', 'Portal (modified)') : t('Portail', 'Portal');
+  const label = source === 'bc' ? 'BC' : source === 'modified' ? 'Imago-override' : 'Imago';
   return <span className={cls} title={at ? `BC · ${at.slice(0, 16).replace('T', ' ')}` : undefined}>{label}</span>;
 }

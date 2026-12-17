@@ -64,3 +64,11 @@ test('sync re-reads the categories already imported, and new items of a category
   assert.equal(r.added, 1);
   assert.equal(r.materials.find((m) => m.bcNo === 'A3')?.category, 'rigid');
 });
+
+test('typing a cost per m² on a BC row, even without a sheet size, makes it an Imago-override', () => {
+  const r = mergeBcItems([], [{ no: 'A1', name: 'Paper', unitCost: 1 }], def, T1, id);
+  assert.equal(materialSource(r.materials[0]), 'bc');
+  const typed = { ...r.materials[0], costPerM2: 1 };
+  assert.equal(materialSource(typed), 'modified');
+  assert.equal(materialSource(restoreFromBc(typed)), 'bc');
+});

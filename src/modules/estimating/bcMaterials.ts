@@ -21,13 +21,14 @@ export function costPerM2From(unitCost: number, m: Pick<Material, 'sheetWidthMm'
   return a > 0 && unitCost > 0 ? Math.round((unitCost / a) * 10_000) / 10_000 : undefined;
 }
 
-/** `bc`: unchanged since the last import · `modified`: a BC material edited in the portal · `portal`: never came from BC. */
+/** `bc`: unchanged since the last import · `modified` (shown as Imago-override): a BC material edited in Imago · `portal` (shown as Imago): never came from BC. */
 export function materialSource(m: Material): MaterialSource {
   if (!m.bcNo || !m.bc) return 'portal';
   if (m.name !== m.bc.name) return 'modified';
   if ((m.bcUnitCost ?? 0) !== m.bc.unitCost) return 'modified';
-  const expected = costPerM2From(m.bcUnitCost ?? 0, m);
-  if (expected !== undefined && Math.abs(expected - m.costPerM2) > 0.005) return 'modified';
+  // The cost per m² of a BC row is derived from the BC cost and the sheet size (0 while the size is unknown): any other value is an override.
+  const expected = costPerM2From(m.bcUnitCost ?? 0, m) ?? 0;
+  if (Math.abs(expected - m.costPerM2) > 0.005) return 'modified';
   return 'bc';
 }
 
@@ -35,7 +36,7 @@ export function materialSource(m: Material): MaterialSource {
 export function restoreFromBc(m: Material): Material {
   if (!m.bc) return m;
   const cost = costPerM2From(m.bc.unitCost, m);
-  return { ...m, name: m.bc.name, bcUnitCost: m.bc.unitCost, costPerM2: cost ?? m.costPerM2 };
+  return { ...m, name: m.bc.name, bcUnitCost: m.bc.unitCost, costPerM2: cost ?? 0 };
 }
 
 /** The BC item categories already imported: what "Sync with BC" re-reads. */
@@ -79,7 +80,7 @@ export function mergeBcItems(existing: Material[], items: BcItemLite[], defaults
       out[i] = { ...cur, bc: ref };
       unchanged++;
     } else {
-      out[i] = { ...cur, name: it.name, bcUnitCost: it.unitCost, costPerM2: costPerM2From(it.unitCost, cur) ?? cur.costPerM2, bc: ref };
+      out[i] = { ...cur, name: it.name, bcUnitCost: it.unitCost, costPerM2: costPerM2From(it.unitCost, cur) ?? 0, bc: ref };
       updated++;
     }
   }

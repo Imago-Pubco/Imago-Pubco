@@ -10,7 +10,7 @@ import { mergeBcProducts, productSyncCategories } from './bcProducts';
 
 /**
  * "Synchroniser avec BC": re-reads, from Business Central (GET only), the item categories already imported into Materials &
- * rates. Unedited rows follow BC, edited rows keep the portal values. Estimation only: nothing in Accounting is touched.
+ * rates. Unedited rows follow BC, edited rows keep the Imago values. Estimation only: nothing in Accounting is touched.
  * Without any BC material yet, `onFirst` opens the import window.
  */
 export function BcSyncButton({ onFirst }: { onFirst?: () => void }) {
@@ -33,7 +33,7 @@ export function BcSyncButton({ onFirst }: { onFirst?: () => void }) {
       }
       const res = mergeBcItems(rows, items, { category: 'carton', caliper: '' }, new Date().toISOString(), () => uid('mat_'));
       await materials.replaceAll(res.materials);
-      toast(t(`Synchronisé : ${res.added} ajouté(s), ${res.updated} mis à jour, ${res.keptEdits} modification(s) du portail conservée(s)`, `Synced: ${res.added} added, ${res.updated} updated, ${res.keptEdits} portal edit(s) kept`));
+      toast(t(`Synchronisé : ${res.added} ajouté(s), ${res.updated} mis à jour, ${res.keptEdits} override(s) Imago conservé(s)`, `Synced: ${res.added} added, ${res.updated} updated, ${res.keptEdits} Imago override(s) kept`));
     } catch (e) {
       toast(e instanceof Error ? e.message : String(e), 'err');
     } finally {
@@ -76,7 +76,7 @@ export function BcProductsSyncButton({ onFirst }: { onFirst?: () => void }) {
     try {
       const res = mergeBcProducts(rows, await fetchBcItems(cats), new Date().toISOString(), () => uid('prod_'));
       await estProducts.replaceAll(res.products);
-      toast(t(`Synchronisé : ${res.added} ajouté(s), ${res.updated} mis à jour, ${res.keptEdits} modification(s) du portail conservée(s)`, `Synced: ${res.added} added, ${res.updated} updated, ${res.keptEdits} portal edit(s) kept`));
+      toast(t(`Synchronisé : ${res.added} ajouté(s), ${res.updated} mis à jour, ${res.keptEdits} override(s) Imago conservé(s)`, `Synced: ${res.added} added, ${res.updated} updated, ${res.keptEdits} Imago override(s) kept`));
     } catch (e) {
       toast(e instanceof Error ? e.message : String(e), 'err');
     } finally {

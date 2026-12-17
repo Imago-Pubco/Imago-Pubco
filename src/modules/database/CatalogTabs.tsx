@@ -384,7 +384,7 @@ function ProductImport({ onClose }: { onClose: () => void }) {
     try {
       const res = mergeBcProducts(rows, await fetchBcItems([category]), new Date().toISOString(), () => uid('prod_'));
       await estProducts.replaceAll(res.products);
-      toast(t(`Importé : ${res.added} ajouté(s), ${res.updated} mis à jour, ${res.keptEdits} modification(s) du portail conservée(s)`, `Imported: ${res.added} added, ${res.updated} updated, ${res.keptEdits} portal edit(s) kept`));
+      toast(t(`Importé : ${res.added} ajouté(s), ${res.updated} mis à jour, ${res.keptEdits} override(s) Imago conservé(s)`, `Imported: ${res.added} added, ${res.updated} updated, ${res.keptEdits} Imago override(s) kept`));
       onClose();
     } catch (e) {
       setError((e as Error).message);
