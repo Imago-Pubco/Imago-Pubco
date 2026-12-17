@@ -232,6 +232,10 @@ export interface ProductDef {
   /** Cost of one package. */
   unitCost: number;
   supplier?: string;
+  /** Business Central item number, category and values at the last sync (see bcProducts.ts). */
+  bcNo?: string;
+  bcCategory?: string;
+  bc?: { description: string; unitCost: number; syncedAt: string };
 }
 
 /** A packaging line of an item: what the product is shipped in. */

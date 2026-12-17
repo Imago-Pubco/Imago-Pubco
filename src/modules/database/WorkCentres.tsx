@@ -11,6 +11,7 @@ import { machineOf } from '../estimating/machine';
 import type { WorkCentre } from '../estimating/types';
 import { CENTRE_COLORS, CentreLogo, LookPicker, lookOf } from './centreLook';
 import { MachineSheet } from './MachineSheet';
+import { SourceTag } from '../estimating/SourceTag';
 import { CatalogTransfer } from './CatalogTransfer';
 
 /** The stations the shop starts from (the names of its current system); created on request, never by itself. */
@@ -267,7 +268,7 @@ export function WorkCentresTab() {
   if (!centres.length) {
     return (
       <div className="card">
-        <div className="ct-bar"><CatalogTransfer /></div>
+        <div className="ct-bar"><SourceTag kind="portal" /> <CatalogTransfer /></div>
         <Empty icon={null} title={loading ? t('Chargement…', 'Loading…') : t('Aucun centre de travail', 'No work centre')} />
         {!loading && manage && (
           <div className="wc-start">

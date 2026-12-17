@@ -20,3 +20,11 @@ export function SourceTag({ kind, at, bc, modified, portal }: { kind: 'bc' | 'po
     </span>
   );
 }
+
+/** Per-row badge: BC (unchanged since the last sync), modified in the portal, or portal only. */
+export function RowSource({ source, at }: { source: 'bc' | 'modified' | 'portal'; at?: string }) {
+  const { t } = useI18n();
+  const cls = source === 'bc' ? 'badge badge-ok' : source === 'modified' ? 'badge badge-warn' : 'badge';
+  const label = source === 'bc' ? 'BC' : source === 'modified' ? t('Portail (modifié)', 'Portal (modified)') : t('Portail', 'Portal');
+  return <span className={cls} title={at ? `BC · ${at.slice(0, 16).replace('T', ' ')}` : undefined}>{label}</span>;
+}

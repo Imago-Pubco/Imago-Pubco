@@ -1,8 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Boxes, Cog, Factory, Layers, Lock, MapPin, Package, Printer, Truck, Pencil, Plus, Trash2, Users, Warehouse } from 'lucide-react';
 import { useAuth } from '@/auth/AuthContext';
-import { uid, useCollection } from '@/data/db';
+import { API_MODE, uid, useCollection } from '@/data/db';
 import { useI18n } from '@/i18n';
 import { Page } from '@/components/Page';
 import { Empty, Modal, PageHeader, useToast } from '@/components/ui';
@@ -12,6 +12,9 @@ import { ProjectTypeForm, blankProjectType } from '../estimating/components/Proj
 import { ensureProjectTypes } from '../estimating/items';
 import { BcCustomersList } from '../sales/components/BcCustomersList';
 import { PACKAGING_TYPES } from '../estimating/catalog';
+import { SourceTag, RowSource } from '../estimating/SourceTag';
+import { BcSyncButton } from '../estimating/BcSync';
+import { materialSource } from '../estimating/bcMaterials';
 import { DestinationsTab, OperationsTab, PressesTab, ProductsTab } from './CatalogTabs';
 import { WorkCentresTab } from './WorkCentres';
 import { BcItemsTab } from './BcItemsTab';
@@ -85,6 +88,7 @@ function ClientsTab() {
             {t('Clients Imago', 'Imago clients')}
           </button>
         </div>
+        <SourceTag kind={source === 'bc' ? 'bc' : 'portal'} />
         {source === 'bc' && (
           <span className="badge" title={t('Imago ne peut rien modifier dans Business Central', 'Imago cannot change anything in Business Central')}>
             <Lock size={12} aria-hidden="true" /> {t('Lecture seule', 'Read only')}
@@ -124,6 +128,7 @@ function ImagoClients() {
     <div className="card">
       <div className="card-head">
         <input className="input" style={{ maxWidth: 280 }} placeholder={t('Rechercher un client…', 'Search a client…')} value={q} onChange={(e) => setQ(e.target.value)} />
+        <SourceTag kind="portal" />
         {manage && (
           <button className="btn btn-primary" onClick={() => setEdit(blankClient())}>
             <Plus size={16} /> {t('Nouveau client', 'New client')}
@@ -225,6 +230,7 @@ function TypesTab() {
     <div className="card">
       <div className="card-head">
         <span className="muted small">{t('Ce que l’on peut construire : choisi à la création d’un item.', 'What can be built: picked when an item is created.')}</span>
+        <SourceTag kind="portal" />
         {manage && (
           <button className="btn btn-primary" onClick={() => setEdit(blankProjectType(uid('pt_')))}>
             <Plus size={16} /> {t('Nouveau type', 'New type')}
@@ -298,6 +304,7 @@ function ItemsTab() {
     <div className="card">
       <div className="card-head">
         <span className="muted small">{t('Items enregistrés depuis une estimation, à réutiliser dans d’autres.', 'Items saved from an estimate, to reuse in others.')}</span>
+        <SourceTag kind="portal" />
       </div>
       {rows.length ? (
         <div className="table-wrap">
@@ -343,11 +350,16 @@ function ItemsTab() {
 
 function MaterialsTab() {
   const { t, fmtMoney } = useI18n();
+  const nav = useNavigate();
   const { rows } = useCollection(materials);
+  const n = (s: 'bc' | 'modified' | 'portal') => rows.filter((m) => materialSource(m) === s).length;
   return (
     <div className="card">
       <div className="card-head">
-        <span className="muted small">{t('Lecture seule ici — la gestion se fait dans Estimation › Matériaux et tarifs.', 'Read-only here — managed in Estimating › Materials & rates.')}</span>
+        <span className="muted small">{t('Modification dans Estimation › Matériaux et tarifs.', 'Edit in Estimating › Materials & rates.')}</span>
+        <SourceTag kind="mixed" bc={n('bc')} modified={n('modified')} portal={n('portal')} />
+        <span className="spacer" />
+        {API_MODE && <BcSyncButton onFirst={() => nav('/estimating/materials')} />}
         <Link className="btn btn-sm" to="/estimating/materials">{t('Gérer', 'Manage')}</Link>
       </div>
       <div className="table-wrap">
@@ -359,6 +371,7 @@ function MaterialsTab() {
               <th>{t('Catégorie', 'Category')}</th>
               <th>{t('Épaisseur', 'Caliper')}</th>
               <th className="num">{t('Coût / m²', 'Cost / m²')}</th>
+              <th>Source</th>
             </tr>
           </thead>
           <tbody>
@@ -369,6 +382,7 @@ function MaterialsTab() {
                 <td className="muted">{m.category}</td>
                 <td>{m.caliper}</td>
                 <td className="num">{fmtMoney(m.costPerM2)}</td>
+                <td><RowSource source={materialSource(m)} at={m.bc?.syncedAt} /></td>
               </tr>
             ))}
           </tbody>
