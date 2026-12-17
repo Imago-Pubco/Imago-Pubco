@@ -1,6 +1,8 @@
 import { Fragment, useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { Check, Copy, RotateCcw, Send, Square } from 'lucide-react';
+import { ArrowRight, Check, Copy, RotateCcw, Search, Send, Square } from 'lucide-react';
+import { useAuth } from '@/auth/AuthContext';
+import { searchImago, type SearchHit, type SearchResult } from '@/search/searchImago';
 import { API_MODE, ApiError, uid } from '@/data/db';
 import { useI18n } from '@/i18n';
 import { AiUsageChip } from '@/components/AiUsageChip';
@@ -19,7 +21,12 @@ interface Msg {
   content: string;
   /** Answered locally, without the server. */
   demo?: boolean;
+  /** Places in Imago that match the question (pages and records), shown as clickable options. */
+  results?: { pages: SearchHit[]; records: SearchHit[]; query: string };
 }
+
+/** Options shown before "Show all". */
+const SHOWN = 8;
 
 interface Props {
   scope: 'page' | 'app';
@@ -144,6 +151,8 @@ function renderAnswer(text: string): ReactNode[] {
  */
 export function AssistantChat({ scope, page, topics, storageKey }: Props) {
   const { t, lang } = useI18n();
+  const { can } = useAuth();
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const [messages, setMessages] = useState<Msg[]>(() => loadMessages(storageKey));
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
@@ -195,12 +204,18 @@ export function AssistantChat({ scope, page, topics, storageKey }: Props) {
     return { text: t('Impossible de joindre l’assistant. Vérifiez la connexion et réessayez.', 'Could not reach the assistant. Check your connection and try again.'), retry: true };
   };
 
-  /** Asks for an answer to the conversation `list` (its last message is the user's question). */
-  const ask = (list: Msg[]) => {
+  /**
+   * Asks for an answer to the conversation `list` (its last message is the user's question). `search` is the
+   * platform search running for that question: when the AI is not set up, the search results answer alone.
+   */
+  const ask = (list: Msg[], search?: Promise<SearchResult>) => {
     const id = ++reqRef.current;
     setSending(true);
     setError(null);
-    const wire: ChatMsg[] = list.slice(-MAX_TURNS).map(({ role, content }) => ({ role, content }));
+    const wire: ChatMsg[] = list
+      .filter((m) => !m.results)
+      .slice(-MAX_TURNS)
+      .map(({ role, content }) => ({ role, content }));
     while (wire.length && wire[0].role !== 'user') wire.shift();
     const question = list[list.length - 1].content;
     const run: Promise<string> = API_MODE
@@ -216,6 +231,16 @@ export function AssistantChat({ scope, page, topics, storageKey }: Props) {
       },
       (e: unknown) => {
         if (id !== reqRef.current) return;
+        // No AI on this server: the search results are the answer (or say that nothing was found).
+        if (search && e instanceof ApiError && e.status === 503) {
+          void search.then((r) => {
+            if (id !== reqRef.current) return;
+            if (!r.pages.length && !r.records.length)
+              setMessages((m) => [...m, { id: uid('a-'), role: 'assistant', content: t(`Je n’ai rien trouvé dans Imago pour « ${question} ». Essayez un nom, un numéro ou un autre mot.`, `I found nothing in Imago for “${question}”. Try a name, a number or another word.`) }]);
+            setSending(false);
+          });
+          return;
+        }
         setError(errorFor(e));
         setSending(false);
       },
@@ -228,7 +253,18 @@ export function AssistantChat({ scope, page, topics, storageKey }: Props) {
     const next: Msg[] = [...messages, { id: uid('u-'), role: 'user', content: content.slice(0, MAX_CHARS) }];
     setMessages(next);
     setInput('');
-    ask(next);
+    // Search all of Imago for the question while the assistant writes its answer.
+    const search = searchImago(content, can, lang).catch((): SearchResult => ({ words: [], pages: [], records: [] }));
+    void search.then((r) => {
+      if (!r.pages.length && !r.records.length) return;
+      const msg: Msg = { id: uid('r-'), role: 'assistant', content: '', results: { pages: r.pages, records: r.records, query: content } };
+      // Right after the question, before the written answer if that came first.
+      setMessages((m) => {
+        const at = m.findIndex((x) => x.id === next[next.length - 1].id);
+        return at < 0 ? [...m, msg] : [...m.slice(0, at + 1), msg, ...m.slice(at + 1)];
+      });
+    });
+    ask(next, search);
   };
 
   const onSubmit = (e: FormEvent) => {
@@ -272,6 +308,43 @@ export function AssistantChat({ scope, page, topics, storageKey }: Props) {
     }
   };
 
+  /** The matches for a question: each option opens its page in Imago. */
+  function ResultsMsg({ m }: { m: Msg }) {
+    const r = m.results!;
+    const all = [...r.pages, ...r.records];
+    const open = expanded.has(m.id);
+    const shown = open ? all : all.slice(0, SHOWN);
+    return (
+      <div className="ai-msg ai-msg-assistant ai-results-msg">
+        <p className="ai-results-head">
+          <Search size={14} aria-hidden="true" />
+          {all.length === 1
+            ? t('J’ai trouvé 1 résultat dans Imago :', 'I found 1 match in Imago:')
+            : t(`J’ai trouvé ${all.length} résultats dans Imago :`, `I found ${all.length} matches in Imago:`)}
+        </p>
+        <ul className="ai-results">
+          {shown.map((h, i) => (
+            <li key={`${h.url}-${i}`}>
+              <Link to={h.url} className="ai-result">
+                <span className="ai-result-kind">{h.kind[lang]}</span>
+                <span className="ai-result-text">
+                  <strong>{h.title}</strong>
+                  {h.sub && <span className="ai-result-sub">{h.sub}</span>}
+                </span>
+                <ArrowRight size={14} aria-hidden="true" className="ai-result-go" />
+              </Link>
+            </li>
+          ))}
+        </ul>
+        {all.length > SHOWN && !open && (
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setExpanded((s) => new Set(s).add(m.id))}>
+            {t(`Afficher les ${all.length} résultats`, `Show all ${all.length} matches`)}
+          </button>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="ai-chat">
       <div className="ai-toolbar">
@@ -283,10 +356,17 @@ export function AssistantChat({ scope, page, topics, storageKey }: Props) {
 
       <div className="ai-log" ref={logRef}>
         {messages.length === 0 && !sending && (
-          <p className="ai-empty muted small">{t('Posez une question sur cette page ou sur Imago.', 'Ask a question about this page or about Imago.')}</p>
+          <p className="ai-empty muted small">
+            {t(
+              'Posez une question ou cherchez n’importe quoi dans Imago : un client, un numéro de commande, un lead, un projet… Je vous propose les pages correspondantes.',
+              'Ask a question or look for anything in Imago: a customer, an order number, a lead, a project… I will suggest the matching pages.',
+            )}
+          </p>
         )}
         {messages.map((m) =>
-          m.role === 'user' ? (
+          m.results ? (
+            <ResultsMsg key={m.id} m={m} />
+          ) : m.role === 'user' ? (
             <div key={m.id} className="ai-msg ai-msg-user">
               {m.content}
             </div>
@@ -342,7 +422,7 @@ export function AssistantChat({ scope, page, topics, storageKey }: Props) {
           onKeyDown={onKeyDown}
           maxLength={MAX_CHARS}
           rows={2}
-          placeholder={t('Votre question…', 'Your question…')}
+          placeholder={t('Question ou recherche (client, no de commande, lead…)', 'Question or search (customer, order no., lead…)')}
           aria-label={t('Votre question', 'Your question')}
         />
         <div className="ai-input-foot">

@@ -1,0 +1,174 @@
+/**
+ * HubSpot contacts → Imago leads, STRICTLY READ-ONLY on the HubSpot side.
+ *
+ * Every call to HubSpot goes through `hsGet()` below, which can only send a GET with the private app token from
+ * HUBSPOT_TOKEN. Nothing in this file creates, changes or deletes anything in HubSpot. The import copies all contacts
+ * (with their company, owner and lead details) into Imago's own database, replacing the previous copy.
+ *
+ * The private app needs these read scopes: crm.objects.contacts.read, crm.objects.companies.read and, for the owner
+ * names, crm.objects.owners.read (optional: without it the owner column stays empty).
+ */
+import { config } from './config.ts';
+import * as db from './db.ts';
+import { HttpError } from './ms.ts';
+import type { Lead, LeadsImportResult, LeadsStatus } from '../src/modules/sales/leadTypes.ts';
+
+const API = 'https://api.hubapi.com';
+export const COLLECTION = 'hubspotLeads';
+const META_LAST = 'hubspot.lastImport';
+
+/** The contact properties copied into Imago. */
+const CONTACT_PROPS = [
+  'firstname',
+  'lastname',
+  'email',
+  'phone',
+  'mobilephone',
+  'jobtitle',
+  'company',
+  'website',
+  'address',
+  'city',
+  'state',
+  'zip',
+  'country',
+  'lifecyclestage',
+  'hs_lead_status',
+  'hubspot_owner_id',
+  'hs_analytics_source',
+  'createdate',
+  'lastmodifieddate',
+  'notes_last_contacted',
+  'num_associated_deals',
+];
+const COMPANY_PROPS = ['name', 'domain', 'industry', 'city', 'state', 'country', 'phone'];
+
+/** The only way this file talks to HubSpot. GET only: there is no function here that can write. */
+async function hsGet<T>(path: string): Promise<T> {
+  const res = await fetch(`${API}${path}`, { method: 'GET', headers: { Authorization: `Bearer ${config.hubspot.token}`, Accept: 'application/json' } });
+  if (!res.ok) {
+    const body = await res.text().catch(() => '');
+    let msg = body;
+    try {
+      msg = (JSON.parse(body) as { message?: string }).message ?? body;
+    } catch {
+      /* not JSON */
+    }
+    const hint = res.status === 401 ? ' (check HUBSPOT_TOKEN)' : res.status === 403 ? ' (the private app is missing a read scope)' : '';
+    throw new HttpError(res.status === 401 || res.status === 403 ? 502 : res.status, `HubSpot ${res.status}${hint}: ${msg.slice(0, 300)}`);
+  }
+  return res.json() as Promise<T>;
+}
+
+interface Page<T> {
+  results: T[];
+  paging?: { next?: { after: string } };
+}
+interface HsObject {
+  id: string;
+  properties: Record<string, string | null>;
+  associations?: { companies?: { results: { id: string }[] } };
+}
+
+/** Reads every page of a HubSpot list (100 at a time). */
+async function all<T>(path: (after: string) => string): Promise<T[]> {
+  const out: T[] = [];
+  let after = '';
+  for (let guard = 0; guard < 2000; guard++) {
+    const page = await hsGet<Page<T>>(path(after));
+    out.push(...page.results);
+    after = page.paging?.next?.after ?? '';
+    if (!after) break;
+  }
+  return out;
+}
+
+export function assertHubspot() {
+  if (!config.hubspot.enabled) throw new HttpError(503, 'HubSpot is not configured on the server (HUBSPOT_TOKEN in .env).');
+}
+
+export async function status(): Promise<LeadsStatus> {
+  return {
+    enabled: config.hubspot.enabled,
+    lastImport: (await db.getMeta<LeadsStatus['lastImport']>(META_LAST)) ?? null,
+    count: await db.countDocs(COLLECTION),
+  };
+}
+
+const s = (v: string | null | undefined) => (v ?? '').trim();
+const n = (v: string | null | undefined) => (v == null || v === '' ? null : Number(v));
+
+/** Copies all HubSpot contacts into Imago's leads (replacing the previous copy). Reads HubSpot only. */
+export async function importAll(): Promise<LeadsImportResult> {
+  assertHubspot();
+  const started = Date.now();
+  const q = (after: string) => (after ? `&after=${encodeURIComponent(after)}` : '');
+
+  const contacts = await all<HsObject>((a) => `/crm/v3/objects/contacts?limit=100&archived=false&properties=${CONTACT_PROPS.join(',')}&associations=companies${q(a)}`);
+  const companies = await all<HsObject>((a) => `/crm/v3/objects/companies?limit=100&archived=false&properties=${COMPANY_PROPS.join(',')}${q(a)}`);
+  const companyById = new Map(companies.map((c) => [c.id, c.properties]));
+
+  // Owner names need their own scope; without it the leads are still imported.
+  let owners = new Map<string, string>();
+  let ownersNote = '';
+  try {
+    const list = await all<{ id: string; firstName?: string; lastName?: string; email?: string }>((a) => `/crm/v3/owners?limit=100${q(a)}`);
+    owners = new Map(list.map((o) => [o.id, `${o.firstName ?? ''} ${o.lastName ?? ''}`.trim() || o.email || o.id]));
+  } catch (e) {
+    ownersNote = e instanceof Error ? e.message : String(e);
+  }
+
+  const portal = config.hubspot.portalId;
+  const leads: Lead[] = contacts.map((c) => {
+    const p = c.properties;
+    const companyId = c.associations?.companies?.results?.[0]?.id ?? '';
+    const co = companyId ? companyById.get(companyId) : undefined;
+    const name = `${s(p.firstname)} ${s(p.lastname)}`.trim();
+    return {
+      id: `hs-${c.id}`,
+      hubspotId: c.id,
+      name: name || s(p.email) || `#${c.id}`,
+      firstName: s(p.firstname),
+      lastName: s(p.lastname),
+      email: s(p.email),
+      phone: s(p.phone),
+      mobile: s(p.mobilephone),
+      jobTitle: s(p.jobtitle),
+      company: s(co?.name) || s(p.company),
+      companyDomain: s(co?.domain),
+      industry: s(co?.industry),
+      website: s(p.website),
+      address: s(p.address),
+      city: s(p.city) || s(co?.city),
+      province: s(p.state) || s(co?.state),
+      postalCode: s(p.zip),
+      country: s(p.country) || s(co?.country),
+      lifecycleStage: s(p.lifecyclestage),
+      leadStatus: s(p.hs_lead_status),
+      owner: owners.get(s(p.hubspot_owner_id)) ?? '',
+      source: s(p.hs_analytics_source),
+      deals: n(p.num_associated_deals),
+      lastContacted: s(p.notes_last_contacted) || null,
+      createdAt: s(p.createdate) || null,
+      updatedAt: s(p.lastmodifieddate) || null,
+      hubspotUrl: portal ? `https://app.hubspot.com/contacts/${encodeURIComponent(portal)}/record/0-1/${encodeURIComponent(c.id)}` : '',
+    };
+  });
+
+  await db.replaceAll(COLLECTION, leads);
+  const last = { at: new Date().toISOString(), count: leads.length, companies: companies.length };
+  await db.setMeta(META_LAST, last);
+  return { ...last, seconds: Math.round((Date.now() - started) / 100) / 10, ownersNote };
+}
+
+/** The imported leads, filtered by a search over name, e-mail, company, phone, city and owner. */
+export async function list(query: string, skip: number, top: number): Promise<{ rows: Lead[]; total: number; hasMore: boolean }> {
+  const all = await db.listDocs<Lead>(COLLECTION);
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const hit = (l: Lead) => {
+    const hay = [l.name, l.email, l.company, l.phone, l.mobile, l.city, l.owner, l.jobTitle].join(' ').toLowerCase();
+    return words.every((w) => hay.includes(w));
+  };
+  const rows = (words.length ? all.filter(hit) : all).sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''));
+  return { rows: rows.slice(skip, skip + top), total: rows.length, hasMore: skip + top < rows.length };
+}

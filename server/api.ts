@@ -34,6 +34,8 @@ import {
 } from './auth.ts';
 import * as bc from './bc.ts';
 import * as bcCustomers from './bcCustomers.ts';
+import * as hubspot from './hubspot.ts';
+import { SEARCH_SOURCES, queryWords, scoreRecord, type SearchHit } from '../src/search/searchSources.ts';
 import * as bcItems from './bcItems.ts';
 import * as bcPush from './bcPush.ts';
 import * as o365 from './o365.ts';
@@ -1063,6 +1065,83 @@ export function apiRouter() {
     const card = await bcCustomers.getCustomer(String(req.params.no));
     if (!card) return res.status(404).json({ error: 'customer not found' });
     res.json(card);
+  }));
+
+  /* ---------- Platform-wide search (the assistant): only collections this person may already read ---------- */
+
+  /**
+   * Business Central customers are read live (they are not stored in Imago), GET only, for people who may see them.
+   * The search tries the whole phrase ("royal canadian mint"), then its longest word; a slow or failing BC never
+   * holds up the other results.
+   */
+  const CUSTOMER_WORDS = new Set(['client', 'clients', 'customer', 'customers', 'compte', 'account']);
+  async function searchBcCustomers(a: AuthInfo, words: string[]): Promise<SearchHit[]> {
+    if (!config.bc.enabled || !customersRead(a)) return [];
+    const terms = words.filter((w) => !CUSTOMER_WORDS.has(w));
+    if (!terms.length) return [];
+    const longest = [...terms].sort((x, y) => y.length - x.length)[0];
+    const attempt = async () => {
+      let r = await bcCustomers.listCustomers(terms.join(' '), 0, 8);
+      if (!r.rows.length && terms.length > 1) r = await bcCustomers.listCustomers(longest, 0, 8);
+      return r.rows;
+    };
+    try {
+      const rows = await Promise.race([attempt(), new Promise<never>((_, no) => setTimeout(() => no(new Error('timeout')), 8000))]);
+      return rows.map((c) => {
+        const name = c.name.toLowerCase();
+        return {
+          kind: { fr: 'Client (Business Central)', en: 'Customer (Business Central)' },
+          title: [c.number, c.name].filter(Boolean).join(' · '),
+          sub: [c.city, c.province, c.phone].filter(Boolean).join(' · '),
+          url: `/sales/customers/${encodeURIComponent(c.number)}`,
+          score: 6 + terms.filter((w) => name.includes(w)).length * 4,
+        };
+      });
+    } catch (e) {
+      console.warn('[search] Business Central customers:', e instanceof Error ? e.message : e);
+      return [];
+    }
+  }
+
+  r.get('/search', wrap(async (req, res) => {
+    const a = me(req);
+    const words = queryWords(String(req.query.q ?? '').slice(0, 200)).slice(0, 6);
+    if (!words.length) return res.json({ hits: [] });
+    const readable = SEARCH_SOURCES.filter((s) => (s.collection === hubspot.COLLECTION ? a.can('sales.leads') : RULES[s.collection]?.read(a)));
+    // Accent-insensitive prefilter in SQL: records containing any of the words (some words name the kind of record,
+    // e.g. "facture", and are not in the data). The exact match (all words) and the scoring happen below.
+    const fold = `translate(lower(data::text), 'àâäáãéèêëíìîïóòôöõúùûüçñ', 'aaaaaeeeeiiiiooooouuuucn')`;
+    const likes = words.map((w) => `%${w.replace(/[\\%_]/g, (c) => `\\${c}`)}%`);
+    const rows = await db.pool.query(
+      `select collection, data from docs where collection = any($1) and (${likes.map((_, i) => `${fold} like $${i + 2}`).join(' or ')}) limit 3000`,
+      [readable.map((s) => s.collection), ...likes],
+    );
+    const byName = new Map(readable.map((s) => [s.collection, s]));
+    const hits = rows.rows
+      .map((row) => scoreRecord(byName.get(row.collection as string)!, row.data as Record<string, unknown>, words))
+      .filter((h): h is NonNullable<typeof h> => !!h);
+    hits.push(...(await searchBcCustomers(a, words)));
+    hits.sort((x, y) => y.score - x.score);
+    res.json({ hits: hits.slice(0, 30) });
+  }));
+
+  /* ---------- HubSpot leads (Ventes → Leads): HubSpot is only read; the import writes to Imago's own database ---------- */
+
+  r.get('/hubspot/leads/status', wrap(async (req, res) => {
+    if (!me(req).can('sales.leads')) return forbid(res);
+    res.json(await hubspot.status());
+  }));
+  r.get('/hubspot/leads', wrap(async (req, res) => {
+    if (!me(req).can('sales.leads')) return forbid(res);
+    const top = Math.min(Math.max(Number(req.query.top) || 50, 1), 200);
+    const skip = Math.max(Number(req.query.skip) || 0, 0);
+    res.json(await hubspot.list(String(req.query.q ?? ''), skip, top));
+  }));
+  r.post('/hubspot/leads/import', wrap(async (req, res) => {
+    if (!me(req).can('sales.leads.import')) return forbid(res);
+    const result = await hubspot.importAll();
+    await audit(me(req).user.id, 'hubspot.leads.import', `${result.count} contacts`, req.ip ?? '');
+    res.json(result);
   }));
 
   /* ---------- Business Central items (Base de données → Inventaire BC): GET only, nothing here writes to BC ---------- */

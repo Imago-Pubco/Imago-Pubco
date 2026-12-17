@@ -460,6 +460,85 @@
   }
 }
 
+/* ---------- Search results in the chat: each option opens its page ---------- */
+.ai-results-msg {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+.ai-results li {
+  min-width: 0;
+}
+.ai-results-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 8px;
+  font-weight: 600;
+}
+.ai-results {
+  list-style: none;
+  margin: 0 0 4px;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.ai-result {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius, 8px);
+  background: var(--bg-elev);
+  color: var(--text);
+  text-decoration: none;
+  transition:
+    border-color 0.15s,
+    background 0.15s;
+}
+.ai-result:hover,
+.ai-result:focus-visible {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 6%, var(--bg-elev));
+}
+.ai-result-kind {
+  flex: none;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--accent);
+  max-width: 92px;
+  line-height: 1.2;
+}
+.ai-result-text {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.ai-result-text strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ai-result-sub {
+  font-size: 12px;
+  color: var(--text-muted, #737373);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ai-result-go {
+  flex: none;
+  opacity: 0.5;
+}
+.ai-result:hover .ai-result-go {
+  opacity: 1;
+}
+
 /* ---------- The assistant's robot (HelperRobot.tsx) ---------- */
 .robot {
   display: block;

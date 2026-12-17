@@ -1,5 +1,5 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
-import { Handshake, ClipboardList, Globe, Plus, Route as RouteIcon, Users } from 'lucide-react';
+import { Handshake, ClipboardList, Globe, Plus, Route as RouteIcon, UserPlus, Users } from 'lucide-react';
 import { RequirePermission } from '@/components/ui';
 import type { ModuleDef } from '../types';
 import { Tracker } from './pages/Tracker';
@@ -9,6 +9,7 @@ import { NewRequest } from './pages/NewRequest';
 import { PublicForm } from './pages/PublicForm';
 import { Customers } from './pages/Customers';
 import { CustomerCard } from './pages/CustomerCard';
+import { Leads } from './pages/Leads';
 import { SalesBlockedWidget, SalesKpis } from './components/Widgets';
 import './sales.css';
 
@@ -21,6 +22,7 @@ function SalesRoutes() {
         <Route path="requests/new" element={<RequirePermission permission="sales.edit"><NewRequest /></RequirePermission>} />
         <Route path="requests/:id" element={<RequestRedirect />} />
         <Route path="customers" element={<RequirePermission permission="sales.customers"><Customers /></RequirePermission>} />
+        <Route path="leads" element={<RequirePermission permission="sales.leads"><Leads /></RequirePermission>} />
         <Route path="customers/:no" element={<RequirePermission permission="sales.customers"><CustomerCard /></RequirePermission>} />
         <Route path="form" element={<RequirePermission permission="sales.settings"><PublicForm /></RequirePermission>} />
         <Route path="*" element={<Navigate to="/sales" replace />} />
@@ -45,11 +47,14 @@ export const salesModule: ModuleDef = {
     { key: 'sales.studio', label: { fr: 'Travail du studio (croquis, découpes)', en: 'Studio work (sketches, dielines)' } },
     { key: 'sales.settings', label: { fr: 'Formulaire public et boîte courriel', en: 'Public form and mailbox' } },
     { key: 'sales.customers', label: { fr: 'Consulter les clients de Business Central (lecture seule)', en: 'View Business Central customers (read only)' } },
+    { key: 'sales.leads', label: { fr: 'Consulter les leads HubSpot', en: 'View HubSpot leads' } },
+    { key: 'sales.leads.import', label: { fr: 'Importer les contacts de HubSpot (lecture seule dans HubSpot)', en: 'Import contacts from HubSpot (read only in HubSpot)' } },
   ],
   nav: [
     { path: '', label: { fr: 'Suivi', en: 'Tracker' }, icon: RouteIcon },
     { path: 'requests', label: { fr: 'Demandes', en: 'Requests' }, icon: ClipboardList },
     { path: 'customers', label: { fr: 'Clients', en: 'Customers' }, icon: Users, permission: 'sales.customers' },
+    { path: 'leads', label: { fr: 'Leads', en: 'Leads' }, icon: UserPlus, permission: 'sales.leads' },
     { path: 'requests/new', label: { fr: 'Nouvelle demande', en: 'New request' }, icon: Plus, permission: 'sales.edit' },
     { path: 'form', label: { fr: 'Formulaire public', en: 'Public form' }, icon: Globe, permission: 'sales.settings' },
   ],

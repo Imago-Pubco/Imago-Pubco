@@ -126,6 +126,16 @@ export const config = {
     },
   },
 
+  /**
+   * HubSpot (Ventes → Leads): a private app token with read scopes only. Imago never writes to HubSpot.
+   * HUBSPOT_PORTAL_ID (optional) adds an "Open in HubSpot" link to each lead.
+   */
+  hubspot: {
+    token: str('HUBSPOT_TOKEN'),
+    portalId: str('HUBSPOT_PORTAL_ID'),
+    enabled: !!str('HUBSPOT_TOKEN'),
+  },
+
   ai: {
     provider: aiProvider,
     enabled: aiProvider === 'anthropic' ? !!anthropicKey : aiProvider === 'openai' ? !!openaiKey : aiProvider === 'gemini' ? !!geminiKey : false,
