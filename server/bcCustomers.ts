@@ -220,7 +220,10 @@ export async function getCustomer(number: string): Promise<CustomerCard | null> 
     const cust = `customerNumber eq ${lit(number.trim())}`;
     const [recent, open] = await Promise.all([
       bcGetAll(`${apiRoot()}/salesInvoices?${sel}&$filter=${encodeURIComponent(`${cust} and invoiceDate ge ${since}`)}`, INVOICE_MAX),
-      bcGetAll(`${apiRoot()}/salesInvoices?${sel}&$filter=${encodeURIComponent(`${cust} and invoiceDate lt ${since} and remainingAmount gt 0`)}`, 500),
+      // BC cannot filter on remainingAmount: older invoices still open are found by their status. Optional: if BC refuses,
+      // the dashboard still shows the five years.
+      bcGetAll(`${apiRoot()}/salesInvoices?${sel}&$filter=${encodeURIComponent(`${cust} and invoiceDate lt ${since} and status eq 'Open'`)}`, 500)
+        .catch(() => ({ rows: [] as Rec[], truncated: false })),
     ]);
     const n = (v: unknown) => (typeof v === 'number' ? v : 0);
     const s = (v: unknown) => (typeof v === 'string' ? v : '');
