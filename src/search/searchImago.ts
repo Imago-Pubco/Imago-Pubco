@@ -11,13 +11,16 @@ export type { SearchHit };
 
 const PAGE_KIND = { fr: 'Page', en: 'Page' };
 
-/** Imago's pages (each module and each of its menu entries) the person can open, matched on their names. */
-function searchPages(words: string[], can: (p: string) => boolean, lang: 'fr' | 'en'): SearchHit[] {
+type Names = Record<string, { fr: string; en: string }>;
+
+/** Imago's pages (each module and each of its menu entries) the person can open, matched on their names; shown with the sidebar's names (e.g. CRM, Achats), found by those and by the module's own. */
+function searchPages(words: string[], can: (p: string) => boolean, lang: 'fr' | 'en', names: Names): SearchHit[] {
   const hits: SearchHit[] = [];
   for (const m of modules) {
     if (!canAccessModule(m, can)) continue;
-    const moduleText = norm(`${m.name.fr} ${m.name.en} ${m.tagline.fr} ${m.tagline.en}`);
-    const entries = [{ path: '', label: m.name, permission: undefined as string | undefined }, ...flatNav(m.nav)];
+    const name = names[m.id] ?? m.name;
+    const moduleText = norm(`${name.fr} ${name.en} ${m.name.fr} ${m.name.en} ${m.tagline.fr} ${m.tagline.en}`);
+    const entries = [{ path: '', label: name, permission: undefined as string | undefined }, ...flatNav(m.nav)];
     for (const n of entries) {
       if (n.permission && !can(n.permission)) continue;
       const label = norm(`${n.label.fr} ${n.label.en}`);
@@ -25,7 +28,7 @@ function searchPages(words: string[], can: (p: string) => boolean, lang: 'fr' | 
       if (!words.every((w) => hay.includes(w))) continue;
       const score = 2 + words.filter((w) => label.includes(w)).length * 4;
       const url = n.path ? `${m.path}/${n.path}` : m.path;
-      hits.push({ kind: PAGE_KIND, title: n.path ? `${m.name[lang]} › ${n.label[lang]}` : m.name[lang], sub: m.tagline[lang], url, score });
+      hits.push({ kind: PAGE_KIND, title: n.path ? `${name[lang]} › ${n.label[lang]}` : name[lang], sub: m.tagline[lang], url, score });
     }
   }
   // One entry per address.
@@ -56,10 +59,10 @@ export interface SearchResult {
   records: SearchHit[];
 }
 
-export async function searchImago(q: string, can: (p: string) => boolean, lang: 'fr' | 'en'): Promise<SearchResult> {
+export async function searchImago(q: string, can: (p: string) => boolean, lang: 'fr' | 'en', names: Names = {}): Promise<SearchResult> {
   const words = queryWords(q).slice(0, 6);
   if (!words.length) return { words, pages: [], records: [] };
-  const pages = searchPages(words, can, lang)
+  const pages = searchPages(words, can, lang, names)
     .sort((a, b) => b.score - a.score)
     .slice(0, 6);
   let records: SearchHit[] = [];

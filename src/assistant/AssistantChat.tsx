@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, Check, Copy, RotateCcw, Search, Send, Square } from 'lucide-react';
 import { useAuth } from '@/auth/AuthContext';
 import { searchImago, type SearchHit, type SearchResult } from '@/search/searchImago';
+import { useMenuLayout } from '@/layout/menuLayout';
 import { API_MODE, ApiError, uid } from '@/data/db';
 import { useI18n } from '@/i18n';
 import { AiUsageChip } from '@/components/AiUsageChip';
@@ -152,6 +153,7 @@ function renderAnswer(text: string): ReactNode[] {
 export function AssistantChat({ scope, page, topics, storageKey }: Props) {
   const { t, lang } = useI18n();
   const { can } = useAuth();
+  const { layout: menu } = useMenuLayout();
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const [messages, setMessages] = useState<Msg[]>(() => loadMessages(storageKey));
   const [input, setInput] = useState('');
@@ -254,7 +256,7 @@ export function AssistantChat({ scope, page, topics, storageKey }: Props) {
     setMessages(next);
     setInput('');
     // Search all of Imago for the question while the assistant writes its answer.
-    const search = searchImago(content, can, lang).catch((): SearchResult => ({ words: [], pages: [], records: [] }));
+    const search = searchImago(content, can, lang, menu.names).catch((): SearchResult => ({ words: [], pages: [], records: [] }));
     void search.then((r) => {
       if (!r.pages.length && !r.records.length) return;
       const msg: Msg = { id: uid('r-'), role: 'assistant', content: '', results: { pages: r.pages, records: r.records, query: content } };

@@ -6,7 +6,7 @@ import { useMemo } from 'react';
 import { useCollection } from '@/data/db';
 import { appSettings } from '@/data/stores';
 import { canAccessModule, modules } from '@/modules/registry';
-import { DEFAULT_SECTIONS, RENAMED_SECTIONS } from './menuDefaults';
+import { DEFAULT_NAMES, DEFAULT_SECTIONS, RENAMED_SECTIONS } from './menuDefaults';
 import type { ModuleDef } from '@/modules/types';
 import { MENU_LAYOUT_ID, MenuLayoutSchema, type MenuLayout } from './menuSchema';
 
@@ -15,7 +15,7 @@ export const PINNED_BOTTOM = ['it'];
 
 export const DEFAULT_MENU: MenuLayout = {
   sections: DEFAULT_SECTIONS.map((s) => ({ id: s.id, label: s.label, moduleIds: [...s.moduleIds] })),
-  names: {},
+  names: { ...DEFAULT_NAMES },
 };
 
 /** Modules the administrator arranges (Administration lives in the user menu; Support TI is pinned at the bottom). */
