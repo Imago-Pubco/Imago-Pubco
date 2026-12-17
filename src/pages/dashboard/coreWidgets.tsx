@@ -6,7 +6,9 @@ import { useAuth } from '@/auth/AuthContext';
 import { useCollection } from '@/data/db';
 import { audit } from '@/data/stores';
 import { useI18n } from '@/i18n';
-import { Butterfly } from '@/components/Butterfly';
+import { HeroButterfly } from './HeroButterfly';
+
+const HERO_INTRO_KEY = 'imago:hero:intro';
 import { menuModules, pinnedBottomModules, resolveSections, useMenuLayout } from '@/layout/menuLayout';
 import type { WidgetDef } from '@/modules/types';
 import { canAccessModule } from '@/modules/registry';
@@ -22,10 +24,25 @@ function Welcome() {
   const h = now.getHours();
   const greet = h < 12 ? t('Bonjour', 'Good morning') : h < 18 ? t('Bon après-midi', 'Good afternoon') : t('Bonsoir', 'Good evening');
   const locale = lang === 'fr' ? 'fr-CA' : 'en-CA';
+  // The butterfly's intro plays on the first dashboard visit of a browser session; afterwards it is already there.
+  const [intro] = useState(() => {
+    try {
+      return !sessionStorage.getItem(HERO_INTRO_KEY);
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(HERO_INTRO_KEY, '1');
+    } catch {
+      /* storage unavailable: the intro may play again */
+    }
+  }, []);
   return (
-    <div className="hero">
-      <div className="hero-wings" aria-hidden="true">
-        <Butterfly size={380} flutter />
+    <div className={`hero ${intro ? 'intro' : ''}`}>
+      <div className="hero-wings">
+        <HeroButterfly intro={intro} />
       </div>
       <div className="hero-text">
         <div className="eyebrow" style={{ color: 'var(--red-glow)' }}>
@@ -35,8 +52,8 @@ function Welcome() {
           {greet}, {user?.displayName.split(' ')[0]}.
         </h1>
         <p>{t('Tous vos modules, réunis en un seul portail.', 'All your modules, gathered in one portal.')}</p>
+        <div className="hero-clock">{now.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}</div>
       </div>
-      <div className="hero-clock">{now.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}</div>
     </div>
   );
 }

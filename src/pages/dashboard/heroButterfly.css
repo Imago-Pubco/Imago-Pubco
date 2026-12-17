@@ -1,0 +1,284 @@
+/* ---------- Dashboard hero: Pubco butterfly from the brand video (HeroButterfly.tsx) ---------- */
+.hero-mark-wrap {
+  --hm-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --hm-neon-on: 3.1s; /* when the neons switch on during the intro */
+  position: relative;
+  width: 100%;
+  pointer-events: none;
+}
+.hero-mark {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+/* Soft cool light behind the mark, and its reflection on the "floor". */
+.hero-mark-glow {
+  position: absolute;
+  inset: -35% -20% -20%;
+  background: radial-gradient(50% 50% at 50% 48%, rgba(110, 165, 215, 0.14), transparent 70%);
+}
+.hero-floor {
+  position: absolute;
+  left: 12%;
+  right: 12%;
+  bottom: -16%;
+  height: 20%;
+  background: radial-gradient(50% 50% at 50% 50%, rgba(150, 200, 240, 0.09), transparent 70%);
+}
+
+/* Silver edges on the dark metal pieces. */
+.hm-outline polygon {
+  fill: none;
+  stroke: #cdd5dc;
+  stroke-opacity: 0.8;
+  stroke-width: 2.6;
+  stroke-linejoin: miter;
+}
+
+/* Blue neons: on, with a slow, gentle breath. */
+.hm-neons {
+  filter: drop-shadow(0 0 6px rgba(80, 170, 255, 0.85));
+  animation: hm-neon-breathe 4.5s ease-in-out infinite;
+}
+@keyframes hm-neon-breathe {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.78;
+  }
+}
+
+/* Slow, barely-there float. */
+.hm-float {
+  animation: hm-float 9s ease-in-out infinite;
+}
+@keyframes hm-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-12px);
+  }
+}
+
+/* A soft light passing across the metal, now and then. */
+.hm-sweep {
+  transform: translateX(0) skewX(-16deg);
+  animation: hm-sweep 12s cubic-bezier(0.45, 0, 0.25, 1) 4s infinite;
+}
+@keyframes hm-sweep {
+  0% {
+    transform: translateX(0) skewX(-16deg);
+  }
+  16%,
+  100% {
+    transform: translateX(1500px) skewX(-16deg);
+  }
+}
+
+/* The intro's blue light ribbon (hidden otherwise). */
+.hm-ribbon {
+  fill: none;
+  stroke: #7cc7ff;
+  stroke-width: 3;
+  stroke-linecap: round;
+  opacity: 0;
+  filter: drop-shadow(0 0 8px rgba(80, 170, 255, 0.9));
+}
+
+/* A few warm sparks drifting up. */
+.hero-sparks {
+  position: absolute;
+  inset: 0;
+}
+.hero-spark {
+  position: absolute;
+  left: var(--x);
+  bottom: var(--y);
+  width: var(--s);
+  height: var(--s);
+  border-radius: 50%;
+  background: #f6cf8a;
+  box-shadow: 0 0 6px 1px rgba(246, 190, 110, 0.55);
+  opacity: 0;
+  animation: hm-spark var(--d) linear var(--delay) infinite;
+}
+@keyframes hm-spark {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0);
+  }
+  15% {
+    opacity: var(--peak);
+  }
+  70% {
+    opacity: calc(var(--peak) * 0.55);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--drift), -120px);
+  }
+}
+
+/* ----- Intro (first dashboard visit of the session) ----- */
+/* 1. A blue ribbon of light circles the butterfly once. */
+.hero-mark-wrap.intro .hm-ribbon {
+  stroke-dasharray: 0.32 1;
+  animation: hm-ribbon 2.2s cubic-bezier(0.45, 0, 0.3, 1) 0.1s both;
+}
+@keyframes hm-ribbon {
+  0% {
+    stroke-dashoffset: 1.32;
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  75% {
+    opacity: 0.9;
+  }
+  100% {
+    stroke-dashoffset: -0.2;
+    opacity: 0;
+  }
+}
+/* 2. The edges draw in neon blue, then cool down to silver. */
+.hero-mark-wrap.intro .hm-outline polygon {
+  stroke-dasharray: 1;
+  animation:
+    hm-draw 1.7s cubic-bezier(0.65, 0, 0.35, 1) 0.6s both,
+    hm-edge-cool 1.4s ease 2.2s both;
+}
+@keyframes hm-draw {
+  from {
+    stroke-dashoffset: 1;
+    stroke: #8fd0ff;
+    stroke-opacity: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+    stroke: #8fd0ff;
+    stroke-opacity: 1;
+  }
+}
+@keyframes hm-edge-cool {
+  from {
+    stroke: #8fd0ff;
+    stroke-opacity: 1;
+  }
+  to {
+    stroke: #cdd5dc;
+    stroke-opacity: 0.8;
+  }
+}
+/* 3. The dark metal fades in behind the edges. */
+.hero-mark-wrap.intro .hm-fill {
+  animation: hm-fill-in 1.4s ease 1.5s both;
+}
+@keyframes hm-fill-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+/* 4. The neons switch on, with the short flicker of a real tube, then breathe. */
+.hero-mark-wrap.intro .hm-neons {
+  animation:
+    hm-neon-switch 1.1s linear var(--hm-neon-on) both,
+    hm-neon-breathe 4.5s ease-in-out calc(var(--hm-neon-on) + 1.1s) infinite;
+}
+@keyframes hm-neon-switch {
+  0% {
+    opacity: 0;
+  }
+  6% {
+    opacity: 0.9;
+  }
+  12% {
+    opacity: 0.1;
+  }
+  20% {
+    opacity: 0.75;
+  }
+  26% {
+    opacity: 0.05;
+  }
+  40% {
+    opacity: 0.35;
+  }
+  48% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+.hero-mark-wrap.intro .hm-sweep {
+  animation-delay: 2.6s;
+}
+.hero-mark-wrap.intro .hero-sparks,
+.hero-mark-wrap.intro .hero-mark-glow,
+.hero-mark-wrap.intro .hero-floor {
+  animation: hm-fade-in 2s ease 1.6s both;
+}
+@keyframes hm-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* Text and clock rise in gently while the mark draws. */
+.hero.intro .hero-text > * {
+  animation: hero-rise 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+.hero.intro .hero-text > :nth-child(1) {
+  animation-delay: 0.35s;
+}
+.hero.intro .hero-text > :nth-child(2) {
+  animation-delay: 0.5s;
+}
+.hero.intro .hero-text > :nth-child(3) {
+  animation-delay: 0.65s;
+}
+.hero.intro .hero-text > :nth-child(4) {
+  animation-delay: 0.8s;
+}
+@keyframes hero-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+    filter: blur(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+
+/* Motion off in the system settings: the finished, still image (neons on). */
+@media (prefers-reduced-motion: reduce) {
+  .hero-mark-wrap *,
+  .hero-mark-wrap,
+  .hero.intro .hero-text > * {
+    animation: none !important;
+  }
+  .hm-outline polygon {
+    stroke-dasharray: none;
+  }
+  .hm-ribbon,
+  .hero-sparks {
+    display: none;
+  }
+}

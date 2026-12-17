@@ -2,27 +2,28 @@
   position: relative;
   overflow: hidden;
   border-radius: var(--radius-lg);
+  /* Calm and dark, after the brand videos: deep graphite, a hint of Pubco red, a cool light behind the butterfly. */
   background:
-    radial-gradient(120% 140% at 85% 30%, color-mix(in srgb, var(--red) 35%, transparent), transparent 55%),
-    linear-gradient(135deg, #0a0a0a 0%, #1a1a1c 100%);
+    radial-gradient(120% 140% at 85% 30%, color-mix(in srgb, var(--red) 13%, transparent), transparent 55%),
+    linear-gradient(135deg, #08090a 0%, #15171a 100%);
   color: #f1f1f1;
   padding: 44px 40px;
-  min-height: 220px;
+  min-height: 240px;
   display: flex;
   align-items: center;
 }
 .hero-wings {
   position: absolute;
-  right: -60px;
+  right: 6%;
   top: 50%;
-  transform: translateY(-50%) rotate(-12deg);
-  opacity: 0.35;
-  color: #fff;
+  width: clamp(220px, 30%, 340px);
+  transform: translateY(-52%);
   pointer-events: none;
 }
 .hero-text {
   position: relative;
-  max-width: 640px;
+  /* Wraps before it reaches the butterfly (which takes ~30% on the right). */
+  max-width: min(640px, 60%);
 }
 .hero h1 {
   font-size: clamp(28px, 4vw, 44px);
@@ -157,21 +158,29 @@
   .hero {
     padding: 32px 24px;
   }
+  /* Narrow screens: the text takes the full width and the butterfly steps back behind it. */
+  .hero-text {
+    max-width: none;
+  }
+  .hero-wings {
+    right: -40px;
+    opacity: 0.4;
+  }
 }
 
 /* ---------- Dashboard v2 ---------- */
 .home .launcher {
   margin-top: 0;
 }
+/* Under the greeting, so the butterfly has the right side to itself. */
 .hero-clock {
-  position: absolute;
-  right: 36px;
-  bottom: 24px;
-  font-size: 44px;
+  margin-top: 18px;
+  font-size: 30px;
   font-weight: 200;
-  letter-spacing: -0.02em;
+  line-height: 1;
+  letter-spacing: -0.01em;
   font-variant-numeric: tabular-nums;
-  color: rgba(241, 241, 241, 0.85);
+  color: rgba(241, 241, 241, 0.62);
 }
 .widget.bare {
   padding: 0;
