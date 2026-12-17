@@ -6,12 +6,13 @@ import { useAuth } from '@/auth/AuthContext';
 import { useCollection } from '@/data/db';
 import { audit } from '@/data/stores';
 import { useI18n } from '@/i18n';
-import { HeroButterfly } from './HeroButterfly';
-
-const HERO_INTRO_KEY = 'imago:hero:intro';
 import { menuModules, pinnedBottomModules, resolveSections, useMenuLayout } from '@/layout/menuLayout';
 import type { WidgetDef } from '@/modules/types';
 import { canAccessModule } from '@/modules/registry';
+import { HeroAtmosphere, HeroButterfly } from './HeroButterfly';
+
+/** Set once the dashboard hero's intro has played in this browser session. */
+const HERO_INTRO_KEY = 'imago:hero:intro';
 
 function Welcome() {
   const { t, lang } = useI18n();
@@ -41,11 +42,12 @@ function Welcome() {
   }, []);
   return (
     <div className={`hero ${intro ? 'intro' : ''}`}>
+      <HeroAtmosphere intro={intro} />
       <div className="hero-wings">
         <HeroButterfly intro={intro} />
       </div>
       <div className="hero-text">
-        <div className="eyebrow" style={{ color: 'var(--red-glow)' }}>
+        <div className="eyebrow hero-date">
           {now.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
         </div>
         <h1>

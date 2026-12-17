@@ -2,10 +2,11 @@
   position: relative;
   overflow: hidden;
   border-radius: var(--radius-lg);
-  /* Calm and dark, after the brand videos: deep graphite, a hint of Pubco red, a cool light behind the butterfly. */
+  /* Night, after the brand video: midnight blues fading to black, lit from the top right. */
   background:
-    radial-gradient(120% 140% at 85% 30%, color-mix(in srgb, var(--red) 13%, transparent), transparent 55%),
-    linear-gradient(135deg, #08090a 0%, #15171a 100%);
+    radial-gradient(70% 120% at 78% 20%, rgba(36, 72, 120, 0.42), transparent 62%),
+    radial-gradient(60% 90% at 10% 110%, rgba(14, 30, 54, 0.7), transparent 70%),
+    linear-gradient(160deg, #0a1220 0%, #050a12 50%, #020407 100%);
   color: #f1f1f1;
   padding: 44px 40px;
   min-height: 240px;
@@ -19,6 +20,10 @@
   width: clamp(220px, 30%, 340px);
   transform: translateY(-52%);
   pointer-events: none;
+}
+.hero .hero-date {
+  color: #6cc4ff;
+  text-shadow: 0 0 12px rgba(80, 170, 255, 0.55);
 }
 .hero-text {
   position: relative;

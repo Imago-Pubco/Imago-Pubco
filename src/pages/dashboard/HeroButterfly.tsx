@@ -1,9 +1,10 @@
 /**
- * The dashboard hero's Pubco butterfly, traced from the brand video: each wing is three separate pieces (a large
- * upper panel, a strip and a small triangle) in dark metal with silver edges. On the first visit of a session a blue
- * light ribbon circles it, the edges draw in blue and settle to silver, the metal fades in, then the two blue neons
- * switch on (with a short flicker) and keep a gentle glow. Afterwards it floats, with sparks drifting up.
- * `prefers-reduced-motion` shows the finished, still image.
+ * The dashboard hero, after the brand video: the Pubco butterfly in thick, bevelled, textured metal (each wing is an
+ * upper panel, a strip and a small triangle) with two blue neons, set in a dark midnight-blue space with faint tech
+ * lines, a beam of light slowly crossing and specks of light drifting across the whole banner.
+ *
+ * On the first visit of a session a blue light ribbon circles the butterfly, the edges draw in blue and settle, the
+ * metal fades in and the neons switch on with a short flicker. `prefers-reduced-motion` shows the finished, still image.
  */
 import { useId } from 'react';
 import './heroButterfly.css';
@@ -12,43 +13,45 @@ import './heroButterfly.css';
 const PANEL = '108,50 360,105 535,258 550,490 240,320';
 const STRIP = '255,452 340,400 530,505 430,560';
 const TRIANGLE = '260,483 410,578 355,650';
-const PIECES = [PANEL, STRIP, TRIANGLE];
+const PIECES = [PANEL, STRIP, TRIANGLE] as const;
 const MIRROR = 'translate(1142 0) scale(-1 1)';
 /* The blue neon sits on the panel's lower edge (240,320 → 550,490), about a third of the way in. */
 const NEON = { x: 355, y: 383, angle: 28.7 };
+/* Thickness of the metal: the pieces are extruded down and to the right (away from the light, top-left). */
+const DEPTH = [0.25, 0.5, 0.75, 1].map((k) => `translate(${(6 * k).toFixed(1)} ${(13 * k).toFixed(1)})`);
 
-/* Fixed pseudo-random sparks, so the layout is the same on every render. */
-const SPARKS = Array.from({ length: 14 }, (_, i) => {
-  const r = (n: number) => {
-    const x = Math.sin((i + 1) * 12.9898 + n * 78.233) * 43758.5453;
-    return x - Math.floor(x);
-  };
-  return {
-    x: 8 + r(1) * 84,
-    y: 2 + r(2) * 36,
-    size: 1.3 + r(3) * 1.7,
-    dur: 8 + r(4) * 6,
-    delay: -r(5) * 14,
-    drift: (r(6) - 0.5) * 44,
-    peak: 0.25 + r(7) * 0.45,
-  };
-});
+/** Fixed pseudo-random numbers in [0, 1), so layouts are the same on every render. */
+const rand = (i: number, n: number) => {
+  const x = Math.sin((i + 1) * 12.9898 + n * 78.233) * 43758.5453;
+  return x - Math.floor(x);
+};
 
 export function HeroButterfly({ intro }: { intro: boolean }) {
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const ref = (n: string) => `url(#${uid}-${n})`;
 
-  const wing = (side: 'l' | 'r') => (
-    <g className="hm-wing">
+  /* The metal faces of one wing (left or right, for the shading). */
+  const faces = (side: 'l' | 'r') => (
+    <g>
       <polygon points={PANEL} fill={ref(`${side}-panel`)} />
       <polygon points={STRIP} fill={ref(`${side}-strip`)} />
       <polygon points={TRIANGLE} fill={ref(`${side}-tri`)} />
     </g>
   );
-
+  /* The sides of the pieces: copies stepped along the extrusion. */
+  const sides = (
+    <g className="hm-sides">
+      {DEPTH.map((t, k) => (
+        <g key={k} transform={t}>
+          {PIECES.map((p, i) => (
+            <polygon key={i} points={p} />
+          ))}
+        </g>
+      ))}
+    </g>
+  );
   const neon = (
     <g className="hm-neon">
-      {/* The lit stretch of the edge, the flare along it, and the bright core. */}
       <line x1="240" y1="320" x2="550" y2="490" stroke={ref('neon-edge')} strokeWidth="3" strokeLinecap="round" />
       <ellipse cx={NEON.x} cy={NEON.y} rx="95" ry="4" fill={ref('neon-flare')} transform={`rotate(${NEON.angle} ${NEON.x} ${NEON.y})`} />
       <circle cx={NEON.x} cy={NEON.y} r="22" fill={ref('neon-core')} />
@@ -60,33 +63,53 @@ export function HeroButterfly({ intro }: { intro: boolean }) {
       <div className="hero-mark-glow" />
       <svg viewBox="80 20 983 660" className="hero-mark">
         <defs>
-          {/* Dark metal: the outer tips catch a little light; the left wing a touch more than the right. */}
+          {/* Brushed metal, lighter towards the outer tips; the left wing faces the light a little more. */}
           {(
             [
-              ['l', '#434a51', '#1c2024', '#0b0d0f'],
-              ['r', '#383e45', '#181b1f', '#090b0c'],
+              ['l', '#7a838c', '#41484f', '#16191c'],
+              ['r', '#666e76', '#363c42', '#111316'],
             ] as const
           ).map(([side, hi, mid, lo]) => [
-            <linearGradient key={`${side}-panel`} id={`${uid}-${side}-panel`} gradientUnits="userSpaceOnUse" x1="120" y1="60" x2="520" y2="460">
+            <linearGradient key={`${side}-panel`} id={`${uid}-${side}-panel`} gradientUnits="userSpaceOnUse" x1="130" y1="60" x2="520" y2="470">
               <stop offset="0" stopColor={hi} />
-              <stop offset="0.5" stopColor={mid} />
+              <stop offset="0.48" stopColor={mid} />
               <stop offset="1" stopColor={lo} />
             </linearGradient>,
-            <linearGradient key={`${side}-strip`} id={`${uid}-${side}-strip`} gradientUnits="userSpaceOnUse" x1="300" y1="410" x2="470" y2="560">
+            <linearGradient key={`${side}-strip`} id={`${uid}-${side}-strip`} gradientUnits="userSpaceOnUse" x1="290" y1="405" x2="480" y2="560">
               <stop offset="0" stopColor={hi} />
               <stop offset="1" stopColor={lo} />
             </linearGradient>,
-            <linearGradient key={`${side}-tri`} id={`${uid}-${side}-tri`} gradientUnits="userSpaceOnUse" x1="270" y1="490" x2="380" y2="640">
+            <linearGradient key={`${side}-tri`} id={`${uid}-${side}-tri`} gradientUnits="userSpaceOnUse" x1="270" y1="490" x2="385" y2="645">
               <stop offset="0" stopColor={mid} />
               <stop offset="1" stopColor={lo} />
             </linearGradient>,
           ])}
+
+          {/* 3D metal: a cloudy texture, then bevelled edges lit from the top-left (a cool, moonlit light). */}
+          <filter id={`${uid}-metal`} x="-8%" y="-8%" width="116%" height="116%" colorInterpolationFilters="sRGB">
+            <feTurbulence type="fractalNoise" baseFrequency="0.011" numOctaves="4" seed="5" result="noise" />
+            <feColorMatrix in="noise" type="saturate" values="0" result="grey" />
+            <feComponentTransfer in="grey" result="mottle">
+              <feFuncR type="linear" slope="1.1" intercept="0.36" />
+              <feFuncG type="linear" slope="1.1" intercept="0.36" />
+              <feFuncB type="linear" slope="1.1" intercept="0.38" />
+              <feFuncA type="linear" slope="0" intercept="1" />
+            </feComponentTransfer>
+            <feBlend in="SourceGraphic" in2="mottle" mode="multiply" result="textured" />
+            <feComposite in="textured" in2="SourceAlpha" operator="in" result="face" />
+            <feGaussianBlur in="SourceAlpha" stdDeviation="5" result="bump" />
+            <feSpecularLighting in="bump" surfaceScale="7" specularConstant="1.15" specularExponent="24" lightingColor="#dceaff" result="spec">
+              <feDistantLight azimuth="235" elevation="36" />
+            </feSpecularLighting>
+            <feComposite in="spec" in2="SourceAlpha" operator="in" result="rim" />
+            <feComposite in="face" in2="rim" operator="arithmetic" k1="0" k2="1" k3="0.6" k4="0" />
+          </filter>
+
           <linearGradient id={`${uid}-sweep`} x1="0" x2="1" y1="0" y2="0">
             <stop offset="0" stopColor="#fff" stopOpacity="0" />
-            <stop offset="0.5" stopColor="#fff" stopOpacity="0.3" />
+            <stop offset="0.5" stopColor="#e8f2ff" stopOpacity="0.38" />
             <stop offset="1" stopColor="#fff" stopOpacity="0" />
           </linearGradient>
-          {/* Blue neon: bright core, a long thin flare, and the edge lit around it. */}
           <radialGradient id={`${uid}-neon-core`}>
             <stop offset="0" stopColor="#ffffff" />
             <stop offset="0.18" stopColor="#bfe6ff" />
@@ -116,48 +139,89 @@ export function HeroButterfly({ intro }: { intro: boolean }) {
         {/* Intro: one blue light ribbon circling the butterfly. */}
         <ellipse className="hm-ribbon" cx="571" cy="380" rx="470" ry="118" pathLength={1} transform="rotate(-7 571 380)" />
 
-        <g className="hm-float">
-          <g className="hm-fill">
-            {wing('l')}
-            <g transform={MIRROR}>{wing('r')}</g>
-          </g>
-          <g clipPath={ref('clip')}>
-            <rect className="hm-sweep" x="-260" y="0" width="260" height="700" fill={ref('sweep')} />
-          </g>
-          <g className="hm-outline">
-            {PIECES.map((p, i) => (
-              <polygon key={`l${i}`} points={p} pathLength={1} />
-            ))}
-            <g transform={MIRROR}>
-              {PIECES.map((p, i) => (
-                <polygon key={`r${i}`} points={p} pathLength={1} />
-              ))}
-            </g>
-          </g>
-          <g className="hm-neons">
-            {neon}
-            <g transform={MIRROR}>{neon}</g>
+        <g className="hm-fill">
+          {sides}
+          <g transform={MIRROR}>{sides}</g>
+          <g filter={ref('metal')}>
+            {faces('l')}
+            <g transform={MIRROR}>{faces('r')}</g>
           </g>
         </g>
+        <g clipPath={ref('clip')}>
+          <rect className="hm-sweep" x="-260" y="0" width="260" height="700" fill={ref('sweep')} />
+        </g>
+        <g className="hm-outline">
+          {PIECES.map((p, i) => (
+            <polygon key={`l${i}`} points={p} pathLength={1} />
+          ))}
+          <g transform={MIRROR}>
+            {PIECES.map((p, i) => (
+              <polygon key={`r${i}`} points={p} pathLength={1} />
+            ))}
+          </g>
+        </g>
+        <g className="hm-neons">
+          {neon}
+          <g transform={MIRROR}>{neon}</g>
+        </g>
       </svg>
-      <div className="hero-floor" />
-      <div className="hero-sparks">
-        {SPARKS.map((s, i) => (
+    </div>
+  );
+}
+
+/* Specks of light across the banner: mostly cool blue-white, some warm orange, a few soft out-of-focus ones. */
+const SPECKS = Array.from({ length: 48 }, (_, i) => {
+  const r = (n: number) => rand(i + 100, n);
+  const bokeh = r(9) < 0.12;
+  return {
+    x: r(1) * 100,
+    y: r(2) * 100,
+    size: bokeh ? 4 + r(3) * 5 : 1.3 + r(3) * 2.4,
+    warm: r(8) < 0.28,
+    bokeh,
+    twinkle: 3.5 + r(4) * 6,
+    drift: 16 + r(5) * 18,
+    delay: -r(6) * 20,
+    dx: (r(7) - 0.5) * 40,
+    dy: -(8 + r(10) * 34),
+    peak: bokeh ? 0.22 + r(11) * 0.22 : 0.6 + r(11) * 0.4,
+  };
+});
+
+/** The banner's backdrop: midnight-blue depth, faint tech lines, a crossing beam of light and drifting specks. */
+export function HeroAtmosphere({ intro }: { intro: boolean }) {
+  return (
+    <div className={`hero-atmos ${intro ? 'intro' : ''}`} aria-hidden="true">
+      <svg className="hero-hud" viewBox="0 0 1000 300" preserveAspectRatio="none">
+        <path d="M560 0 L760 130 L1000 130" />
+        <path d="M640 300 L800 190 L1000 190" />
+        <path d="M0 236 L1000 236" className="hero-hud-horizon" />
+        <path d="M70 0 L70 60 L150 60" />
+        <path d="M880 20 L960 20 L960 70" />
+        <rect x="905" y="96" width="62" height="18" />
+        <rect x="18" y="150" width="46" height="12" />
+      </svg>
+      <div className="hero-beam" />
+      <div className="hero-specks">
+        {SPECKS.map((s, i) => (
           <span
             key={i}
-            className="hero-spark"
+            className={`hero-speck ${s.warm ? 'warm' : ''} ${s.bokeh ? 'bokeh' : ''}`}
             style={{
               ['--x' as string]: `${s.x}%`,
               ['--y' as string]: `${s.y}%`,
               ['--s' as string]: `${s.size}px`,
-              ['--d' as string]: `${s.dur}s`,
+              ['--tw' as string]: `${s.twinkle}s`,
+              ['--dr' as string]: `${s.drift}s`,
               ['--delay' as string]: `${s.delay}s`,
-              ['--drift' as string]: `${s.drift}px`,
+              ['--dx' as string]: `${s.dx}px`,
+              ['--dy' as string]: `${s.dy}px`,
               ['--peak' as string]: s.peak,
             }}
           />
         ))}
       </div>
+      <div className="hero-ground" />
     </div>
   );
 }
