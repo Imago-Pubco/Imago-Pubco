@@ -38,7 +38,7 @@ export const BrandColorsSchema = z.strictObject({
 export const BrandingSchema = z.strictObject({
   /** Big name in the sidebar and on the sign-in page (e.g. PUBCO). */
   appName: z.string().trim().min(1).max(40),
-  /** Small line under it (e.g. Imago · Hub 2.0). */
+  /** Small line under it (e.g. Creating Value for your Brand). */
   tagline: z.string().trim().max(60),
   /** Browser tab title. */
   title: z.string().trim().min(1).max(80),
@@ -56,7 +56,7 @@ export type BrandColors = z.infer<typeof BrandColorsSchema>;
 
 export const DEFAULT_BRANDING: Branding = {
   appName: 'PUBCO',
-  tagline: 'Imago · Hub 2.0',
+  tagline: 'Creating Value for your Brand',
   title: 'Imago · Pubco Hub',
   logo: null,
   logoStyle: 'normal',

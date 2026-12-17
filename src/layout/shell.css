@@ -814,6 +814,24 @@
 .wordmark-text span {
   font-weight: 300;
 }
+/* Pubco's white logo, with the tagline in light grey underneath. */
+.wordmark-pubco {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 7px;
+}
+.wordmark-logo {
+  display: block;
+  width: 156px;
+  height: auto;
+}
+.wordmark-tagline {
+  font-size: 11px;
+  font-weight: 300;
+  letter-spacing: 0.04em;
+  color: #a3a3a3;
+  white-space: nowrap;
+}
 
 /* ---------- Help button in the top bar ("Comment ça marche") ---------- */
 .help-btn {
