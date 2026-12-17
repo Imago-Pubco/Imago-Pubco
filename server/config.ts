@@ -93,6 +93,8 @@ export const config = {
       odataCard: str('BC_ODATA_CUSTOMER_CARD'),
       odataShipTo: str('BC_ODATA_SHIPTO'),
       odataContacts: str('BC_ODATA_CONTACTS'),
+      /** Sales Order page (42): Your Reference and Due Date, which the standard API does not give. */
+      odataSalesOrder: str('BC_ODATA_SALES_ORDER'),
     },
   },
 

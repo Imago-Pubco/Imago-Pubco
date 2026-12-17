@@ -47,7 +47,48 @@ export interface OrderDetail {
   /** Readable names of the payment terms and shipment method, when BC gives them. */
   paymentTerms: string;
   shipmentMethod: string;
+  /** From the Sales Order page (42) web service; null when it is not published (BC_ODATA_SALES_ORDER). */
+  page: { yourReference: string; dueDate: string } | null;
   environment: string;
   /** What could not be read (e.g. shipments refused by the connection), to show instead of an empty table. */
+  warnings: string[];
+}
+
+/* ---------- Ventes → Commandes overview: every open order, its quantities and invoices, plus this month's invoiced orders ---------- */
+
+/** An invoice linked to an order (BC salesInvoices.orderNumber). */
+export interface InvoiceRef {
+  number: string;
+  /** yyyy-mm-dd */
+  date: string;
+  total: number;
+  totalIncl: number;
+  remaining: number;
+  status: string;
+}
+
+/** Where an order stands: invoiced (from this month's invoices), shipped but not all invoiced, partly shipped, or nothing shipped yet. */
+export type OrderState = 'invoiced' | 'toInvoice' | 'partial' | 'open';
+
+export interface OverviewOrder extends OrderRow {
+  state: OrderState;
+  /** Before tax: what is shipped and not invoiced yet, and what is left to ship. */
+  shippedNotInvoiced: number;
+  toShipAmount: number;
+  invoices: InvoiceRef[];
+}
+
+export interface OrdersOverview {
+  /** Open sales orders (BC deletes an order once it is fully shipped and invoiced). */
+  orders: OverviewOrder[];
+  /** Orders invoiced this month, rebuilt from the month's invoices (state 'invoiced'; amounts are the invoices'). */
+  invoicedThisMonth: OverviewOrder[];
+  /** yyyy-mm-dd, first day of the current month. */
+  monthStart: string;
+  loadedAt: string;
+  environment: string;
+  /** More than the limit: the lists are cut. */
+  truncated: boolean;
+  /** What could not be read (e.g. the invoices), shown above the list. */
   warnings: string[];
 }

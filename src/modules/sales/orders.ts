@@ -1,12 +1,13 @@
 /** Ventes → Commandes: Business Central sales orders, live and read only (needs the Imago server). */
 import { API_MODE, api } from '@/data/db';
-import type { OrderDetail, OrderRow } from './orderTypes';
+import type { OrderDetail, OrdersOverview } from './orderTypes';
 
 const needServer = () => new Error('Disponible avec le serveur Imago (Business Central). / Available with the Imago server (Business Central).');
 
-export async function listOrders(q: string, openOnly: boolean, skip = 0, top = 50): Promise<{ rows: OrderRow[]; hasMore: boolean }> {
+/** Every open order with its quantities and invoices, plus this month's invoiced orders (kept 2 minutes on the server). */
+export async function getOverview(fresh = false): Promise<OrdersOverview> {
   if (!API_MODE) throw needServer();
-  return api(`/bc/sales-orders?q=${encodeURIComponent(q)}&open=${openOnly ? 1 : 0}&skip=${skip}&top=${top}`);
+  return api<OrdersOverview>(`/bc/sales-orders/overview${fresh ? '?fresh=1' : ''}`);
 }
 
 export async function getOrder(no: string): Promise<OrderDetail | null> {
@@ -19,9 +20,3 @@ export async function getOrder(no: string): Promise<OrderDetail | null> {
   }
 }
 
-/** Shipping state from the lines: everything shipped, part of it, or nothing yet. */
-export function shipState(o: { fullyShipped: boolean }, lines?: { quantity: number; shipped: number }[]): 'done' | 'partial' | 'open' {
-  if (o.fullyShipped) return 'done';
-  if (lines?.some((l) => l.shipped > 0)) return 'partial';
-  return 'open';
-}

@@ -949,3 +949,23 @@
 .cu-src { font-size: 11px; }
 
 .nowrap { white-space: nowrap; }
+
+/* ---------- Ventes → Commandes ---------- */
+.or-kpis { margin-bottom: 14px; }
+.or-kpis .or-on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.or-rules { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 10px; }
+.or-rule { display: inline-flex; align-items: center; gap: 4px; }
+.or-rule button { all: unset; cursor: pointer; display: inline-flex; opacity: .7; }
+.or-rule button:hover { opacity: 1; }
+.or-rule-out { text-decoration: line-through; text-decoration-thickness: 1px; }
+.or-hint { margin: 0; padding: 10px 14px 0; }
+.or-invs { display: flex; flex-wrap: wrap; gap: 4px; }
+.or-inv { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; font-family: var(--font-mono, monospace); font-size: 12px; padding: 2px 7px; border: 1px solid var(--border); border-radius: 999px; background: var(--bg-elev); white-space: nowrap; }
+.or-inv:hover, .or-inv:focus-visible { border-color: var(--accent); color: var(--accent); }
+.or-menu { position: fixed; z-index: 200; min-width: 240px; max-width: 280px; padding: 6px; background: var(--bg-elev); color: var(--text); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 12px 30px rgba(0, 0, 0, .25); }
+.or-menu-h { padding: 4px 8px 6px; overflow-wrap: anywhere; }
+.or-menu button { all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 8px; padding: 7px 8px; border-radius: 6px; cursor: pointer; font-size: 13px; }
+.or-menu button:hover, .or-menu button:focus-visible { background: var(--bg-sunken); }
+.spin { animation: or-spin 1s linear infinite; }
+@keyframes or-spin { to { transform: rotate(360deg); } }
+.sl-sort { text-transform: inherit; letter-spacing: inherit; color: inherit; }

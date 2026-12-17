@@ -16,7 +16,7 @@
  */
 import { config } from './config.ts';
 import { HttpError, msFetch, type MsAuth } from './ms.ts';
-import type { OrderDetail, OrderLine, OrderRow } from '../src/modules/sales/orderTypes.ts';
+import type { InvoiceRef, OrderDetail, OrderLine, OrderRow, OrdersOverview, OverviewOrder } from '../src/modules/sales/orderTypes.ts';
 import { blockedValue, DOC_TYPES, type CustomerCard, type CustomerRow, type DocDetail, type DocRow, type DocType, type InvoiceLite, type ProbeLine, type ProbeResult, type Rec, type Section, type SectionState } from '../src/modules/sales/customerTypes.ts';
 
 const SCOPE = 'https://api.businesscentral.dynamics.com/.default';
@@ -336,27 +336,91 @@ const toOrderRow = (o: Rec): OrderRow => ({
   currency: t0(o.currencyCode) || config.bc.localCurrency,
 });
 
-/**
- * Sales orders, newest first. Search: order number or customer PO (starts with), customer name (contains) or customer
- * number (starts with), each letter-case variant its own request (BC refuses "or" across fields), merged.
- */
-export async function listOrders(q: string, openOnly: boolean, skip: number, top: number): Promise<{ rows: OrderRow[]; hasMore: boolean }> {
-  assertCustomers();
-  const open = openOnly ? 'fullyShipped eq false' : '';
-  const url = (filter: string, n: number, sk = 0) =>
-    `${apiRoot()}/salesOrders?$orderby=orderDate desc,number desc&$top=${n}${sk ? `&$skip=${sk}` : ''}${filter ? `&$filter=${encodeURIComponent(filter)}` : ''}`;
-  const s = q.trim();
-  if (!s) {
-    const v = (await bcGet<{ value: Rec[] }>(url(open, top + 1, skip))).value;
-    return { rows: v.slice(0, top).map(toOrderRow), hasMore: v.length > top };
+/** Follows BC's paging (@odata.nextLink) up to `max` records. */
+async function bcGetAll(url: string, max: number): Promise<{ rows: Rec[]; truncated: boolean }> {
+  const rows: Rec[] = [];
+  let next: string | undefined = url;
+  while (next && rows.length < max) {
+    const page: { value: Rec[]; '@odata.nextLink'?: string } = await bcGet(next);
+    rows.push(...page.value);
+    next = page['@odata.nextLink'];
   }
-  const clauses = caseVariants(s).flatMap((v) => [`startswith(number,${lit(v)})`, `startswith(externalDocumentNumber,${lit(v)})`, `contains(customerName,${lit(v)})`, `startswith(customerNumber,${lit(v)})`]);
-  const want = Math.min(skip + top + 1, 1000);
-  const lists = await Promise.all([...new Set(clauses)].map(async (c) => (await bcGet<{ value: Rec[] }>(url(open ? `${c} and ${open}` : c, want))).value));
-  const byNo = new Map<string, OrderRow>();
-  for (const o of lists.flat()) if (!byNo.has(t0(o.number))) byNo.set(t0(o.number), toOrderRow(o));
-  const all = [...byNo.values()].sort((a, b) => b.orderDate.localeCompare(a.orderDate) || b.number.localeCompare(a.number, undefined, { numeric: true }));
-  return { rows: all.slice(skip, skip + top), hasMore: all.length > skip + top };
+  return { rows: rows.slice(0, max), truncated: !!next || rows.length > max };
+}
+
+const ORDER_MAX = 5000;
+let overviewCache: { at: number; data: OrdersOverview } | null = null;
+let overviewRun: Promise<OrdersOverview> | null = null;
+
+/**
+ * Ventes → Commandes: every open sales order with its line quantities (shipped, invoiced), the invoices linked to each,
+ * and the orders invoiced this month (BC deletes a fully shipped and invoiced order, so those come from the invoices).
+ * Kept 2 minutes so the tiles, filters and sorting do not re-read BC on each click; `fresh` reads again.
+ */
+export function ordersOverview(fresh = false): Promise<OrdersOverview> {
+  assertCustomers();
+  if (!fresh && overviewCache && Date.now() - overviewCache.at < 120_000) return Promise.resolve(overviewCache.data);
+  if (!overviewRun) {
+    overviewRun = readOverview()
+      .then((data) => { overviewCache = { at: Date.now(), data }; return data; })
+      .finally(() => { overviewRun = null; });
+  }
+  return overviewRun;
+}
+
+async function readOverview(): Promise<OrdersOverview> {
+  const now = new Date();
+  const monthStart = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
+  const lineSel = 'lineType,quantity,shippedQuantity,invoicedQuantity,unitPrice,discountPercent';
+  const orderSel = 'number,orderDate,requestedDeliveryDate,customerNumber,customerName,externalDocumentNumber,salesperson,status,fullyShipped,totalAmountExcludingTax,totalAmountIncludingTax,currencyCode';
+  const orders = await bcGetAll(`${apiRoot()}/salesOrders?$select=${orderSel}&$expand=salesOrderLines($select=${lineSel})&$orderby=orderDate desc,number desc`, ORDER_MAX);
+  // Invoices that belong to an order, from the oldest open order (or the start of the month) on.
+  const oldest = orders.rows.reduce((m, o) => (t0(o.orderDate) && t0(o.orderDate) < m ? t0(o.orderDate) : m), monthStart);
+  const invSel = 'number,invoiceDate,orderNumber,customerNumber,customerName,salesperson,externalDocumentNumber,totalAmountExcludingTax,totalAmountIncludingTax,remainingAmount,status,currencyCode';
+  const warnings: string[] = [];
+  const invoices = await bcGetAll(`${apiRoot()}/salesInvoices?$select=${invSel}&$filter=${encodeURIComponent(`invoiceDate ge ${oldest} and orderNumber ne ''`)}&$orderby=invoiceDate desc`, ORDER_MAX * 2)
+    .catch((e: unknown) => { warnings.push(`Factures / Invoices: ${e instanceof Error ? e.message : String(e)}`); return { rows: [] as Rec[], truncated: false }; });
+
+  const ref = (i: Rec): InvoiceRef => ({ number: t0(i.number), date: t0(i.invoiceDate), total: n0(i.totalAmountExcludingTax), totalIncl: n0(i.totalAmountIncludingTax), remaining: n0(i.remainingAmount), status: t0(i.status) });
+  const byOrder = new Map<string, Rec[]>();
+  for (const i of invoices.rows) {
+    const k = t0(i.orderNumber);
+    if (k) byOrder.set(k, [...(byOrder.get(k) ?? []), i]);
+  }
+
+  const open: OverviewOrder[] = orders.rows.map((o) => {
+    const lines = (Array.isArray(o.salesOrderLines) ? (o.salesOrderLines as Rec[]) : []).filter((l) => t0(l.lineType) !== 'Comment');
+    const price = (l: Rec) => n0(l.unitPrice) * (1 - n0(l.discountPercent) / 100);
+    const shippedNotInvoiced = lines.reduce((sum, l) => sum + Math.max(0, n0(l.shippedQuantity) - n0(l.invoicedQuantity)) * price(l), 0);
+    const toShipAmount = lines.reduce((sum, l) => sum + Math.max(0, n0(l.quantity) - n0(l.shippedQuantity)) * price(l), 0);
+    const anyShippedNotInvoiced = lines.some((l) => n0(l.shippedQuantity) - n0(l.invoicedQuantity) > 1e-6);
+    const anyShipped = lines.some((l) => n0(l.shippedQuantity) > 0);
+    const row = toOrderRow(o);
+    const state: OverviewOrder['state'] = anyShippedNotInvoiced || (row.fullyShipped && lines.length > 0) ? 'toInvoice' : anyShipped ? 'partial' : 'open';
+    return { ...row, state, shippedNotInvoiced: Math.round(shippedNotInvoiced * 100) / 100, toShipAmount: Math.round(toShipAmount * 100) / 100, invoices: (byOrder.get(row.number) ?? []).map(ref) };
+  });
+
+  // This month's invoices, one row per order.
+  const month = new Map<string, OverviewOrder>();
+  for (const i of invoices.rows.filter((x) => t0(x.invoiceDate) >= monthStart)) {
+    const k = t0(i.orderNumber);
+    const cur = month.get(k);
+    if (cur) {
+      cur.total += n0(i.totalAmountExcludingTax);
+      cur.totalIncl += n0(i.totalAmountIncludingTax);
+      cur.invoices.push(ref(i));
+      continue;
+    }
+    const still = open.find((o) => o.number === k);
+    month.set(k, {
+      number: k, orderDate: still?.orderDate ?? '', requestedDeliveryDate: still?.requestedDeliveryDate ?? '', customerNumber: t0(i.customerNumber), customerName: t0(i.customerName),
+      externalDocumentNumber: t0(i.externalDocumentNumber), salesperson: t0(i.salesperson), status: t0(i.status), fullyShipped: true,
+      total: n0(i.totalAmountExcludingTax), totalIncl: n0(i.totalAmountIncludingTax), currency: t0(i.currencyCode) || config.bc.localCurrency,
+      state: 'invoiced', shippedNotInvoiced: 0, toShipAmount: 0, invoices: [ref(i)],
+    });
+  }
+
+  return { orders: open, invoicedThisMonth: [...month.values()], monthStart, loadedAt: new Date().toISOString(), environment: config.bc.environment, truncated: orders.truncated || invoices.truncated, warnings };
 }
 
 /** One order with its lines, shipments and invoices. Each related read may fail on its own without hiding the order. */
@@ -380,11 +444,17 @@ export async function getOrder(no: string): Promise<OrderDetail | null> {
   };
   const byOrder = encodeURIComponent(`orderNumber eq ${lit(no.trim())}`);
   const guid = (v: unknown) => (typeof v === 'string' && v && v !== '00000000-0000-0000-0000-000000000000' ? v : '');
-  const [shipments, invoices, terms, method] = await Promise.all([
+  const pageSvc = config.bc.customers.odataSalesOrder;
+  const [shipments, invoices, terms, method, page] = await Promise.all([
     tryRead('Livraisons / Shipments', async () => (await bcGet<{ value: Rec[] }>(`${apiRoot()}/salesShipments?$filter=${byOrder}&$orderby=postingDate desc`)).value, [] as Rec[]),
     tryRead('Factures / Invoices', async () => (await bcGet<{ value: Rec[] }>(`${apiRoot()}/salesInvoices?$filter=${byOrder}&$orderby=invoiceDate desc`)).value, [] as Rec[]),
     guid(o.paymentTermsId) ? tryRead('Conditions de paiement', async () => t0((await bcGet<Rec>(`${apiRoot()}/paymentTerms(${guid(o.paymentTermsId)})`)).displayName), '') : Promise.resolve(''),
     guid(o.shipmentMethodId) ? tryRead('Mode d’expédition', async () => t0((await bcGet<Rec>(`${apiRoot()}/shipmentMethods(${guid(o.shipmentMethodId)})`)).displayName), '') : Promise.resolve(''),
+    // Your Reference and Due Date are only on the Sales Order page (42), when it is published as a web service.
+    pageSvc ? tryRead('Commande vente (page 42)', async () => {
+      const p = (await odataList(pageSvc, `No eq ${lit(no.trim())}`))[0] ?? {};
+      return { yourReference: t0(p.Your_Reference), dueDate: t0(p.Due_Date).replace(/^0001-01-01$/, '') };
+    }, { yourReference: '', dueDate: '' }) : Promise.resolve(null),
   ]);
-  return { row: toOrderRow(o), header, lines, shipments, invoices, paymentTerms: terms, shipmentMethod: method, environment: config.bc.environment, warnings };
+  return { row: toOrderRow(o), header, lines, shipments, invoices, paymentTerms: terms, shipmentMethod: method, page, environment: config.bc.environment, warnings };
 }

@@ -1094,11 +1094,10 @@ export function apiRouter() {
   }));
   // Ventes → Commandes: Business Central sales orders with their lines, shipments and invoices. GET only.
   const ordersRead: Check = any('sales.orders', 'dev.bctest');
-  r.get('/bc/sales-orders', wrap(async (req, res) => {
+  // Declared before :no so that "overview" is not read as an order number.
+  r.get('/bc/sales-orders/overview', wrap(async (req, res) => {
     if (!ordersRead(me(req))) return forbid(res);
-    const top = Math.min(Math.max(Number(req.query.top) || 50, 1), 200);
-    const skip = Math.max(Number(req.query.skip) || 0, 0);
-    res.json(await bcCustomers.listOrders(String(req.query.q ?? ''), req.query.open === '1', skip, top));
+    res.json(await bcCustomers.ordersOverview(req.query.fresh === '1'));
   }));
   r.get('/bc/sales-orders/:no', wrap(async (req, res) => {
     if (!ordersRead(me(req))) return forbid(res);

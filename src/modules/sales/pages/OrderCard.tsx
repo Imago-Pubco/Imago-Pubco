@@ -64,6 +64,7 @@ export function OrderCard() {
 
   const { row, header: h, lines } = order;
   const money = (v: unknown) => (typeof v === 'number' ? fmtMoney(v, row.currency) : '');
+  const notPublished = <span className="faint" title={t('Publiez la page Commande vente (42) comme service web dans Business Central et indiquez son nom dans BC_ODATA_SALES_ORDER.', 'Publish the Sales Order page (42) as a web service in Business Central and put its name in BC_ODATA_SALES_ORDER.')}>{t('page 42 non publiée', 'page 42 not published')}</span>;
   const items = lines.filter((l) => l.lineType !== 'Comment');
   const toShip = items.reduce((n, l) => n + Math.max(0, l.quantity - l.shipped), 0);
   const partial = !row.fullyShipped && items.some((l) => l.shipped > 0);
@@ -95,7 +96,6 @@ export function OrderCard() {
         <Block title={t('Client', 'Customer')}>
           <Fields items={[
             [t('Client', 'Customer'), <Link key="c" to={`/sales/customers/${encodeURIComponent(row.customerNumber)}`}>{row.customerNumber} — {row.customerName}</Link>],
-            [t('Bon de commande du client', 'Customer PO'), row.externalDocumentNumber],
             [t('Adresse', 'Address'), addr(h, 'sellTo')],
             [t('Facturer à', 'Bill to'), s(h.billToName) !== row.customerName ? s(h.billToName) : ''],
             [t('Téléphone', 'Phone'), s(h.phoneNumber)],
@@ -112,8 +112,11 @@ export function OrderCard() {
             [t('Quantité restant à livrer', 'Quantity left to ship'), toShip ? fmtNum(toShip, 2) : t('Rien', 'Nothing')],
           ]} />
         </Block>
-        <Block title={t('Conditions et totaux', 'Terms and totals')}>
+        <Block title={t('Détail', 'Details')}>
           <Fields items={[
+            [t('No document externe', 'External document no.'), row.externalDocumentNumber || '—'],
+            [t('Votre référence', 'Your reference'), order.page ? order.page.yourReference || '—' : notPublished],
+            [t('Date d’échéance', 'Due date'), order.page ? order.page.dueDate || '—' : notPublished],
             [t('Date de commande', 'Order date'), row.orderDate],
             [t('Représentant', 'Salesperson'), row.salesperson],
             [t('Conditions de paiement', 'Payment terms'), order.paymentTerms],
