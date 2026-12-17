@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Plus, Pencil, Trash2, Layers, CloudDownload, RotateCcw } from 'lucide-react';
 import { useAuth } from '@/auth/AuthContext';
 import { API_MODE, uid, useCollection } from '@/data/db';
@@ -26,6 +27,15 @@ export function Materials() {
   const toast = useToast();
   const { rows } = useCollection(materials);
   const [edit, setEdit] = useState<Material | null>(null);
+  // Database › BC inventory sends the material to edit here (a new one is only saved when the form is saved).
+  const loc = useLocation();
+  const nav = useNavigate();
+  useEffect(() => {
+    const m = (loc.state as { editMaterial?: Material } | null)?.editMaterial;
+    if (!m) return;
+    setEdit(m);
+    nav(loc.pathname, { replace: true, state: null });
+  }, [loc.state, loc.pathname, nav]);
   const manage = can('estimating.catalog');
   const [importing, setImporting] = useState(false);
   const stamp = rows.map((r) => r.bc?.syncedAt ?? '').sort().pop();

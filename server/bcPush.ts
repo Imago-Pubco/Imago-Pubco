@@ -43,6 +43,11 @@ export interface PushResult extends PushPlan {
   ok: boolean;
   bcNo?: string;
   error?: string;
+  /** The name went through but BC refused the cost: the item already has ledger entries (BC's own rule). */
+  costLocked?: boolean;
+  /** With costLocked: the cost Imago holds and the cost BC keeps. */
+  imagoCost?: number;
+  bcCost?: number;
 }
 
 /** Whether pushing is possible at all, and why not. */
@@ -82,6 +87,8 @@ interface Planned extends PushPlan {
   bcId?: string;
   bcNo?: string;
   vendorNo?: string;
+  /** Unit cost BC holds today (items). */
+  bcCost?: number;
   order?: NonNullable<Awaited<ReturnType<typeof findSalesOrderByCustomerPo>>>;
 }
 
@@ -95,18 +102,38 @@ async function planItem(id: string, label: string, w: ItemWish): Promise<Planned
     return { id, label, action: 'create', changes, wish: w };
   }
   const changes = diffFields({ displayName: cur.displayName, unitCost: cur.unitCost }, { displayName: w.name, unitCost: w.cost }, { displayName: 'Name', unitCost: 'Unit cost' });
-  return { id, label, action: changes.length ? 'update' : 'none', changes, wish: w, bcId: String(cur.id) };
+  return { id, label, action: changes.length ? 'update' : 'none', changes, wish: w, bcId: String(cur.id), bcCost: typeof cur.unitCost === 'number' ? cur.unitCost : undefined };
 }
 
-async function applyItem(p: Planned): Promise<string> {
+/** BC refuses to change the Unit Cost of an item that already has ledger entries (its costing is driven by those entries). */
+export const isCostLocked = (e: unknown) => {
+  const text = e instanceof HttpError ? `${e.message} ${e.body}` : e instanceof Error ? e.message : String(e);
+  return /ledger entr/i.test(text) && /unit cost/i.test(text);
+};
+
+async function applyItem(p: Planned): Promise<{ no: string; costLocked: boolean }> {
   const w = p.wish as ItemWish;
   const body = { displayName: w.name, ...(w.cost !== undefined ? { unitCost: w.cost } : {}) };
   if (p.action === 'create') {
     const r = await bcSend<{ number: string }>('POST', `${bcCompany()}/items`, { number: w.number, type: 'Inventory', ...body });
-    return r.number ?? w.number;
+    return { no: r.number ?? w.number, costLocked: false };
   }
-  await bcSend('PATCH', `${bcCompany()}/items(${p.bcId})`, body);
-  return w.number;
+  const costLocked = await patchItem(bcSend, `${bcCompany()}/items(${p.bcId})`, w.name, w.cost);
+  return { no: w.number, costLocked };
+}
+
+/**
+ * Updates an item. If BC refuses the cost (ledger entries), the name alone is sent and true is returned; any other error stays an error.
+ */
+export async function patchItem(send: (method: 'PATCH', url: string, body: unknown) => Promise<unknown>, url: string, name: string, cost?: number): Promise<boolean> {
+  try {
+    await send('PATCH', url, { displayName: name, ...(cost !== undefined ? { unitCost: cost } : {}) });
+    return false;
+  } catch (e) {
+    if (cost === undefined || !isCostLocked(e)) throw e;
+    await send('PATCH', url, { displayName: name });
+    return true;
+  }
 }
 
 /* ---------- customers: Imago clients ---------- */
@@ -292,16 +319,23 @@ export async function apply(kind: PushKind, ids: string[], userId: string): Prom
     }
     try {
       let bcNo = '';
+      let locked: Pick<PushResult, 'costLocked' | 'imagoCost' | 'bcCost'> | undefined;
       if (kind === 'materials' || kind === 'products') {
-        bcNo = await applyItem(plan);
+        const done = await applyItem(plan);
+        bcNo = done.no;
         const t = now();
         if (kind === 'materials') {
           const m = (await db.getDoc<Material>('est.materials', id))!;
           const w = materialWish(m);
-          await db.updateDoc<Material>('est.materials', id, { bcNo, bcCategory: m.bcCategory ?? '', bcUnitCost: w.cost ?? m.bcUnitCost, bc: { name: m.name, unitCost: w.cost ?? m.bcUnitCost ?? 0, syncedAt: t } });
+          // Cost locked: the Imago cost stays as an override and BC keeps its own, so the row still reads "Imago-override".
+          const synced = done.costLocked ? (plan.bcCost ?? m.bc?.unitCost ?? 0) : (w.cost ?? m.bcUnitCost ?? 0);
+          await db.updateDoc<Material>('est.materials', id, { bcNo, bcCategory: m.bcCategory ?? '', bcUnitCost: w.cost ?? m.bcUnitCost, bc: { name: m.name, unitCost: synced, syncedAt: t } });
+          if (done.costLocked) locked = { costLocked: true, imagoCost: w.cost, bcCost: plan.bcCost };
         } else {
           const p = (await db.getDoc<ProductDef>('est.products', id))!;
-          await db.updateDoc<ProductDef>('est.products', id, { bcNo, bcCategory: p.bcCategory ?? '', bc: { description: p.description, unitCost: p.unitCost, syncedAt: t } });
+          const synced = done.costLocked ? (plan.bcCost ?? p.bc?.unitCost ?? 0) : p.unitCost;
+          await db.updateDoc<ProductDef>('est.products', id, { bcNo, bcCategory: p.bcCategory ?? '', bc: { description: p.description, unitCost: synced, syncedAt: t } });
+          if (done.costLocked) locked = { costLocked: true, imagoCost: p.unitCost, bcCost: plan.bcCost };
         }
       } else if (kind === 'customers') {
         const c = (await db.getDoc<EstClient>('est.clients', id))!;
@@ -332,8 +366,8 @@ export async function apply(kind: PushKind, ids: string[], userId: string): Prom
         });
         broadcast('acc.pos');
       }
-      await audit(userId, kind, `${plan.action} ${base.label} -> ${bcNo} (${config.bc.environment})`);
-      results.push({ ...base, ok: true, bcNo });
+      await audit(userId, kind, `${plan.action} ${base.label} -> ${bcNo} (${config.bc.environment})${locked ? ' [name only: BC refused the cost, the item has ledger entries]' : ''}`);
+      results.push({ ...base, ok: true, bcNo, ...locked });
     } catch (e) {
       const error = e instanceof Error ? e.message : String(e);
       await audit(userId, kind, `FAILED ${plan.action} ${base.label}: ${error}`);

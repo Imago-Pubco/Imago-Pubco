@@ -1243,3 +1243,18 @@ textarea.qh-input { height: auto; padding: 8px 10px; resize: vertical; line-heig
 
 /* Base de données: ten tabs and counting, so they wrap onto a second line instead of hiding behind a scroll. */
 .est-tabs.db-tabs { flex-wrap: wrap; overflow: visible; row-gap: 2px; }
+
+/* ---- material picker: Imago materials + Business Central inventory ---- */
+.mp-btn { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; text-align: left; cursor: pointer; }
+.mp-cur { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mp-pop { position: fixed; z-index: 150; max-height: min(420px, 60vh); overflow: auto; padding: 8px; background: var(--bg-elev); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow); }
+.mp-search { display: flex; align-items: center; gap: 8px; padding: 0 4px 8px; position: sticky; top: -8px; background: var(--bg-elev); z-index: 1; }
+.mp-search .input { flex: 1; }
+.mp-group { display: flex; align-items: center; gap: 6px; padding: 10px 8px 4px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); }
+.mp-opt { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 12px; padding: 7px 8px; border: 0; border-radius: 8px; background: none; color: var(--text); text-align: left; font: inherit; font-size: 13px; cursor: pointer; }
+.mp-opt:hover:not(:disabled), .mp-opt:focus-visible { background: var(--accent-soft); outline: none; }
+.mp-opt[aria-selected='true'] { background: var(--accent-soft); font-weight: 600; }
+.mp-opt:disabled { opacity: .5; cursor: not-allowed; }
+.mp-meta { display: inline-flex; align-items: center; gap: 8px; flex: none; font-size: 12px; color: var(--text-2); }
+.mp-none { padding: 6px 8px; font-size: 12px; color: var(--text-3); }
+.mp-warn { color: #b45309; }

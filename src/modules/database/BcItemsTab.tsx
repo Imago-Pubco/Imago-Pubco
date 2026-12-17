@@ -1,7 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { Lock, Search, Warehouse } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { Lock, Pencil, Search, Warehouse } from 'lucide-react';
+import { useAuth } from '@/auth/AuthContext';
+import { uid, useCollection } from '@/data/db';
 import { useI18n } from '@/i18n';
 import { Empty, Modal } from '@/components/ui';
+import { materials } from '../estimating/stores';
+import type { Material } from '../estimating/types';
 import { BC_LIVE_ENV, IS_DEMO } from '../sales/customers';
 import { getBcItem, listBcItemCategories, listBcItems } from './bcItems';
 import type { BcItemCategory, BcItemFilters, BcItemRow } from './bcItemTypes';
@@ -9,11 +14,31 @@ import type { BcItemCategory, BcItemFilters, BcItemRow } from './bcItemTypes';
 type TypeFilter = NonNullable<BcItemFilters['type']>;
 
 /**
+ * The Imago material that stands for a BC item: the one already linked to it, or a new one made from the item (not saved
+ * until the form is saved). Nothing is written to Business Central: the cost per m² and the sheet size are set in Imago.
+ */
+function materialFor(r: BcItemRow, existing: Material[]): Material {
+  const linked = existing.find((m) => m.bcNo === r.number);
+  if (linked) return linked;
+  const unitCost = r.unitCost ?? 0;
+  return {
+    id: uid('mat_'), code: r.number, name: r.name, category: 'carton', caliper: '', costPerM2: 0,
+    bcNo: r.number, bcCategory: r.category, bcUnitCost: unitCost, bc: { name: r.name, unitCost, syncedAt: new Date().toISOString() },
+  };
+}
+
+/**
  * Base de données → Inventaire BC: the Business Central items with their stock, to look at only.
  * Search by number or description, filter by type, category, stock; click a row for every field BC gives.
  */
 export function BcItemsTab() {
   const { t, fmtMoney, fmtNum } = useI18n();
+  const { can } = useAuth();
+  const nav = useNavigate();
+  const { rows: mats } = useCollection(materials);
+  const canEdit = can('estimating.catalog');
+  const linkedNos = new Set(mats.filter((m) => m.bcNo).map((m) => m.bcNo));
+  const editMaterial = (r: BcItemRow) => nav('/estimating/materials', { state: { editMaterial: materialFor(r, mats) } });
   const [q, setQ] = useState('');
   const [type, setType] = useState<TypeFilter>('');
   const [category, setCategory] = useState('');
@@ -129,6 +154,7 @@ export function BcItemsTab() {
                   <th className="num">{t('En stock', 'In stock')}</th>
                   <th className="num">{t('Coût unitaire', 'Unit cost')}</th>
                   <th className="num">{t('Prix unitaire', 'Unit price')}</th>
+                  {canEdit && <th aria-label={t('Actions', 'Actions')} />}
                 </tr>
               </thead>
               <tbody>
@@ -138,6 +164,7 @@ export function BcItemsTab() {
                     <td>
                       {r.name}
                       {r.blocked && <span className="badge badge-warn" style={{ marginLeft: 8 }}>{t('Bloqué', 'Blocked')}</span>}
+                      {linkedNos.has(r.number) && <span className="badge" style={{ marginLeft: 8 }} title={t('Cet article a un matériau dans Estimation › Matériaux et tarifs', 'This item has a material in Estimating › Materials & rates')}>{t('Matériau Imago', 'Imago material')}</span>}
                     </td>
                     <td>{typeLabel(r.type)}</td>
                     <td>{r.category || '—'}</td>
@@ -145,6 +172,13 @@ export function BcItemsTab() {
                     <td className="num">{stockCell(r)}</td>
                     <td className="num">{money(r.unitCost)}</td>
                     <td className="num">{money(r.unitPrice)}</td>
+                    {canEdit && (
+                      <td className="num" onClick={(e) => e.stopPropagation()}>
+                        <button className="btn btn-sm" onClick={() => editMaterial(r)} title={linkedNos.has(r.number) ? t('Modifier le matériau Imago lié à cet article', 'Edit the Imago material linked to this item') : t('Créer le matériau Imago de cet article et le modifier', 'Create the Imago material for this item and edit it')}>
+                          <Pencil size={14} aria-hidden="true" /> {t('Modifier', 'Edit')}
+                        </button>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -166,13 +200,13 @@ export function BcItemsTab() {
         )}
       </div>
 
-      {open && <ItemSheet row={open} onClose={() => setOpen(null)} />}
+      {open && <ItemSheet row={open} onClose={() => setOpen(null)} onEdit={canEdit ? () => editMaterial(open) : undefined} linked={linkedNos.has(open.number)} />}
     </>
   );
 }
 
 /** Every field Business Central gives for the item, read when the sheet opens. */
-function ItemSheet({ row, onClose }: { row: BcItemRow; onClose: () => void }) {
+function ItemSheet({ row, onClose, onEdit, linked }: { row: BcItemRow; onClose: () => void; onEdit?: () => void; linked: boolean }) {
   const { t } = useI18n();
   const [rec, setRec] = useState<Record<string, unknown> | null | undefined>(undefined);
   const [err, setErr] = useState('');
@@ -182,9 +216,24 @@ function ItemSheet({ row, onClose }: { row: BcItemRow; onClose: () => void }) {
   const fields = rec ? Object.entries(rec).filter(([k, v]) => !k.startsWith('@') && typeof v !== 'object' && v !== '' && v !== null) : [];
   const show = (v: unknown) => (typeof v === 'boolean' ? (v ? t('Oui', 'Yes') : t('Non', 'No')) : String(v));
   return (
-    <Modal open onClose={onClose} title={`${row.number} — ${row.name}`} large>
+    <Modal
+      open
+      onClose={onClose}
+      title={`${row.number} — ${row.name}`}
+      large
+      footer={
+        <>
+          <button className="btn" onClick={onClose}>{t('Fermer', 'Close')}</button>
+          {onEdit && (
+            <button className="btn btn-primary" onClick={onEdit}>
+              <Pencil size={14} aria-hidden="true" /> {linked ? t('Modifier le matériau', 'Edit the material') : t('Créer le matériau', 'Create the material')}
+            </button>
+          )}
+        </>
+      }
+    >
       <p className="small muted" style={{ marginTop: 0 }}>
-        <Lock size={12} aria-hidden="true" /> {t('Lecture seule : tous les champs viennent de Business Central. Pour les changer, passez par Business Central.', 'Read only: every field comes from Business Central. To change them, use Business Central.')}
+        <Lock size={12} aria-hidden="true" /> {t('Lecture seule : tous les champs viennent de Business Central. « Modifier » règle le matériau dans Imago (format de feuille, coût au m²), sans rien écrire dans Business Central.', 'Read only: every field comes from Business Central. “Edit” sets the material in Imago (sheet size, cost per m²) and writes nothing to Business Central.')}
       </p>
       {err ? (
         <p role="alert">{err}</p>

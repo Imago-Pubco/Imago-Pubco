@@ -1,16 +1,19 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Upload } from 'lucide-react';
+import { AlertTriangle, RotateCcw, Upload } from 'lucide-react';
 import { useAuth } from '@/auth/AuthContext';
 import { API_MODE, api } from '@/data/db';
 import { useI18n } from '@/i18n';
 import { Modal, useToast } from '@/components/ui';
+import { estProducts, materials } from './stores';
+import { restoreFromBc } from './bcMaterials';
+import { restoreProduct } from './bcProducts';
 
 export type PushKind = 'materials' | 'products' | 'customers' | 'purchaseInvoices' | 'salesInvoices';
 
 interface Candidate { id: string; label: string; detail: string }
 interface Change { field: string; from: string; to: string }
 interface Plan { id: string; label: string; action: 'create' | 'update' | 'none' | 'blocked'; changes: Change[]; note?: string }
-interface Result extends Plan { ok: boolean; bcNo?: string; error?: string }
+interface Result extends Plan { ok: boolean; bcNo?: string; error?: string; costLocked?: boolean; imagoCost?: number; bcCost?: number }
 interface Status { enabled: boolean; configured: boolean; writeEnabled: boolean; environment: string; canPush: boolean }
 
 const KIND: Record<PushKind, { fr: string; en: string }> = {
@@ -53,6 +56,8 @@ function PushDialog({ kinds, onClose }: { kinds: PushKind[]; onClose: () => void
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  // Rows whose cost BC refused and that the person already settled (kept Imago's cost, or took BC's).
+  const [settled, setSettled] = useState<Record<string, 'imago' | 'bc'>>({});
 
   useEffect(() => {
     api<Status>('/bc/push/status').then(setStatus).catch((e: Error) => setError(e.message));
@@ -91,6 +96,24 @@ function PushDialog({ kinds, onClose }: { kinds: PushKind[]; onClose: () => void
   };
 
   const writable = (plans ?? []).filter((p) => p.action === 'create' || p.action === 'update');
+  const locked = (results ?? []).filter((r) => r.costLocked);
+  const open_ = locked.filter((r) => !settled[r.id]);
+  const money = (n?: number) => (n === undefined ? '—' : n.toLocaleString(undefined, { style: 'currency', currency: 'CAD' }));
+  /** Takes BC's cost back into Imago for these rows (the Imago override is dropped). */
+  const takeBc = async (rows: Result[]) => {
+    for (const r of rows) {
+      if (kind === 'materials') {
+        const m = await materials.get(r.id);
+        if (m) await materials.update(r.id, restoreFromBc(m));
+      } else if (kind === 'products') {
+        const p = await estProducts.get(r.id);
+        if (p) await estProducts.update(r.id, restoreProduct(p));
+      }
+    }
+    setSettled((s) => ({ ...s, ...Object.fromEntries(rows.map((r) => [r.id, 'bc' as const])) }));
+    toast(t(`Coût de BC repris pour ${rows.length} article(s)`, `BC cost taken back for ${rows.length} item(s)`));
+  };
+  const keepImago = (rows: Result[]) => setSettled((s) => ({ ...s, ...Object.fromEntries(rows.map((r) => [r.id, 'imago' as const])) }));
   const actionLabel = (a: Plan['action']) => (a === 'create' ? t('Créer', 'Create') : a === 'update' ? t('Modifier', 'Update') : a === 'none' ? t('Déjà à jour', 'Up to date') : t('Bloqué', 'Blocked'));
   const off = status && !status.writeEnabled;
 
@@ -133,6 +156,7 @@ function PushDialog({ kinds, onClose }: { kinds: PushKind[]; onClose: () => void
       {error && <p style={{ color: 'var(--err, #c0392b)' }}>{error}</p>}
 
       {results ? (
+        <>
         <table className="table">
           <thead><tr><th>{t('Enregistrement', 'Record')}</th><th>{t('Action', 'Action')}</th><th>{t('Résultat', 'Result')}</th></tr></thead>
           <tbody>
@@ -140,11 +164,49 @@ function PushDialog({ kinds, onClose }: { kinds: PushKind[]; onClose: () => void
               <tr key={r.id}>
                 <td>{r.label}</td>
                 <td>{actionLabel(r.action)}</td>
-                <td>{r.ok ? <span className="badge badge-ok">{r.bcNo ?? 'OK'}</span> : <span className="badge badge-err" title={r.error}>{r.error ?? r.note ?? 'Error'}</span>}</td>
+                <td>
+                  {r.costLocked ? (
+                    <>
+                      <span className="badge badge-ok">{r.bcNo ?? 'OK'}</span>{' '}
+                      <span className="badge badge-warn" title={t('Business Central refuse de changer le coût d’un article qui a des mouvements.', 'Business Central will not change the cost of an item that has ledger entries.')}>
+                        <AlertTriangle size={12} aria-hidden="true" /> {t('Nom envoyé · coût non modifié', 'Name sent · cost not changed')}
+                      </span>
+                      <div className="small muted">
+                        {t('Coût Imago', 'Imago cost')} {money(r.imagoCost)} · {t('Coût BC', 'BC cost')} {money(r.bcCost)}
+                        {settled[r.id] && <> — <strong>{settled[r.id] === 'bc' ? t('coût de BC repris', 'BC cost taken back') : t('coût Imago gardé', 'Imago cost kept')}</strong></>}
+                      </div>
+                      {!settled[r.id] && (
+                        <div className="row" style={{ gap: 6, marginTop: 4 }}>
+                          <button className="btn btn-sm" onClick={() => keepImago([r])}>{t('Garder le coût Imago', 'Keep the Imago cost')}</button>
+                          <button className="btn btn-sm" onClick={() => void takeBc([r])}><RotateCcw size={13} aria-hidden="true" /> {t('Reprendre celui de BC', 'Take the BC cost')}</button>
+                        </div>
+                      )}
+                    </>
+                  ) : r.ok ? <span className="badge badge-ok">{r.bcNo ?? 'OK'}</span> : <span className="badge badge-err" title={r.error}>{r.error ?? r.note ?? 'Error'}</span>}
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
+          {locked.length > 0 && (
+            <div className="card card-pad" style={{ marginTop: 12 }}>
+              <p style={{ marginTop: 0 }}>
+                <AlertTriangle size={14} aria-hidden="true" /> <strong>{t(`${locked.length} article(s) ont un coût que BC refuse de changer.`, `${locked.length} item(s) have a cost BC refuses to change.`)}</strong>{' '}
+                {t('Ces articles ont déjà des mouvements dans BC : leur coût vient de ces mouvements (méthode de coût de l’article). Le nom a été envoyé, rien d’autre n’a changé dans BC.', 'These items already have ledger entries in BC: their cost comes from those entries (the item’s costing method). The name was sent, nothing else changed in BC.')}
+              </p>
+              <p className="small" style={{ marginBottom: 6 }}><strong>{t('Pour tout corriger, au choix :', 'To fix them all, choose:')}</strong></p>
+              <ul className="small" style={{ marginTop: 0, paddingLeft: 18 }}>
+                <li>{t('Garder le coût Imago : il reste une valeur « Imago-override » utilisée dans les soumissions, sans toucher BC.', 'Keep the Imago cost: it stays an “Imago-override” value the quotes use, without touching BC.')}</li>
+                <li>{t('Reprendre le coût de BC : Imago reprend la valeur de BC et abandonne la sienne.', 'Take the BC cost: Imago takes BC’s value and drops its own.')}</li>
+                <li>{t('Changer le coût dans BC : c’est une action de Business Central (réévaluation de l’inventaire, ou méthode de coût « Standard » pour fixer un coût). Imago ne peut pas la faire.', 'Change the cost in BC: that is a Business Central action (inventory revaluation, or the “Standard” costing method to fix a cost). Imago cannot do it.')}</li>
+              </ul>
+              <div className="row" style={{ gap: 8 }}>
+                <button className="btn" disabled={!open_.length} onClick={() => keepImago(open_)}>{t(`Garder le coût Imago pour tous (${open_.length})`, `Keep the Imago cost for all (${open_.length})`)}</button>
+                <button className="btn btn-primary" disabled={!open_.length} onClick={() => void takeBc(open_)}>{t(`Reprendre le coût de BC pour tous (${open_.length})`, `Take the BC cost for all (${open_.length})`)}</button>
+              </div>
+            </div>
+          )}
+        </>
       ) : plans ? (
         <>
           <table className="table">

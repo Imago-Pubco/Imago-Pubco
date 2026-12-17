@@ -8,6 +8,7 @@ import { ensureCatalogs } from '../items';
 import { opCost, opHours, opQtyFromDef, opTotalQty, packCost, packCount, packLabourCost, packMaterialCost, shipCost } from '../extras';
 import { SHIP_METHODS } from '../catalogSeeds';
 import { Field } from './ClientForm';
+import { MaterialPicker } from './MaterialPicker';
 import { DestinationPicker, OperationPicker, ProductPicker, UNIT_LABEL } from './pickers';
 import type { EstimateItem, ItemComponent, ItemOperation, ItemPackaging, ItemShipment, OpKind, OperationDef, ProductDef } from '../types';
 
@@ -688,10 +689,7 @@ export function ComponentModal({
         {tab === 'print' && (
           <div className="form-grid">
             <Field label={t('Support à imprimer', 'Stock to print on')} span={3}>
-              <select className="select" value={c.materialId ?? ''} onChange={(e) => set({ materialId: e.target.value || undefined })}>
-                <option value="">{t('— Choisir —', '— Choose —')}</option>
-                {mats.map((m) => <option key={m.id} value={m.id}>{m.name} — {m.caliper} ({m.code})</option>)}
-              </select>
+              <MaterialPicker value={c.materialId ?? ''} options={mats} categories={['carton', 'corrugated', 'rigid', 'plastic']} onChange={(id) => set({ materialId: id || undefined })} />
             </Field>
             <Field label={t('Format d’impression — H × L (po)', 'Print size — H × W (in)')}>
               <Pair a={c.printSize.h} b={c.printSize.w} onA={(h) => set({ printSize: { ...c.printSize, h } })} onB={(w) => set({ printSize: { ...c.printSize, w } })} step="0.01" />

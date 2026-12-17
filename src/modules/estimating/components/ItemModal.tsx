@@ -11,6 +11,7 @@ import { ValidationBanner } from '../setup/SetupWizard';
 import { BoxPreview, EstStatusBadge, useEstSettings } from '../ui';
 import { itemPriceBreaks } from '../extras';
 import { ProductionPanels } from './ProductionPanels';
+import { MaterialPicker } from './MaterialPicker';
 import { DielinePanel } from './DielinePanel';
 import { Dieline, BoxViews } from '../Dieline';
 import { PriceReport } from '../PriceReport';
@@ -325,11 +326,7 @@ export function ItemModal({ est, item, isNew, editable, seeCosts, onSave, onClos
             </EField>
           ))}
           <EField label={t('Matériau', 'Material')} span2>
-            <select className="select" value={spec.materialId} onChange={(e) => setSpec({ materialId: e.target.value })}>
-              {typeMats.map((m) => (
-                <option key={m.id} value={m.id}>{m.name} — {m.caliper} ({m.code})</option>
-              ))}
-            </select>
+            <MaterialPicker value={spec.materialId} options={typeMats} categories={MATERIAL_FOR[spec.type]} onChange={(id) => setSpec({ materialId: id })} />
           </EField>
           <label className="check" style={{ alignSelf: 'end', height: 38 }}>
             <input type="checkbox" checked={spec.newDie} onChange={(e) => setSpec({ newDie: e.target.checked })} />
