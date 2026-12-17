@@ -143,7 +143,7 @@ export function Overview() {
           {EST_STAGES.map((s, i) => {
             const Icon = s.icon;
             return (
-              <Link key={s.key} to={`/estimating/list?status=${s.key}`} className="pipeline-step" style={{ ['--i' as string]: i }}>
+              <Link key={s.key} to={`/estimating/list?status=${s.key}`} className="pipeline-step" data-stage={s.key} style={{ ['--i' as string]: i }}>
                 <div className="pipeline-icon">{Icon === 'butterfly' ? <Butterfly size={26} color="currentColor" /> : Icon ? <Icon size={22} /> : null}</div>
                 <div className="pipeline-count">{counts[i]}</div>
                 <div className="pipeline-label">{t(s.label)}</div>

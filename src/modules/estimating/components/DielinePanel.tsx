@@ -317,9 +317,9 @@ function ImpositionView({ geo, sheetW, sheetH, area, gap, g, t }: { geo: { w: nu
     <figure className="dl-impo">
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={t('Feuille avec les pièces', 'Sheet with the pieces')}>
         <rect x={0} y={0} width={W} height={H} fill="var(--bg)" stroke="var(--border-strong, #999)" />
-        <rect x={area.x * k} y={area.y * k} width={area.w * k} height={area.h * k} fill="none" stroke="#da291c" strokeDasharray="4 3" strokeWidth={0.8} />
+        <rect x={area.x * k} y={area.y * k} width={area.w * k} height={area.h * k} fill="none" stroke="#2a7f55" strokeDasharray="4 3" strokeWidth={0.8} />
         {cells.map((c, i) => (
-          <rect key={i} x={c.x * k} y={c.y * k} width={(g?.a ?? 0) * k} height={(g?.b ?? 0) * k} fill="rgba(218, 41, 28, .16)" stroke="#da291c" strokeWidth={0.8} />
+          <rect key={i} x={c.x * k} y={c.y * k} width={(g?.a ?? 0) * k} height={(g?.b ?? 0) * k} fill="rgba(42, 127, 85, .16)" stroke="#2a7f55" strokeWidth={0.8} />
         ))}
       </svg>
       <figcaption className="faint small">

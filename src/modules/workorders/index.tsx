@@ -32,7 +32,7 @@ export const workOrdersModule: ModuleDef = {
   name: { fr: 'Projet', en: 'Project' },
   tagline: { fr: 'Suivi de production des commandes acceptées', en: 'Production tracking for accepted orders' },
   icon: ClipboardList,
-  accent: '#7c3aed',
+  accent: '#3f6c9e',
   entryPermission: 'workorders.access',
   permissions: [
     { key: 'workorders.access', label: { fr: 'Accéder au module', en: 'Access module' } },

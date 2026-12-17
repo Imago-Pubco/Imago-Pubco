@@ -39,7 +39,7 @@ export function Stages({ stages, current, compact, complete }: Props) {
         return (
           <Fragment key={s.key}>
             {i > 0 && <div className={`stage-line ${i <= current ? 'done' : ''}`} />}
-            <div className={`stage ${state}`} title={t(s.label)}>
+            <div className={`stage ${state}`} data-stage={s.key} title={t(s.label)}>
               <div className="stage-dot">
                 {state === 'done' && Icon !== 'butterfly' ? (
                   <Check size={compact ? 12 : 15} />

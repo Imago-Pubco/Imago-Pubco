@@ -120,7 +120,7 @@ export function ImpositionModal({ open, onClose, title, piece, sheet, gap, grip,
               </defs>
               <rect x={0} y={0} width={W} height={H} fill="#ffffff" stroke="#9ca3af" />
               <rect x={0} y={0} width={W} height={H} fill="url(#imp-shade)" />
-              <rect x={area.x * k} y={area.y * k} width={area.w * k} height={area.h * k} fill="none" stroke="#da291c" strokeDasharray="5 4" strokeWidth={0.9} />
+              <rect x={area.x * k} y={area.y * k} width={area.w * k} height={area.h * k} fill="none" stroke="#2a7f55" strokeDasharray="5 4" strokeWidth={0.9} />
               {cells.map((c, i) => (
                 <g key={i}>
                   <rect x={c.x * k} y={c.y * k} width={g.a * k} height={g.b * k} fill="#ffffff" stroke="#111" strokeWidth={1.6} />
