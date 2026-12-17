@@ -103,28 +103,14 @@ export async function matchInvoiceRecord(id: string, userId: string): Promise<In
   return out ?? inv;
 }
 
-/** Creates the purchase invoice in Business Central for a validated vendor invoice. */
+/** Posting to Business Central is not available (read-only): always refused. */
 export function postInvoice(id: string, userId: string, overrideNote?: string, automated = false): Promise<Invoice> {
   return withLock(`inv:${id}`, () => doPostInvoice(id, userId, overrideNote, automated));
 }
 
-async function doPostInvoice(id: string, userId: string, overrideNote?: string, automated = false): Promise<Invoice> {
-  const inv = await db.getDoc<Invoice>('acc.invoices', id);
-  if (!inv) throw new HttpError(404, 'Invoice not found');
-  if (inv.stage === 'posted') throw new HttpError(409, 'Already posted');
-  const created = await bc.createPurchaseInvoice(inv);
-  await audit(userId, 'accounting.invoice.post', `${inv.vendorName} #${inv.invoiceNo} -> ${created.no}${automated ? ' (automatic)' : ''}`);
-  const out = await db.updateDoc<Invoice>('acc.invoices', id, {
-    stage: 'posted',
-    approvedBy: userId,
-    approvedAt: now(),
-    overrideNote,
-    bcInvoiceNo: created.no,
-    postedAt: now(),
-    history: [...inv.history, hist(userId, 'approved', overrideNote), hist(userId, 'posted', created.no)],
-  });
-  broadcast('acc.invoices');
-  return out ?? inv;
+async function doPostInvoice(id: string, _userId: string, _overrideNote?: string, _automated = false): Promise<Invoice> {
+  if (!(await db.getDoc<Invoice>('acc.invoices', id))) throw new HttpError(404, 'Invoice not found');
+  return bc.refuseBcWrite();
 }
 
 /* ---------- the automation run ---------- */
@@ -191,7 +177,7 @@ async function doRun(): Promise<AutomationResult> {
   // 3. Fully automatic: clean matches only. Any variance, however small, waits for a person.
   if (settings.mode === 'auto') {
     for (const p of await db.listDocs<PoRecord>('acc.pos')) {
-      if (p.stage !== 'matched' || !withinCap(p.total)) continue;
+      if (p.stage !== 'matched' || p.direction === 'customer' || !withinCap(p.total)) continue; // a customer PO would need a BC invoice: never automatic
       try {
         // Never trust the stored result: recompute it, and only act on a perfect, verified match.
         const fresh = await rematchPo(p.id, SYSTEM_USER);
@@ -202,17 +188,7 @@ async function doRun(): Promise<AutomationResult> {
         fail(`approve PO ${p.poNo}`, e);
       }
     }
-    for (const inv of await db.listDocs<Invoice>('acc.invoices')) {
-      if (inv.stage !== 'validated' || !withinCap(inv.total)) continue;
-      try {
-        const fresh = await matchInvoiceRecord(inv.id, SYSTEM_USER);
-        if (fresh.stage !== 'validated' || fresh.match?.level !== 'ok' || !fresh.vendorNo) continue;
-        await postInvoice(inv.id, SYSTEM_USER, undefined, true);
-        out.approved++;
-      } catch (e) {
-        fail(`post invoice ${inv.invoiceNo}`, e);
-      }
-    }
+    // Vendor invoices are never posted automatically: Imago does not write to Business Central.
   }
   if (out.pos || out.invoices || out.approved) console.log(`[automation] ${settings.mode}: ${out.pos} PO, ${out.invoices} invoice(s), ${out.approved} approved, ${out.errors} error(s)`);
   return out;

@@ -15,7 +15,6 @@ import { importAlignFromKpi } from './alignImport.ts';
 import { alignDataStatus, eraseAlign, reloadAlignArchive, restoreAlign, takeAlignSnapshot } from './alignData.ts';
 import { guardPm, guardPmDelete, isPmCollection } from './pmGuard.ts';
 import type { Group, User } from '../src/data/types.ts';
-import type { Invoice } from '../src/modules/accounting/types.ts';
 import {
   burnPasswordCheck,
   clearLoginFailures,
@@ -43,7 +42,7 @@ import * as db from './db.ts';
 import { broadcast, eventsHandler } from './events.ts';
 import { syncMailbox, testMailbox } from './mailbox.ts';
 import * as pipeline from './pipeline.ts';
-import { matchInvoiceRecord, runAutomation } from './automation.ts';
+import { runAutomation } from './automation.ts';
 import { assertMail, defaultTemplate, getTemplate, renderTemplate, sampleVars, sendMail, sendTemplate, verifySmtp, type MailTemplate } from './mail.ts';
 import { consumeToken, createToken, deleteUserTokens, humanDuration, peekToken } from './tokens.ts';
 import * as kpiData from './kpiData.ts';
@@ -985,25 +984,10 @@ export function apiRouter() {
     const po = await bc.getPurchaseOrder(String(req.params.no));
     res.json(po ?? null);
   }));
+  // Posting to Business Central is not available: Imago only reads from BC.
   r.post('/bc/purchase-invoices', wrap(async (req, res) => {
-    const a = me(req);
-    if (!a.can('accounting.invoices.post')) return forbid(res);
-    const id = String(req.body?.invoiceId ?? '');
-    const note = req.body?.overrideNote ? String(req.body.overrideNote).trim() : '';
-    await pipeline.withLock(`inv:${id}`, async () => {
-      const inv = await db.getDoc<Invoice & { id: string }>('acc.invoices', id);
-      if (!inv) return res.status(404).json({ error: 'invoice not found' });
-      if (inv.stage === 'posted') return res.status(409).json({ error: 'already posted' });
-      // The match shown in the browser is not trusted: it is recomputed here, against Business Central, right now.
-      const fresh = await matchInvoiceRecord(id, a.user.id);
-      if (fresh.match?.level === 'fail' && (!note || !a.can('accounting.invoices.override'))) {
-        return res.status(403).json({ error: 'The match failed: posting needs the override permission and a written justification.' });
-      }
-      const result = await bc.createPurchaseInvoice(fresh);
-      // Approval details are written by the server only (the generic API drops them from browser requests).
-      await db.updateDoc('acc.invoices', id, { approvedBy: a.user.id, approvedAt: now(), overrideNote: note || undefined, bcInvoiceNo: result.no, postedAt: now() } as Partial<Invoice>);
-      res.json(result);
-    });
+    if (!me(req).can('accounting.invoices.post')) return forbid(res);
+    bc.refuseBcWrite();
   }));
   r.post('/bc/test', wrap(async (req, res) => {
     if (!me(req).canAny('admin.system', 'accounting.settings')) return forbid(res);

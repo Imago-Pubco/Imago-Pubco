@@ -1,9 +1,10 @@
 /**
- * Business Central connector (API v2.0), mapped to the shapes the front end already uses
- * (`BcVendor`, `BcPurchaseOrder`, `BcPurchaseInvoice`).
+ * Business Central connector (API v2.0), mapped to the shapes the front end already uses.
+ * READ ONLY: this file only issues GET requests. There is no function here that creates, changes or posts anything in BC,
+ * and msFetch refuses any non-GET call to BC as a second barrier.
  */
-import type { BcInvoiceRow, BcSalesOrder, PoRecord } from '../src/modules/accounting/orders.ts';
-import type { BcPurchaseInvoice, BcPurchaseOrder, BcVendor, Invoice } from '../src/modules/accounting/types.ts';
+import type { BcInvoiceRow, BcSalesOrder } from '../src/modules/accounting/orders.ts';
+import type { BcPurchaseOrder, BcVendor } from '../src/modules/accounting/types.ts';
 import { config } from './config.ts';
 import { BC_READ_ONLY_MESSAGE, HttpError, msFetch } from './ms.ts';
 
@@ -26,10 +27,9 @@ async function get<T>(url: string): Promise<T> {
 export function assertBc() {
   if (!config.bc.enabled) throw new HttpError(503, 'Business Central is not configured on the server (.env).');
 }
-/** Refuses up front, before any read, when BC is read-only (msFetch also blocks every write as a backstop). */
-function assertBcWritable() {
-  assertBc();
-  if (config.bc.readOnly) throw new HttpError(403, BC_READ_ONLY_MESSAGE);
+/** Every action that would write to BC ends here: Imago never writes to Business Central. */
+export function refuseBcWrite(): never {
+  throw new HttpError(403, BC_READ_ONLY_MESSAGE);
 }
 
 /* ---------- raw BC shapes (subset) ---------- */
@@ -175,62 +175,6 @@ export async function getPurchaseOrder(no: string): Promise<BcPurchaseOrder | un
   return r.value[0] ? mapPo(r.value[0], await locationCodes()) : undefined;
 }
 
-/**
- * Creates a purchase invoice in BC from an Imago invoice (header + item lines) and,
- * when BC_POST_MODE=post, posts it.
- */
-export async function createPurchaseInvoice(inv: Invoice): Promise<BcPurchaseInvoice> {
-  assertBcWritable();
-  const po = await getPurchaseOrder(inv.poNo);
-  const vendorNo = inv.vendorNo ?? po?.vendorNo;
-  if (!vendorNo) throw new HttpError(400, 'Vendor number unknown: link the invoice to a BC vendor first.');
-
-  const header = {
-    vendorNumber: vendorNo,
-    vendorInvoiceNumber: inv.invoiceNo,
-    invoiceDate: inv.invoiceDate,
-    ...(inv.dueDate ? { dueDate: inv.dueDate } : {}),
-    ...(inv.currency && inv.currency !== config.bc.localCurrency ? { currencyCode: inv.currency } : {}),
-  };
-  const created = (await (
-    await msFetch(SCOPE, `${company()}/purchaseInvoices`, { method: 'POST', body: JSON.stringify(header) })
-  ).json()) as { id: string; number: string };
-
-  for (const l of inv.lines) {
-    await msFetch(SCOPE, `${company()}/purchaseInvoices(${created.id})/purchaseInvoiceLines`, {
-      method: 'POST',
-      body: JSON.stringify({
-        lineType: 'Item',
-        lineObjectNumber: l.itemNo,
-        description: l.description,
-        quantity: l.quantity,
-        directUnitCost: l.unitPrice,
-        ...(l.uom ? { unitOfMeasureCode: l.uom } : {}),
-      }),
-    });
-  }
-
-  let number = created.number;
-  if (config.bc.postMode === 'post') {
-    await msFetch(SCOPE, `${company()}/purchaseInvoices(${created.id})/Microsoft.NAV.post`, { method: 'POST' });
-    const posted = await get<{ value: { number: string }[] }>(
-      `${company()}/purchaseInvoices?$top=1&$filter=${encodeURIComponent(`vendorInvoiceNumber eq ${lit(inv.invoiceNo)} and vendorNumber eq ${lit(vendorNo)}`)}`,
-    );
-    number = posted.value[0]?.number ?? number;
-  }
-
-  return {
-    id: created.id,
-    no: number,
-    vendorInvoiceNo: inv.invoiceNo,
-    vendorNo,
-    poNo: inv.poNo,
-    postingDate: new Date().toISOString(),
-    amount: inv.total,
-    imagoInvoiceId: inv.id,
-  };
-}
-
 /* ---------- sales side: customer orders and invoices ---------- */
 
 interface RawSalesLine {
@@ -307,40 +251,6 @@ export async function findSalesOrderByCustomerPo(poNo: string): Promise<BcSalesO
     if (r.value[0]) return mapSalesOrder(r.value[0]);
   }
   return undefined;
-}
-
-/** Customer PO to sales invoice: creates the invoice (and its lines) in BC; posts it when BC_POST_MODE=post. */
-export async function createSalesInvoice(po: PoRecord, order: BcSalesOrder): Promise<{ id: string; no: string }> {
-  assertBcWritable();
-  const header = {
-    customerNumber: order.customerNo,
-    externalDocumentNumber: po.poNo,
-    invoiceDate: new Date().toISOString().slice(0, 10),
-    ...(order.currency && order.currency !== config.bc.localCurrency ? { currencyCode: order.currency } : {}),
-  };
-  const created = (await (await msFetch(SCOPE, `${company()}/salesInvoices`, { method: 'POST', body: JSON.stringify(header) })).json()) as { id: string; number: string };
-  for (const l of po.lines) {
-    await msFetch(SCOPE, `${company()}/salesInvoices(${created.id})/salesInvoiceLines`, {
-      method: 'POST',
-      body: JSON.stringify({
-        lineType: 'Item',
-        lineObjectNumber: l.itemNo,
-        description: l.description,
-        quantity: l.quantity,
-        unitPrice: l.unitPrice,
-        ...(l.uom ? { unitOfMeasureCode: l.uom } : {}),
-      }),
-    });
-  }
-  let number = created.number;
-  if (config.bc.postMode === 'post') {
-    await msFetch(SCOPE, `${company()}/salesInvoices(${created.id})/Microsoft.NAV.post`, { method: 'POST' });
-    const posted = await get<{ value: { number: string }[] }>(
-      `${company()}/salesInvoices?$top=1&$filter=${encodeURIComponent(`externalDocumentNumber eq ${lit(po.poNo)} and customerNumber eq ${lit(order.customerNo)}`)}&$orderby=invoiceDate desc`,
-    );
-    number = posted.value[0]?.number ?? number;
-  }
-  return { id: created.id, no: number };
 }
 
 /* ---------- invoices kept in sync (sales and purchase) ---------- */

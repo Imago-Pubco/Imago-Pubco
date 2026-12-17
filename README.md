@@ -183,4 +183,4 @@ The front end picks its backend at build time (`API_MODE` in [`src/data/db.ts`](
 docker compose exec db pg_dump -U imago imago > imago-$(date +%F).sql
 ```
 
-**Not yet validated against a real tenant:** the Business Central and Graph connectors follow the documented APIs but were tested only without credentials. Try them on a BC **Sandbox** environment first. With `BC_POST_MODE=draft` (default) Imago creates the purchase invoice in BC without posting it. That invoice is not linked to the PO receipt lines, so check with your BC partner how drafts should be completed (for example *Get Receipt Lines*) before switching to `post`.
+**Business Central is read-only:** Imago only reads from BC (customers, vendors, orders, invoices). It has no code that creates, changes or posts anything in BC, and the HTTP layer refuses any non-GET call to BC. Approving a customer PO or posting a vendor invoice from Imago is therefore refused.

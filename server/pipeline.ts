@@ -162,7 +162,8 @@ export async function rematchPo(id: string, userId: string): Promise<PoRecord> {
 }
 
 /**
- * Approves a matched PO. Customer PO: creates the sales invoice in BC. Vendor PO: records the confirmation.
+ * Approves a matched PO. Vendor PO: records the confirmation (local only). Customer PO: would have created the sales
+ * invoice in BC, which Imago no longer does (read-only), so it is refused.
  * A failed match needs an override note (the route checks the override permission).
  */
 export function approvePo(id: string, userId: string, overrideNote?: string, automated = false): Promise<PoRecord> {
@@ -183,23 +184,7 @@ async function doApprovePo(id: string, userId: string, overrideNote?: string, au
     return save({ ...rec, stage: 'confirmed', approvedBy: userId, approvedAt: now(), overrideNote, automated, history: [...rec.history, hist(userId, 'approved', overrideNote), hist(userId, 'confirmed', rec.bcOrderNo)] });
   }
 
-  const { sales } = await findOrder('customer', rec.poNo);
-  if (!sales) throw new HttpError(409, `No BC sales order found for PO ${rec.poNo}.`);
-  const invoice = await bc.createSalesInvoice(rec, sales);
-  await audit(userId, 'accounting.po.invoice', `PO ${rec.poNo} -> sales invoice ${invoice.no}`);
-  return save({
-    ...rec,
-    stage: 'invoiced',
-    bcOrderId: sales.id,
-    bcOrderNo: sales.no,
-    bcInvoiceId: invoice.id,
-    bcInvoiceNo: invoice.no,
-    approvedBy: userId,
-    approvedAt: now(),
-    overrideNote,
-    automated,
-    history: [...rec.history, hist(userId, 'approved', overrideNote), hist(userId, 'invoiced', invoice.no)],
-  });
+  bc.refuseBcWrite();
 }
 
 export async function rejectPo(id: string, userId: string, reason: string): Promise<PoRecord> {
