@@ -122,7 +122,7 @@ const demoCard =(d: (typeof DEMO)[number]): CustomerCard => ({
 
 let devLive: Promise<boolean> | null = null;
 /** True when `npm run dev` found the Business Central credentials in `.env.local` (git-ignored): the customers are then the real ones, still read only. */
-function devBcLive(): Promise<boolean> {
+export function devBcLive(): Promise<boolean> {
   devLive ??=
     import.meta.env.DEV && !API_MODE
       ? fetch('/__dev-bc/status')
@@ -138,7 +138,7 @@ function devBcLive(): Promise<boolean> {
       : Promise.resolve(false);
   return devLive;
 }
-async function devGet<T>(path: string): Promise<T> {
+export async function devGet<T>(path: string): Promise<T> {
   const r = await fetch(`/__dev-bc${path}`);
   if (!r.ok) {
     const j = (await r.json().catch(() => ({}))) as { error?: string };

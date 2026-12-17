@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Boxes, Cog, Factory, Layers, Lock, MapPin, Package, Printer, Truck, Pencil, Plus, Trash2, Users } from 'lucide-react';
+import { Boxes, Cog, Factory, Layers, Lock, MapPin, Package, Printer, Truck, Pencil, Plus, Trash2, Users, Warehouse } from 'lucide-react';
 import { useAuth } from '@/auth/AuthContext';
 import { uid, useCollection } from '@/data/db';
 import { useI18n } from '@/i18n';
@@ -14,9 +14,10 @@ import { BcCustomersList } from '../sales/components/BcCustomersList';
 import { PACKAGING_TYPES } from '../estimating/catalog';
 import { DestinationsTab, OperationsTab, PressesTab, ProductsTab } from './CatalogTabs';
 import { WorkCentresTab } from './WorkCentres';
+import { BcItemsTab } from './BcItemsTab';
 import type { EstClient, ProjectType } from '../estimating/types';
 
-type TabId = 'clients' | 'types' | 'items' | 'materials' | 'operations' | 'workcentres' | 'products' | 'destinations' | 'presses';
+type TabId = 'clients' | 'types' | 'items' | 'materials' | 'operations' | 'workcentres' | 'products' | 'destinations' | 'presses' | 'bcitems';
 
 /** Temporary home of every list the estimating tool uses: clients, project types, saved items, materials. */
 export function DatabasePage() {
@@ -33,6 +34,7 @@ export function DatabasePage() {
     { id: 'products', label: t('Produits d’emballage', 'Packaging products'), icon: <Truck size={15} /> },
     { id: 'destinations', label: t('Destinations', 'Destinations'), icon: <MapPin size={15} /> },
     { id: 'presses', label: t('Presses', 'Presses'), icon: <Printer size={15} /> },
+    { id: 'bcitems', label: t('Inventaire BC', 'BC inventory'), icon: <Warehouse size={15} /> },
   ];
   return (
     <Page wide>
@@ -41,7 +43,7 @@ export function DatabasePage() {
         title={t('Listes et références', 'Lists and references')}
         subtitle={t('Section temporaire : consulter et gérer les listes utilisées par l’estimation. D’autres listes pourront s’ajouter.', 'Temporary section: view and manage the lists the estimating tool uses. More lists can be added later.')}
       />
-      <div role="tablist" className="tabs est-tabs" style={{ marginBottom: 16 }}>
+      <div role="tablist" className="tabs est-tabs db-tabs" style={{ marginBottom: 16 }}>
         {tabs.map((x) => (
           <button key={x.id} role="tab" aria-selected={tab === x.id} className={`tab ${tab === x.id ? 'active' : ''}`} onClick={() => setParams({ tab: x.id })}>
             {x.icon} {x.label}
@@ -60,6 +62,7 @@ export function DatabasePage() {
       {tab === 'products' && <ProductsTab />}
       {tab === 'destinations' && <DestinationsTab />}
       {tab === 'presses' && <PressesTab />}
+      {tab === 'bcitems' && <BcItemsTab />}
     </Page>
   );
 }

@@ -1240,3 +1240,6 @@ textarea.qh-input { height: auto; padding: 8px 10px; resize: vertical; line-heig
 
 /* The "Perdue" step of the metamorphosis bar is a red flag: red, like the Perdue tile. */
 .stage[data-stage='lost'] { --accent: #da291c; --accent-soft: rgba(218, 41, 28, .14); }
+
+/* Base de données: ten tabs and counting, so they wrap onto a second line instead of hiding behind a scroll. */
+.est-tabs.db-tabs { flex-wrap: wrap; overflow: visible; row-gap: 2px; }

@@ -56,6 +56,27 @@ const devBc = (): Plugin => ({
           const card = await bc.getCustomer(decodeURIComponent(m[1]));
           return card ? send(200, card) : send(404, { error: 'customer not found' });
         }
+        if (url.pathname.startsWith('/items')) {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const it: any = await server.ssrLoadModule('/server/bcItems.ts');
+          if (url.pathname === '/items') {
+            const top = Math.min(Math.max(Number(url.searchParams.get('top')) || 50, 1), 200);
+            const skip = Math.max(Number(url.searchParams.get('skip')) || 0, 0);
+            const type = url.searchParams.get('type') ?? '';
+            return send(200, await it.listItems(url.searchParams.get('q') ?? '', skip, top, {
+              type: ['Inventory', 'Service', 'Non-Inventory'].includes(type) ? type : '',
+              category: url.searchParams.get('category') ?? '',
+              inStock: url.searchParams.get('inStock') === '1',
+              hideBlocked: url.searchParams.get('hideBlocked') === '1',
+            }));
+          }
+          if (url.pathname === '/items/categories') return send(200, await it.listItemCategories());
+          const im = /^\/items\/([^/]+)$/.exec(url.pathname);
+          if (im) {
+            const item = await it.getItem(decodeURIComponent(im[1]));
+            return item ? send(200, item) : send(404, { error: 'item not found' });
+          }
+        }
         return send(404, { error: 'not found' });
       } catch (e) {
         const err = e as { status?: number; message?: string };

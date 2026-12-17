@@ -35,7 +35,7 @@ function PmRoutes() {
 }
 
 /**
- * Function Fox (project management): its own module (sidebar section "Outils studio", own block in the rights screens).
+ * Function Fox (project management): its own module (sidebar section "Studio", own block in the rights screens).
  * The id `tools.pm` keeps the existing permission keys (`tools.pm.*`) and URLs (`/tools/pm/...`), so
  * "Entire module" in the rights screens grants exactly `tools.pm.*` and existing grants keep working.
  */

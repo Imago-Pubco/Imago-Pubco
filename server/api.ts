@@ -34,6 +34,7 @@ import {
 } from './auth.ts';
 import * as bc from './bc.ts';
 import * as bcCustomers from './bcCustomers.ts';
+import * as bcItems from './bcItems.ts';
 import * as o365 from './o365.ts';
 import * as signatures from './signatures.ts';
 import { PROFILE_KEYS, type O365Tenant } from '../src/modules/o365/types.ts';
@@ -1035,6 +1036,35 @@ export function apiRouter() {
     const card = await bcCustomers.getCustomer(String(req.params.no));
     if (!card) return res.status(404).json({ error: 'customer not found' });
     res.json(card);
+  }));
+
+  /* ---------- Business Central items (Base de données → Inventaire BC): GET only, nothing here writes to BC ---------- */
+
+  const itemsRead: Check = any('estimating.access', 'dev.bctest');
+  r.get('/bc/items', wrap(async (req, res) => {
+    if (!itemsRead(me(req))) return forbid(res);
+    const top = Math.min(Math.max(Number(req.query.top) || 50, 1), 200);
+    const skip = Math.max(Number(req.query.skip) || 0, 0);
+    const type = String(req.query.type ?? '');
+    res.json(
+      await bcItems.listItems(String(req.query.q ?? ''), skip, top, {
+        type: type === 'Inventory' || type === 'Service' || type === 'Non-Inventory' ? type : '',
+        category: String(req.query.category ?? ''),
+        inStock: req.query.inStock === '1',
+        hideBlocked: req.query.hideBlocked === '1',
+      }),
+    );
+  }));
+  // Declared before :no so that "categories" is not read as an item number.
+  r.get('/bc/items/categories', wrap(async (req, res) => {
+    if (!itemsRead(me(req))) return forbid(res);
+    res.json(await bcItems.listItemCategories());
+  }));
+  r.get('/bc/items/:no', wrap(async (req, res) => {
+    if (!itemsRead(me(req))) return forbid(res);
+    const item = await bcItems.getItem(String(req.params.no));
+    if (!item) return res.status(404).json({ error: 'item not found' });
+    res.json(item);
   }));
 
   /** Runs the automation now (what happens depends on the mode chosen in Comptabilité → Paramètres). */

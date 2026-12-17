@@ -754,7 +754,7 @@ export const HELP_B: HelpTopic[] = [
       en: 'Entry point of the HR module. It opens the Conformité section directly if you have access; otherwise it says no section is available.',
     },
     tips: [
-      { fr: 'Par défaut, le menu place RH dans « Outils administratifs », avec Align et O365.', en: 'By default the menu places HR under “Outils administratifs”, with Align and O365.' },
+      { fr: 'Par défaut, le menu place RH dans « Administratif », avec Align et O365.', en: 'By default the menu places HR under “Administrative”, with Align and O365.' },
       { fr: 'Sans accès à une section, demandez-le à un administrateur.', en: 'Without access to a section, ask an administrator.' },
     ],
     howTo: [

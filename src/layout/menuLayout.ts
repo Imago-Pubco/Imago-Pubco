@@ -6,7 +6,7 @@ import { useMemo } from 'react';
 import { useCollection } from '@/data/db';
 import { appSettings } from '@/data/stores';
 import { canAccessModule, modules } from '@/modules/registry';
-import { DEFAULT_SECTIONS } from './menuDefaults';
+import { DEFAULT_SECTIONS, RENAMED_SECTIONS } from './menuDefaults';
 import type { ModuleDef } from '@/modules/types';
 import { MENU_LAYOUT_ID, MenuLayoutSchema, type MenuLayout } from './menuSchema';
 
@@ -36,6 +36,7 @@ export function normalizeMenu(saved: MenuLayout | null | undefined): MenuLayout 
   const sections = base.sections
     .map((s) => ({
       ...s,
+      label: s.label && RENAMED_SECTIONS[s.id] === s.label.fr ? (DEFAULT_SECTIONS.find((d) => d.id === s.id)?.label ?? s.label) : s.label,
       moduleIds: s.moduleIds.filter((id) => known.has(id) && !seen.has(id) && (seen.add(id), true)),
     }))
     // An untitled section emptied this way (e.g. the old Support TI one, now pinned) is dropped; titled ones are kept.
