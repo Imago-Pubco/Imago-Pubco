@@ -27,6 +27,23 @@ export interface BcPurchaseOrder {
   status: 'Open' | 'Released' | 'Closed';
   currency: string;
   lines: BcPoLine[];
+  /* ---- what Business Central's own list shows (all optional: the mock data and older syncs do not have them) ---- */
+  /** Where the document stands in BC's own wording: Open (not released), Released, or waiting for approval. Read from the API's Draft / Open / In Review. */
+  release?: 'Open' | 'Released' | 'Pending';
+  /** Status text exactly as the BC API gave it. */
+  bcStatus?: string;
+  postingDate?: string;
+  requestedReceiptDate?: string;
+  /** Purchaser code (the buyer). */
+  purchaser?: string;
+  /** Location code of the order (taken from its first line). */
+  locationCode?: string;
+  /** Amount before tax and amount with tax, as BC totals them. */
+  amount?: number;
+  amountInclTax?: number;
+  shipToName?: string;
+  vendorInvoiceNo?: string;
+  fullyReceived?: boolean;
 }
 
 export interface BcPurchaseInvoice {

@@ -50,6 +50,7 @@ interface RawPoLine {
   receivedQuantity: number;
   invoicedQuantity: number;
   directUnitCost: number;
+  locationId?: string;
 }
 interface RawPo {
   id: string;
@@ -59,6 +60,14 @@ interface RawPo {
   orderDate: string;
   status: string;
   currencyCode: string;
+  postingDate?: string;
+  requestedReceiptDate?: string;
+  purchaser?: string;
+  totalAmountExcludingTax?: number;
+  totalAmountIncludingTax?: number;
+  shipToName?: string;
+  vendorInvoiceNumber?: string;
+  fullyReceived?: boolean;
   purchaseOrderLines?: RawPoLine[];
 }
 
@@ -72,7 +81,22 @@ const mapVendor = (v: RawVendor): BcVendor => ({
   currency: currency(v.currencyCode),
 });
 
-const mapPo = (p: RawPo): BcPurchaseOrder => ({
+/** The API's status words are not the ones BC shows: Draft is an Open document, Open is a Released one, In Review waits for approval. */
+const releaseOf = (status: string): 'Open' | 'Released' | 'Pending' | undefined =>
+  /draft/i.test(status) ? 'Open' : /review|pending/i.test(status) ? 'Pending' : /open|releas/i.test(status) ? 'Released' : undefined;
+const dateOnly = (d?: string) => (d && !d.startsWith('0001') ? d : undefined);
+
+/** Location id -> code, so an order can show its location code. Empty when the company has none or the call fails. */
+async function locationCodes(): Promise<Map<string, string>> {
+  try {
+    const r = await get<{ value: { id: string; code: string }[] }>(`${company()}/locations?$top=500`);
+    return new Map(r.value.map((l) => [l.id, l.code]));
+  } catch {
+    return new Map();
+  }
+}
+
+const mapPo = (p: RawPo, locations: Map<string, string> = new Map()): BcPurchaseOrder => ({
   id: p.id,
   no: p.number,
   vendorNo: p.vendorNumber,
@@ -80,6 +104,17 @@ const mapPo = (p: RawPo): BcPurchaseOrder => ({
   orderDate: p.orderDate,
   status: /releas/i.test(p.status) ? 'Released' : /clos/i.test(p.status) ? 'Closed' : 'Open',
   currency: currency(p.currencyCode),
+  release: releaseOf(p.status),
+  bcStatus: p.status,
+  postingDate: dateOnly(p.postingDate),
+  requestedReceiptDate: dateOnly(p.requestedReceiptDate),
+  purchaser: p.purchaser || undefined,
+  locationCode: (p.purchaseOrderLines ?? []).map((l) => (l.locationId ? locations.get(l.locationId) : undefined)).find(Boolean),
+  amount: p.totalAmountExcludingTax,
+  amountInclTax: p.totalAmountIncludingTax,
+  shipToName: p.shipToName || undefined,
+  vendorInvoiceNo: p.vendorInvoiceNumber || undefined,
+  fullyReceived: p.fullyReceived,
   lines: (p.purchaseOrderLines ?? [])
     .filter((l) => l.lineType === 'Item' || l.lineType === 'Account')
     .map((l) => ({
@@ -126,15 +161,18 @@ export async function findVendor(email: string | undefined, name: string, emailO
 
 export async function listPurchaseOrders(): Promise<BcPurchaseOrder[]> {
   assertBc();
-  const r = await get<{ value: RawPo[] }>(`${company()}/purchaseOrders?$top=250&$orderby=orderDate desc&$expand=purchaseOrderLines`);
-  return r.value.map(mapPo);
+  const [r, locations] = await Promise.all([
+    get<{ value: RawPo[] }>(`${company()}/purchaseOrders?$top=250&$orderby=orderDate desc&$expand=purchaseOrderLines`),
+    locationCodes(),
+  ]);
+  return r.value.map((p) => mapPo(p, locations));
 }
 
 export async function getPurchaseOrder(no: string): Promise<BcPurchaseOrder | undefined> {
   assertBc();
   const filter = encodeURIComponent(`number eq ${lit(no.trim())}`);
   const r = await get<{ value: RawPo[] }>(`${company()}/purchaseOrders?$filter=${filter}&$expand=purchaseOrderLines`);
-  return r.value[0] ? mapPo(r.value[0]) : undefined;
+  return r.value[0] ? mapPo(r.value[0], await locationCodes()) : undefined;
 }
 
 /**
