@@ -14,6 +14,7 @@ import { AutoBadge, EST_STAGES, EstStatusBadge, estStageIndex, estStageKey, type
 import { lostLabel } from '../lost';
 import { useEstimateValue } from './Overview';
 import type { Estimate, EstimateStatus } from '../types';
+import { SourceTag } from '../SourceTag';
 
 type Filter = EstStageKey | 'all';
 const FILTERS: Filter[] = ['all', ...EST_STAGES.map((s) => s.key)];
@@ -177,6 +178,7 @@ export function EstimateList() {
           </button>
         )}
         <span className="faint small est-filter-count">{t(`${filtered.length} résultat(s)`, `${filtered.length} result(s)`)}</span>
+        <SourceTag kind="portal" />
       </div>
       )}
       <div className="card">

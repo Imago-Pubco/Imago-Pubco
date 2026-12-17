@@ -481,6 +481,8 @@ export interface Material {
   minOrder?: number;
   /** Business Central item number, when this material was imported from BC. */
   bcNo?: string;
+  /** BC item category the item was imported from (re-read by "Sync with BC"). */
+  bcCategory?: string;
   /** BC unit cost (per sheet); Cost / m² is derived from it and the sheet size. */
   bcUnitCost?: number;
   /** What BC said at the last import: lets the portal tell unchanged BC data from portal edits. */

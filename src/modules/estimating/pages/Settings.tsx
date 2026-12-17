@@ -12,6 +12,7 @@ import { FINISHES, OPTIONS, PACKAGING_TYPES, STYLES } from '../catalog';
 import type { EstimatingSettings, PackagingType, PressType, ValidationState } from '../types';
 import { SetupWizard, ValidationBanner } from '../setup/SetupWizard';
 import { getIn, setIn, validationStatus } from '../setup/validation';
+import { SourceTag } from '../SourceTag';
 
 type Path = (string | number)[];
 
@@ -164,6 +165,7 @@ export function EstSettingsPage() {
         <summary>{t('Paramètres avancés (tous les champs de calcul)', 'Advanced settings (every calculation field)')}</summary>
 
         <h4 className="adv-title">{t('Impression', 'Printing')}</h4>
+        <p style={{ margin: '0 0 6px' }}><SourceTag kind="portal" /></p>
         <div className="table-wrap">
           <table className="table adv-table">
             <thead>
@@ -186,6 +188,7 @@ export function EstSettingsPage() {
         </div>
 
         <h4 className="adv-title">{t('Découpe et outillage', 'Die-cutting and tooling')}</h4>
+        <p style={{ margin: '0 0 6px' }}><SourceTag kind="portal" /></p>
         <div className="table-wrap">
           <table className="table adv-table">
             <thead>
@@ -208,6 +211,7 @@ export function EstSettingsPage() {
         </div>
 
         <h4 className="adv-title">{t('Finitions (par procédé)', 'Finishing (per finish)')}</h4>
+        <p style={{ margin: '0 0 6px' }}><SourceTag kind="portal" /></p>
         <div className="table-wrap">
           <table className="table adv-table">
             <thead>
@@ -230,12 +234,14 @@ export function EstSettingsPage() {
         </div>
 
         <h4 className="adv-title">{t('Collage, assemblage, emballage', 'Gluing, assembly, packing')}</h4>
+        <p style={{ margin: '0 0 6px' }}><SourceTag kind="portal" /></p>
         <div className="form-grid">
           <label className="field"><span>{t('Cadence colleuse (unités/h)', 'Gluer output (units/h)')}</span>{num(['gluerUnitsPerHour'], '1')}</label>
           <label className="field"><span>{t('Emballage (s/unité)', 'Packing (s/unit)')}</span>{num(['packingSecondsPerUnit'], '1')}</label>
           <label className="field"><span>{t('Pièce en plus, présentoir ou kit (s)', 'Extra part, display or kit (s)')}</span>{num(['secondsPerExtraPart'], '1')}</label>
         </div>
         <h4 className="adv-title">{t('Temps d’assemblage de base par style (s/unité)', 'Base assembly time per style (s/unit)')}</h4>
+        <p style={{ margin: '0 0 6px' }}><SourceTag kind="portal" /></p>
         <div className="table-wrap">
           <table className="table adv-table">
             <tbody>
@@ -253,6 +259,7 @@ export function EstSettingsPage() {
           </table>
         </div>
         <h4 className="adv-title">{t('Options (s/unité)', 'Options (s/unit)')}</h4>
+        <p style={{ margin: '0 0 6px' }}><SourceTag kind="portal" /></p>
         <div className="form-grid">
           {optionKeys.map((k) => {
             const o = OPTIONS.find((x) => x.key === k);
@@ -266,6 +273,7 @@ export function EstSettingsPage() {
         </div>
 
         <h4 className="adv-title">{t('Gâche selon la quantité', 'Waste by quantity')}</h4>
+        <p style={{ margin: '0 0 6px' }}><SourceTag kind="portal" /></p>
         <div className="table-wrap">
           <table className="table adv-table">
             <thead>
@@ -286,6 +294,7 @@ export function EstSettingsPage() {
         </div>
 
         <h4 className="adv-title">{t('Marge selon la quantité et le type', 'Margin by quantity and type')}</h4>
+        <p style={{ margin: '0 0 6px' }}><SourceTag kind="portal" /></p>
         <div className="table-wrap">
           <table className="table adv-table">
             <thead>
@@ -324,6 +333,7 @@ export function EstSettingsPage() {
         </div>
 
         <h4 className="adv-title">{t('Valeurs héritées (non utilisées par le modèle actuel)', 'Legacy values (not used by the current model)')}</h4>
+        <p style={{ margin: '0 0 6px' }}><SourceTag kind="portal" /></p>
         <p className="small muted">
           {t(
             'Anciennes valeurs conservées pour les documents existants. Elles sont remplacées par les champs ci-dessus.',

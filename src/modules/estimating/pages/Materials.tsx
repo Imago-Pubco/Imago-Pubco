@@ -7,6 +7,8 @@ import { Page } from '@/components/Page';
 import { Empty, Modal, PageHeader, useToast } from '@/components/ui';
 import { materials } from '../stores';
 import type { Material } from '../types';
+import { SourceTag } from '../SourceTag';
+import { BcSyncButton } from '../BcSync';
 import { costPerM2From, materialSource, mergeBcItems, restoreFromBc, type BcItemLite, type MaterialSource } from '../bcMaterials';
 
 const CATEGORIES: { key: Material['category']; fr: string; en: string }[] = [
@@ -51,9 +53,12 @@ export function Materials() {
           manage && (
             <>
               {API_MODE && (
-                <button className="btn" onClick={() => setImporting(true)}>
-                  <CloudDownload size={16} /> {t('Importer de Business Central', 'Import from Business Central')}
-                </button>
+                <>
+                  <BcSyncButton onFirst={() => setImporting(true)} />
+                  <button className="btn" onClick={() => setImporting(true)}>
+                    <CloudDownload size={16} /> {t('Importer de Business Central', 'Import from Business Central')}
+                  </button>
+                </>
               )}
               <button className="btn btn-primary" onClick={() => setEdit({ id: uid('mat_'), code: '', name: '', category: 'carton', caliper: '', costPerM2: 0 })}>
                 <Plus size={16} /> {t('Matériau', 'Material')}
@@ -69,7 +74,10 @@ export function Materials() {
           <div key={c.key} className="card" style={{ marginBottom: 16 }}>
             <div className="card-head">
               <h3>{t(c.fr, c.en)}</h3>
-              <span className="faint small">{list.length}</span>
+              <span className="row" style={{ gap: 8 }}>
+                <SourceTag kind="mixed" bc={list.filter((m) => materialSource(m) === 'bc').length} modified={list.filter((m) => materialSource(m) === 'modified').length} portal={list.filter((m) => materialSource(m) === 'portal').length} />
+                <span className="faint small">{list.length}</span>
+              </span>
             </div>
             <div className="table-wrap">
               <table className="table">
@@ -265,8 +273,8 @@ function ImportModal({ existing, onClose }: { existing: Material[]; onClose: () 
     setBusy(true);
     setError('');
     try {
-      const r = await api<{ rows: { no: string; name: string; unitCost?: number; blocked?: boolean }[] }>(`/bc/data/items?category=${encodeURIComponent(category)}`);
-      const items: BcItemLite[] = r.rows.map((x) => ({ no: x.no, name: x.name, unitCost: x.unitCost ?? 0, blocked: x.blocked }));
+      const r = await api<{ rows: { no: string; name: string; unitCost?: number; blocked?: boolean; category?: string }[] }>(`/bc/data/items?category=${encodeURIComponent(category)}`);
+      const items: BcItemLite[] = r.rows.map((x) => ({ no: x.no, name: x.name, unitCost: x.unitCost ?? 0, blocked: x.blocked, category: x.category ?? '' }));
       const res = mergeBcItems(existing, items, { category: kind, caliper: '' }, new Date().toISOString(), () => uid('mat_'));
       await materials.replaceAll(res.materials);
       toast(t(`Importé : ${res.added} ajouté(s), ${res.updated} mis à jour, ${res.keptEdits} modification(s) du portail conservée(s)`, `Imported: ${res.added} added, ${res.updated} updated, ${res.keptEdits} portal edit(s) kept`));

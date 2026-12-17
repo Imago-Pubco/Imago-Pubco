@@ -7,6 +7,7 @@ import { Can, PageHeader } from '@/components/ui';
 import { Kpi, KpiGrid } from '@/components/Kpi';
 import { Butterfly } from '@/components/Butterfly';
 import { estimates, materials } from '../stores';
+import { SourceTag } from '../SourceTag';
 import { AutoBadge, EST_STAGES, EstStatusBadge, estStageKey, useEstSettings } from '../ui';
 import { lostLabel } from '../lost';
 import { itemChosenPrice } from '../extras';
@@ -159,9 +160,12 @@ export function Overview() {
         <div className="card" style={{ marginBottom: 20 }}>
           <div className="card-head">
             <h3>{t('À traiter — révision et chiffrage', 'To process — review and costing')}</h3>
-            <Link to="/estimating/list?status=processing" className="btn btn-ghost btn-sm">
-              {t('Voir les révisions', 'View reviews')}
-            </Link>
+            <span className="row" style={{ gap: 8 }}>
+              <SourceTag kind="portal" />
+              <Link to="/estimating/list?status=processing" className="btn btn-ghost btn-sm">
+                {t('Voir les révisions', 'View reviews')}
+              </Link>
+            </span>
           </div>
           <div className="table-wrap">
             <table className="table">
@@ -200,9 +204,12 @@ export function Overview() {
       <div className="card">
         <div className="card-head">
           <h3>{t('Récemment modifiées', 'Recently updated')}</h3>
-          <Link to="/estimating/list" className="btn btn-ghost btn-sm">
-            {t('Tout voir', 'View all')}
-          </Link>
+          <span className="row" style={{ gap: 8 }}>
+            <SourceTag kind="portal" />
+            <Link to="/estimating/list" className="btn btn-ghost btn-sm">
+              {t('Tout voir', 'View all')}
+            </Link>
+          </span>
         </div>
         <div className="table-wrap">
           <table className="table">

@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Database, Search } from 'lucide-react';
+import { Database, RefreshCw, Search } from 'lucide-react';
 import { API_MODE, api } from '@/data/db';
 import { useI18n } from '@/i18n';
 import { Page } from '@/components/Page';
 import { Empty, PageHeader } from '@/components/ui';
+import { SourceTag } from '../SourceTag';
 
 interface Row {
   id: string;
@@ -41,6 +42,7 @@ export function BcData() {
   const [state, setState] = useState<{ rows: Row[]; at: string; environment: string } | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [tick, setTick] = useState(0);
 
   useEffect(() => {
     if (!API_MODE) return;
@@ -55,7 +57,7 @@ export function BcData() {
     return () => {
       live = false;
     };
-  }, [kind]);
+  }, [kind, tick]);
 
   const rows = useMemo(() => {
     const s = q.trim().toLowerCase();
@@ -72,6 +74,11 @@ export function BcData() {
         eyebrow={t('Estimation', 'Estimating')}
         title="Business Central"
         subtitle={t('Données lues dans Business Central. Lecture seule : rien n’est jamais écrit dans BC.', 'Data read from Business Central. Read-only: nothing is ever written to BC.')}
+        actions={API_MODE && (
+          <button className="btn" onClick={() => setTick((n) => n + 1)} disabled={loading}>
+            <RefreshCw size={16} /> {loading ? t('Synchronisation…', 'Syncing…') : t('Synchroniser avec BC', 'Sync with BC')}
+          </button>
+        )}
       />
       {!API_MODE ? (
         <div className="card"><Empty icon={<Database size={36} />} title={t('Disponible avec le serveur Imago seulement', 'Available with the Imago server only')} /></div>
@@ -93,7 +100,7 @@ export function BcData() {
           {state && (
             <>
               <p className="faint small" style={{ margin: '0 16px 8px' }}>
-                {state.environment} · {state.rows.length} {t('lignes', 'rows')}{rows.length < state.rows.length ? ` · ${t('affichage', 'showing')} ${rows.length}` : ''} · {state.at.slice(0, 16).replace('T', ' ')}
+                <SourceTag kind="bc" at={state.at} /> {state.environment} · {state.rows.length} {t('lignes', 'rows')}{rows.length < state.rows.length ? ` · ${t('affichage', 'showing')} ${rows.length}` : ''} · {state.at.slice(0, 16).replace('T', ' ')}
               </p>
               <div className="table-wrap">
                 <table className="table">

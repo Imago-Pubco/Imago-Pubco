@@ -7,6 +7,8 @@ export interface BcItemLite {
   name: string;
   unitCost: number;
   blocked?: boolean;
+  /** BC item category code. */
+  category?: string;
 }
 
 export type MaterialSource = 'portal' | 'bc' | 'modified';
@@ -36,6 +38,11 @@ export function restoreFromBc(m: Material): Material {
   return { ...m, name: m.bc.name, bcUnitCost: m.bc.unitCost, costPerM2: cost ?? m.costPerM2 };
 }
 
+/** The BC item categories already imported: what "Sync with BC" re-reads. */
+export function syncCategories(list: Material[]): string[] {
+  return [...new Set(list.filter((m) => m.bcNo && m.bc).map((m) => m.bcCategory ?? ''))];
+}
+
 export interface ImportResult {
   materials: Material[];
   added: number;
@@ -58,7 +65,9 @@ export function mergeBcItems(existing: Material[], items: BcItemLite[], defaults
     const cur = byNo.get(it.no);
     const ref = { name: it.name, unitCost: it.unitCost, syncedAt: now };
     if (!cur) {
-      out.push({ id: newId(), code: it.no, name: it.name, category: defaults.category, caliper: defaults.caliper, costPerM2: 0, bcNo: it.no, bcUnitCost: it.unitCost, bc: ref });
+      // A new item of a category already imported takes the material category of its siblings.
+      const sibling = out.find((m) => m.bcNo && m.bcCategory === (it.category ?? ''));
+      out.push({ id: newId(), code: it.no, name: it.name, category: sibling?.category ?? defaults.category, caliper: defaults.caliper, costPerM2: 0, bcNo: it.no, bcCategory: it.category ?? '', bcUnitCost: it.unitCost, bc: ref });
       added++;
       continue;
     }

@@ -54,3 +54,13 @@ test('editing the cost per m² away from the BC-derived value counts as a portal
   assert.equal(materialSource({ ...m, costPerM2: 5 }), 'modified');
   assert.equal(costPerM2From(2, {}), undefined);
 });
+
+test('sync re-reads the categories already imported, and new items of a category join their siblings', async () => {
+  const { syncCategories } = await import('../src/modules/estimating/bcMaterials.ts');
+  let r = mergeBcItems([], [{ no: 'A1', name: 'Board', unitCost: 2, category: 'CARTON' }], def, T1, id);
+  r.materials[0] = { ...r.materials[0], category: 'rigid' };
+  assert.deepEqual(syncCategories([...r.materials, { id: 'p', code: 'X', name: 'Mine', category: 'carton', caliper: '', costPerM2: 1 }]), ['CARTON']);
+  r = mergeBcItems(r.materials, [{ no: 'A1', name: 'Board', unitCost: 2, category: 'CARTON' }, { no: 'A3', name: 'Board 2', unitCost: 3, category: 'CARTON' }], def, T2, id);
+  assert.equal(r.added, 1);
+  assert.equal(r.materials.find((m) => m.bcNo === 'A3')?.category, 'rigid');
+});
