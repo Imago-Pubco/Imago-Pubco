@@ -97,6 +97,7 @@ const RULES: Record<string, Rule> = {
   'est.destinations': { read: any('estimating.access'), write: any('estimating.catalog', 'estimating.edit') },
   'est.presses': { read: any('estimating.access'), write: any('estimating.catalog') },
   'est.workCentres': { read: any('estimating.access'), write: any('estimating.catalog', 'estimating.edit') },
+  'est.productCatalog': { read: any('estimating.access'), write: any('estimating.catalog', 'estimating.edit') },
   'est.projectTypes': { read: any('estimating.access'), write: any('estimating.catalog') },
   'est.materials': { read: any('estimating.access'), write: any('estimating.catalog') },
   'est.settings': { read: any('estimating.access'), write: any('estimating.settings') },

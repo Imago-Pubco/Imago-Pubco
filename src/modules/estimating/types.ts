@@ -280,6 +280,29 @@ export interface ItemShipping {
 }
 
 /** A press of the shop (for the Press dropdown of a component). */
+/**
+ * A product type, product style or box style added by the user in the product generator (on top of the built-in ones).
+ * type -> its styles (parent = type id) -> their box styles / models (parent = style id). Ids start with "pc_".
+ */
+export interface ProductCatalogEntry {
+  id: string;
+  kind: 'type' | 'style' | 'variant';
+  /** style: id of its type (built-in key or custom id); variant: key of its style. */
+  parent?: string;
+  name: string;
+  /** Packaging family the pricing model uses (type and style). */
+  family?: PackagingType;
+  /** Style code the price and the cutting plan are worked out from (one of STYLES[family]). */
+  code?: string;
+  /** Typical size, inches. */
+  dims?: [number, number, number];
+  /** Picture as a data URL; empty = "photo to come". */
+  photo?: string;
+  /** Cut-out product: show the whole picture on a light background. */
+  contain?: boolean;
+  createdAt?: string;
+}
+
 /** A work centre (station) of the shop: the machines and operations assigned to it. A machine or an operation belongs to one centre. */
 export interface WorkCentre {
   id: string;

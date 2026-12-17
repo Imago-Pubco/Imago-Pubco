@@ -36,6 +36,7 @@ const FEATURES = [
   { key: 'sales.image', fr: 'Analyse d’image', en: 'Image analysis' },
   { key: 'accounting.invoice', fr: 'Lecture de factures', en: 'Invoice reading' },
   { key: 'assistant', fr: 'Assistant d’aide', en: 'Help assistant' },
+  { key: 'estimating.chat', fr: 'IA Quote (estimation)', en: 'AI Quote (estimating)' },
 ] as const;
 
 /* ---------- demo data (browser backend, no server) ---------- */
@@ -58,6 +59,7 @@ const DEMO_FEATURES: Record<string, Counter> = {
   'sales.image': { calls: 233, input: 180_000, output: 40_000 },
   assistant: { calls: 142, input: 210_000, output: 38_000 },
   'accounting.invoice': { calls: 239, input: 130_000, output: 30_400 },
+  'estimating.chat': { calls: 64, input: 52_000, output: 14_000 },
 };
 /** Tokens of the 11 months before the current one, oldest first. */
 const DEMO_PAST_TOKENS = [900_000, 1_100_000, 1_000_000, 1_300_000, 1_200_000, 1_400_000, 1_500_000, 1_300_000, 1_600_000, 1_400_000, 1_200_000];

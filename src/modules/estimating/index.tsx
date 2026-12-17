@@ -5,6 +5,7 @@ import type { ModuleDef } from '../types';
 import { EstimatesTodo, EstimatingKpis, Overview } from './pages/Overview';
 import { EstimateList } from './pages/EstimateList';
 import { EstimateEditorRoute } from './pages/EstimateEditor';
+import { AiQuote } from './pages/AiQuote';
 import { Materials } from './pages/Materials';
 import { EstSettingsPage } from './pages/Settings';
 import './estimating.css';
@@ -16,6 +17,7 @@ function EstimatingRoutes() {
       <Route path="list" element={<EstimateList />} />
       <Route path="materials" element={<Materials />} />
       <Route path="settings" element={<RequirePermission permission="estimating.settings"><EstSettingsPage /></RequirePermission>} />
+      <Route path="ai-quote" element={<AiQuote />} />
       <Route path=":id" element={<EstimateEditorRoute />} />
     </Routes>
   );
@@ -40,8 +42,8 @@ export const estimatingModule: ModuleDef = {
   ],
   nav: [
     { path: '', label: { fr: 'Aperçu', en: 'Overview' }, icon: LayoutDashboard },
-    { path: 'list', label: { fr: 'Estimations', en: 'Estimates' }, icon: FileStack },
     { path: 'new', label: { fr: 'Nouvelle estimation', en: 'New estimate' }, icon: Plus, permission: 'estimating.edit' },
+    { path: 'list', label: { fr: 'Estimations', en: 'Estimates' }, icon: FileStack },
     { path: 'materials', label: { fr: 'Matériaux et tarifs', en: 'Materials & rates' }, icon: Layers },
     { path: 'settings', label: { fr: 'Paramètres', en: 'Settings' }, icon: SettingsIcon, permission: 'estimating.settings' },
   ],

@@ -1,5 +1,5 @@
 import { API_MODE, collection } from '@/data/db';
-import type { Destination, EstClient, Estimate, EstimateItem, EstimatingSettings, Material, OperationDef, Press, ProductDef, ProjectType, WorkCentre } from './types';
+import type { Destination, EstClient, Estimate, EstimateItem, EstimatingSettings, Material, OperationDef, Press, ProductCatalogEntry, ProductDef, ProjectType, WorkCentre } from './types';
 import { DEFAULT_EST_SETTINGS, resolveSettings } from './defaults';
 import { validationStatus } from './setup/validation';
 import { seedEstimates, seedMaterials } from './seed';
@@ -20,6 +20,8 @@ export const estProducts = collection<ProductDef>('est.products');
 export const estDestinations = collection<Destination>('est.destinations');
 export const estPresses = collection<Press>('est.presses');
 export const workCentres = collection<WorkCentre>('est.workCentres');
+/** Product types, styles and box styles added in the product generator. */
+export const productCatalog = collection<ProductCatalogEntry>('est.productCatalog');
 export const materials = collection<Material>('est.materials');
 export const estSettings = collection<EstimatingSettings>('est.settings');
 

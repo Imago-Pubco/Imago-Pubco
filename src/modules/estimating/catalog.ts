@@ -48,6 +48,11 @@ export const STYLES: Record<PackagingType, { code: string; label: L }[]> = {
   ],
 };
 
+/** Material categories usable for each packaging family. */
+export const MATERIAL_CATEGORIES: Record<PackagingType, string[]> = {
+  folding: ['carton'], rigid: ['rigid'], corrugated: ['corrugated'], display: ['corrugated', 'carton'], copacking: ['carton', 'plastic'],
+};
+
 export const FINISHES: { key: string; label: L }[] = [
   { key: 'aqueous', label: { fr: 'Vernis aqueux', en: 'Aqueous coating' } },
   { key: 'uv', label: { fr: 'Vernis UV', en: 'UV coating' } },

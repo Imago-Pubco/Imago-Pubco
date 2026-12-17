@@ -22,7 +22,7 @@ import { broadcast } from './events.ts';
 import { renderLayout, sendMail, type Rendered } from './mail.ts';
 import { HttpError, msFetch } from './ms.ts';
 import { AiQuotaError, assertAiQuota, recordAiUsage } from './aiUsage.ts';
-import { analyzeRequest, type AiAttachment, type AiRequestReading } from './salesAi.ts';
+import { analyzeRequest, chatQuote, type AiAttachment, type AiChatTurn, type AiRequestReading } from './salesAi.ts';
 
 /* ---------- shared helpers ---------- */
 
@@ -921,6 +921,53 @@ export function registerSalesRoutes(r: express.Router, h: SalesHelpers) {
       assumptions: reading.assumptions.map((x) => str(x, 300)).filter(Boolean).slice(0, 30),
       questions: reading.questions.map((x) => str(x, 300)).filter(Boolean).slice(0, 30),
       confidence: reading.confidence,
+    });
+  }));
+
+  /** IA Quote: one turn of the conversation that builds a quote. The browser sends the whole conversation; nothing is kept here. */
+  r.post('/estimating/ai-quote', wrap(async (req, res) => {
+    if (!me(req).can('estimating.edit')) return forbid(res);
+    if (!config.ai.enabled) return res.status(503).json({ error: 'ai_off' });
+    const raw = (req.body as { messages?: unknown } | undefined)?.messages;
+    const messages = (Array.isArray(raw) ? raw : [])
+      .slice(-30)
+      .map((m) => ({ role: (m as { role?: unknown })?.role === 'assistant' ? ('assistant' as const) : ('user' as const), content: str((m as { content?: unknown })?.content, 4000) }))
+      .filter((m) => m.content);
+    if (!messages.length || messages[messages.length - 1].role !== 'user') return res.status(400).json({ error: 'empty' });
+    const materials = await db.listDocs<Material>('est.materials');
+    let turn: AiChatTurn | undefined;
+    try {
+      turn = await chatQuote({ messages, materials });
+    } catch (e) {
+      if (e instanceof AiQuotaError) return res.status(429).json({ error: e.message });
+      console.error('[sales] quote chat failed:', e instanceof Error ? e.message : e);
+    }
+    if (!turn) return res.status(502).json({ error: 'ai_failed' });
+    const s = turn.spec;
+    res.json({
+      reply: str(turn.reply, 2000),
+      choices: turn.choices.map((x) => str(x, 80)).filter(Boolean).slice(0, 5),
+      ready: !!turn.ready,
+      customer: str(turn.customer, 200),
+      contact: str(turn.contact, 200),
+      email: str(turn.email, 200),
+      project: str(turn.project, 200),
+      dueDate: /^\d{4}-\d{2}-\d{2}$/.test(turn.dueDate) ? turn.dueDate : '',
+      spec: {
+        type: s.type,
+        style: s.style,
+        lengthMm: s.lengthMm,
+        widthMm: s.widthMm,
+        heightMm: s.heightMm,
+        materialId: materials.some((m) => m.id === s.materialId) ? s.materialId : '',
+        printProcess: s.printProcess,
+        colorsOutside: s.colorsOutside,
+        colorsInside: s.colorsInside,
+        finishes: s.finishes,
+        options: s.options,
+      },
+      quantities: turn.quantities.filter((q) => q > 0).slice(0, 6),
+      assumptions: turn.assumptions.map((x) => str(x, 300)).filter(Boolean).slice(0, 20),
     });
   }));
 

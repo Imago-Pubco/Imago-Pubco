@@ -1,17 +1,19 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, ArrowRight, Check, Droplet, Factory, FileText, Layers, PenLine, Ruler, Sparkles, Boxes } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Boxes, Check, Droplet, Factory, FileText, ImagePlus, Layers, PenLine, Plus, Ruler, Sparkles, X } from 'lucide-react';
+import { useAuth } from '@/auth/AuthContext';
 import { ApiError, uid, useCollection } from '@/data/db';
 import { useI18n, type L } from '@/i18n';
-import { materials } from '../stores';
-import { FILE_REQUESTS } from '../catalog';
+import { materials, productCatalog } from '../stores';
+import { FILE_REQUESTS, MATERIAL_CATEGORIES, STYLES } from '../catalog';
 import { itemPriceBreaks } from '../extras';
 import { newItem } from '../items';
 import { useEstSettings } from '../ui';
 import { generateProduct, type ProductReading } from '../describe';
 import { ProductDescribe } from './ProductDescribe';
+import { ProductCatalogModal, type AddMode, type Created } from './ProductCatalogModal';
 import { QuoteScreen } from './QuoteScreen';
 import { Section } from './bits';
-import type { EstimateItem, PackagingType } from '../types';
+import type { EstimateItem, PackagingType, ProductCatalogEntry } from '../types';
 
 /** Photos of the finishes and of the boxes (public/product-generator). */
 const PHOTO = `${import.meta.env.BASE_URL}product-generator/`;
@@ -42,6 +44,8 @@ interface Variant {
   options?: string[];
   /** Show the whole picture on a light background instead of filling the frame (cut-out products). */
   contain?: boolean;
+  /** Id of the catalog entry when added by the user (can be deleted); the photo is then a data URL, or empty. */
+  custom?: string;
 }
 const V = (id: string, fr: string, en: string, photo: string, dims: [number, number, number], extra: Partial<Variant> = {}): Variant => ({ id, name: { fr, en }, photo, dims, ...extra });
 const FOLDING_VARIANTS: Variant[] = [
@@ -111,11 +115,15 @@ interface ProductStyle {
   dims: [number, number, number];
   /** Photographed models offered for this style. */
   variants?: Variant[];
+  /** Id of the catalog entry when added by the user. */
+  custom?: string;
 }
 interface ProductKind {
   key: string;
   label: L;
   styles: ProductStyle[];
+  /** Id of the catalog entry when added by the user. */
+  custom?: string;
 }
 const PRODUCT_TYPES: ProductKind[] = [
   {
@@ -146,16 +154,33 @@ const PRODUCT_TYPES: ProductKind[] = [
   { key: 'signage', label: { fr: 'Affichage', en: 'Signage' }, styles: [{ key: 'signage', label: { fr: 'Affichage', en: 'Signage' }, type: 'display', code: 'DSP-SGN', dims: [24, 36, 0.5] }] },
   { key: 'fulfilment', label: { fr: 'Fulfilment', en: 'Fulfilment' }, styles: [{ key: 'fulfilment', label: { fr: 'Fulfilment', en: 'Fulfilment' }, type: 'copacking', code: 'CPK-FUL', dims: [8, 6, 4] }] },
 ];
-/** Material categories usable for each packaging family. */
-const MATERIAL_CATEGORIES: Record<PackagingType, string[]> = {
-  folding: ['carton'], rigid: ['rigid'], corrugated: ['corrugated'], display: ['corrugated', 'carton'], copacking: ['carton', 'plastic'],
-};
+/** The built-in types with what the user added: custom types, custom styles under any type, custom box styles under any style. */
+function mergeCatalog(rows: ProductCatalogEntry[]): ProductKind[] {
+  const out: ProductKind[] = PRODUCT_TYPES.map((k) => ({ ...k, styles: k.styles.map((st) => ({ ...st, variants: st.variants ? [...st.variants] : undefined })) }));
+  const nm = (r: ProductCatalogEntry): L => ({ fr: r.name, en: r.name });
+  const order = [...rows].sort((a, b) => (a.createdAt ?? '').localeCompare(b.createdAt ?? ''));
+  for (const r of order) if (r.kind === 'type') out.push({ key: r.id, label: nm(r), styles: [], custom: r.id });
+  for (const r of order) {
+    if (r.kind !== 'style') continue;
+    const k = out.find((x) => x.key === r.parent);
+    if (!k) continue;
+    const fam = r.family ?? 'folding';
+    k.styles.push({ key: r.id, label: nm(r), type: fam, code: r.code ?? STYLES[fam][0].code, dims: r.dims ?? [5, 5, 2], variants: [], custom: r.id });
+  }
+  for (const r of order) {
+    if (r.kind !== 'variant') continue;
+    const st = out.flatMap((k) => k.styles).find((x) => x.key === r.parent);
+    if (!st) continue;
+    st.variants = [...(st.variants ?? []), { id: r.id, name: nm(r), photo: r.photo ?? '', dims: r.dims ?? st.dims, code: r.code && r.code !== st.code ? r.code : undefined, contain: r.contain, custom: r.id }];
+  }
+  return out.filter((k) => k.styles.length > 0);
+}
 
 const PRINTS: { key: string; label: L; process: 'offset' | 'digital' | 'none'; outside: number; inside: number }[] = [
-  { key: 'cmyk', label: { fr: 'CMJN', en: 'CMYK' }, process: 'offset', outside: 4, inside: 0 },
-  { key: 'cmyk2', label: { fr: 'CMJN recto-verso', en: 'CMYK both sides' }, process: 'offset', outside: 4, inside: 4 },
+  { key: 'cmyk', label: { fr: 'CMYK', en: 'CMYK' }, process: 'offset', outside: 4, inside: 0 },
+  { key: 'cmyk2', label: { fr: 'CMYK recto-verso', en: 'CMYK both sides' }, process: 'offset', outside: 4, inside: 4 },
   { key: 'pantone', label: { fr: 'Pantone (1 couleur)', en: 'Pantone (1 colour)' }, process: 'offset', outside: 1, inside: 0 },
-  { key: 'digital', label: { fr: 'Numérique CMJN', en: 'Digital CMYK' }, process: 'digital', outside: 4, inside: 0 },
+  { key: 'digital', label: { fr: 'Numérique CMYK', en: 'Digital CMYK' }, process: 'digital', outside: 4, inside: 0 },
   { key: 'none', label: { fr: 'Sans impression', en: 'No print' }, process: 'none', outside: 0, inside: 0 },
 ];
 
@@ -249,6 +274,11 @@ export function ProductGeneratorSection({ items, onItems, editable, seeCosts }: 
   const { t, fmtMoney, fmtNum } = useI18n();
   const settings = useEstSettings();
   const { rows: mats } = useCollection(materials);
+  const { can } = useAuth();
+  const canAdd = editable && (can('estimating.catalog') || can('estimating.edit'));
+  const { rows: custom } = useCollection(productCatalog);
+  const kinds = useMemo(() => mergeCatalog(custom), [custom]);
+  const [adding, setAdding] = useState<AddMode | null>(null);
   const [c, setC] = useState<Config>(DEFAULT);
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [got, setGot] = useState<Record<string, boolean>>({});
@@ -263,13 +293,15 @@ export function ProductGeneratorSection({ items, onItems, editable, seeCosts }: 
   /** The description kept as the item's notes once the AI configured the product. */
   const [notes, setNotes] = useState('');
 
-  const kind = PRODUCT_TYPES.find((k) => k.key === c.product) ?? PRODUCT_TYPES[0];
+  const kind = kinds.find((k) => k.key === c.product) ?? kinds[0];
   const ps = kind.styles.find((x) => x.key === c.style) ?? kind.styles[0];
   const typeMats = mats.filter((m) => MATERIAL_CATEGORIES[ps.type].includes(m.category));
   const material = mats.find((m) => m.id === c.materialId) ?? typeMats[0];
   const pr = PRINTS.find((p) => p.key === c.print) ?? PRINTS[0];
   const qtys = parseQtys(c.qtys);
   const boxStyle = ps.variants?.find((v) => v.id === c.variantId) ?? ps.variants?.[0];
+  /** Box products call their models "box styles": the built-in box type, and a type added by the user on a box family. */
+  const isBox = kind.key === 'box' || (!!kind.custom && ['folding', 'rigid', 'corrugated'].includes(ps.type));
 
   const draft = useMemo((): EstimateItem => {
     const base = newItem({ type: ps.type, materialId: material?.id ?? c.materialId, marginPct: settings.defaultMarginPct });
@@ -297,6 +329,27 @@ export function ProductGeneratorSection({ items, onItems, editable, seeCosts }: 
     const v = st.variants?.[0];
     const d = v?.dims ?? st.dims;
     set({ product: k.key, style: st.key, variantId: v?.id ?? '', l: d[0], w: d[1], h: d[2], materialId: first?.id ?? c.materialId });
+  };
+  /** Selects what the user has just added. */
+  const selectCreated = (n: Created) => {
+    const first = mats.find((m) => MATERIAL_CATEGORIES[n.family].includes(m.category));
+    set({ product: n.product, style: n.style, variantId: n.variantId, l: n.dims[0], w: n.dims[1], h: n.dims[2], materialId: first?.id ?? c.materialId });
+  };
+  /** Deletes something the user added (and what hangs under it). If it was selected, falls back to the nearest choice: the style's first model, the type's first style, or the first built-in type. */
+  const removeCustom = async (what: 'type' | 'style' | 'variant', id: string, label: string) => {
+    if (!window.confirm(t(`Supprimer « ${label} » du générateur ? Les soumissions déjà faites ne changent pas.`, `Delete "${label}" from the generator? Quotes already made do not change.`))) return;
+    const under = (pid: string) => custom.filter((r) => r.parent === pid).map((r) => r.id);
+    const styles = what === 'type' ? under(id) : [];
+    const ids = [id, ...(what === 'type' ? [...styles, ...styles.flatMap(under)] : what === 'style' ? under(id) : [])];
+    for (const x of ids) await productCatalog.remove(x);
+    if (what === 'variant') {
+      if (c.variantId === id) set({ variantId: '' });
+    } else if (what === 'style') {
+      if (c.style === id) {
+        const next = kind.styles.find((x) => x.key !== id) ?? PRODUCT_TYPES[0].styles[0];
+        pickStyleOf(kinds.find((k) => k.styles.includes(next)) ?? PRODUCT_TYPES[0], next);
+      }
+    } else if (c.product === id) pickStyleOf(PRODUCT_TYPES[0], PRODUCT_TYPES[0].styles[0]);
   };
   const pickVariant = (v: Variant) => set({ variantId: v.id, l: v.dims[0], w: v.dims[1], h: v.dims[2] });
   const create = () => {
@@ -403,6 +456,7 @@ export function ProductGeneratorSection({ items, onItems, editable, seeCosts }: 
       {mode === 'text' && (
         <ProductDescribe text={desc} onText={setDesc} files={descFiles} onFiles={setDescFiles} busy={busy} error={genError} editable={editable} onGenerate={generate} />
       )}
+      <ProductCatalogModal mode={adding} onClose={() => setAdding(null)} kindKey={kind.key} boxWording={isBox} style={{ key: ps.key, family: ps.type, code: ps.code, dims: ps.dims }} onCreated={selectCreated} />
       <div className="pg" style={mode === 'text' ? { display: 'none' } : undefined}>
         <div className="pg-main">
           {reading && step === 1 && (
@@ -437,37 +491,54 @@ export function ProductGeneratorSection({ items, onItems, editable, seeCosts }: 
               <div className="pg-card pg-types">
                 <strong>{t('Type de produit', 'Product type')}</strong>
                 <div className="pg-pills">
-                  {PRODUCT_TYPES.map((k) => (
-                    <button key={k.key} type="button" className={`pg-pill ${c.product === k.key ? 'on' : ''}`} onClick={() => pickStyleOf(k, k.styles[0])}>
-                      {t(k.label)}
-                    </button>
+                  {kinds.map((k) => (
+                    <span key={k.key} className="pg-pillwrap">
+                      <button type="button" className={`pg-pill ${c.product === k.key ? 'on' : ''}`} onClick={() => pickStyleOf(k, k.styles[0])}>
+                        {t(k.label)}
+                      </button>
+                      {canAdd && k.custom && <button type="button" className="pg-pill-x" aria-label={`${t('Supprimer', 'Delete')} ${t(k.label)}`} title={t('Supprimer ce type', 'Delete this type')} onClick={() => void removeCustom('type', k.custom!, t(k.label))}><X size={12} /></button>}
+                    </span>
                   ))}
+                  {canAdd && <button type="button" className="pg-pill pg-pill-add" onClick={() => setAdding('type')}><Plus size={15} /> {t('Ajouter un type', 'Add a type')}</button>}
                 </div>
               </div>
 
-              {kind.styles.length > 1 && (
+              {(kind.styles.length > 1 || canAdd) && (
                 <div className="pg-card pg-types">
                   <strong>{t('Style de produit', 'Product style')}</strong>
                   <div className="pg-pills">
                     {kind.styles.map((st) => (
-                      <button key={st.key} type="button" className={`pg-pill ${ps.key === st.key ? 'on' : ''}`} onClick={() => pickStyleOf(kind, st)}>
-                        {t(st.label)}
-                      </button>
+                      <span key={st.key} className="pg-pillwrap">
+                        <button type="button" className={`pg-pill ${ps.key === st.key ? 'on' : ''}`} onClick={() => pickStyleOf(kind, st)}>
+                          {t(st.label)}
+                        </button>
+                        {canAdd && st.custom && kind.styles.length > 1 && <button type="button" className="pg-pill-x" aria-label={`${t('Supprimer', 'Delete')} ${t(st.label)}`} title={t('Supprimer ce style', 'Delete this style')} onClick={() => void removeCustom('style', st.custom!, t(st.label))}><X size={12} /></button>}
+                      </span>
                     ))}
+                    {canAdd && <button type="button" className="pg-pill pg-pill-add" onClick={() => setAdding('style')}><Plus size={15} /> {t('Ajouter un style', 'Add a style')}</button>}
                   </div>
                 </div>
               )}
 
-              {ps.variants && ps.variants.length > 1 && (
+              {((ps.variants && ps.variants.length > 1) || canAdd) && (
                 <div className="pg-card pg-library">
-                  <h4>{kind.key === 'box' ? t('Style de boîte', 'Box style') : t('Modèles', 'Models')}</h4>
+                  <h4>{isBox ? t('Style de boîte', 'Box style') : t('Modèles', 'Models')}</h4>
                   <div className="pg-lib-grid">
-                    {ps.variants.map((v) => (
-                      <button key={v.id} type="button" className={`pg-style ${v.contain ? 'contain' : ''} ${boxStyle?.id === v.id ? 'on' : ''}`} onClick={() => pickVariant(v)} aria-pressed={boxStyle?.id === v.id}>
-                        <img src={PHOTO + v.photo} alt="" loading="lazy" />
-                        <span>{t(v.name)}</span>
-                      </button>
+                    {(ps.variants ?? []).map((v) => (
+                      <div key={v.id} className="pg-stylewrap">
+                        <button type="button" className={`pg-style ${v.contain ? 'contain' : ''} ${boxStyle?.id === v.id ? 'on' : ''}`} onClick={() => pickVariant(v)} aria-pressed={boxStyle?.id === v.id}>
+                          {v.photo ? <img src={v.photo.startsWith('data:') ? v.photo : PHOTO + v.photo} alt="" loading="lazy" /> : <span className="pg-style-ph"><ImagePlus size={22} />{t('Photo à venir', 'Photo to come')}</span>}
+                          <span>{t(v.name)}</span>
+                        </button>
+                        {canAdd && v.custom && <button type="button" className="pg-style-x" aria-label={`${t('Supprimer', 'Delete')} ${t(v.name)}`} title={t('Supprimer ce style de boîte', 'Delete this box style')} onClick={() => void removeCustom('variant', v.custom!, t(v.name))}><X size={14} /></button>}
+                      </div>
                     ))}
+                    {canAdd && (
+                      <button type="button" className="pg-style pg-style-add" onClick={() => setAdding('variant')}>
+                        <span className="pg-style-add-ico"><Plus size={26} /></span>
+                        <span>{isBox ? t('Ajouter un style de boîte', 'Add a box style') : t('Ajouter un modèle', 'Add a model')}</span>
+                      </button>
+                    )}
                   </div>
                 </div>
               )}

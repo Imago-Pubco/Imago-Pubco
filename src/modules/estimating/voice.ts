@@ -9,7 +9,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 interface SpeechAlt { transcript: string }
 interface SpeechRes { isFinal: boolean; 0: SpeechAlt; length: number }
 interface SpeechEvent { resultIndex: number; results: ArrayLike<SpeechRes> }
-interface Recognition {
+export interface Recognition {
   lang: string;
   continuous: boolean;
   interimResults: boolean;
@@ -18,11 +18,17 @@ interface Recognition {
   onend: (() => void) | null;
   start(): void;
   stop(): void;
+  abort?(): void;
 }
 type RecognitionCtor = new () => Recognition;
 const ctor = (): RecognitionCtor | undefined => {
   const w = window as unknown as { SpeechRecognition?: RecognitionCtor; webkitSpeechRecognition?: RecognitionCtor };
   return w.SpeechRecognition ?? w.webkitSpeechRecognition;
+};
+/** A new browser speech recogniser, or undefined where there is none. */
+export const newRecognition = (): Recognition | undefined => {
+  const C = ctor();
+  return C ? new C() : undefined;
 };
 export const dictationSupported = () => typeof window !== 'undefined' && !!ctor();
 

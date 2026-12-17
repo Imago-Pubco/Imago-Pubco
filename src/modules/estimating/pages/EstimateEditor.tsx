@@ -21,6 +21,7 @@ import { chosenQty, itemsOf, withItems } from '../items';
 import { ItemsSection } from '../components/ItemsSection';
 import { SummarySection } from '../components/SummarySection';
 import { ProductGeneratorSection } from '../components/ProductGeneratorSection';
+import { NewEstimate } from './NewEstimate';
 import { Section, SourceFiles } from '../components/bits';
 import { LostReasonModal } from '../components/LostReasonModal';
 import { lostLabel, type LostInfo } from '../lost';
@@ -38,7 +39,7 @@ const openEditors = new Set<string>();
 const isBlankEstimate = (e: Estimate) =>
   !e.customer.trim() && !e.project.trim() && !(e.contact ?? '').trim() && !(e.email ?? '').trim() && !(e.items?.length) && !e.internalNotes.trim() && !e.requestId && !e.sourceFileIds?.length;
 
-async function blank(userId: string): Promise<Estimate> {
+export async function blankEstimate(userId: string): Promise<Estimate> {
   const s = await getEstSettings();
   const now = new Date().toISOString();
   return {
@@ -70,8 +71,11 @@ async function blank(userId: string): Promise<Estimate> {
 export function EstimateEditorRoute() {
   const { id } = useParams();
   const { state } = useLocation();
-  const copyId = (state as { copy?: Estimate } | null)?.copy?.id ?? '';
-  return <EstimateEditor key={id === 'new' ? `new:${copyId}` : id} />;
+  const st = state as { copy?: Estimate; mode?: string } | null;
+  const copyId = st?.copy?.id ?? '';
+  // "Nouvelle estimation" first asks how to start (AI conversation, product configurator or manual); a copy and a chosen way create the record at once.
+  if (id === 'new' && !st?.copy && !st?.mode) return <NewEstimate />;
+  return <EstimateEditor key={id === 'new' ? `new:${copyId}:${st?.mode ?? ''}` : id} />;
 }
 
 function EstimateEditor() {
@@ -95,22 +99,28 @@ function EstimateEditor() {
   const [studioBrief, setStudioBrief] = useState('');
   const creating = useRef(false);
   const fresh = !!(location.state as { fresh?: boolean } | null)?.fresh;
+  /** Where a new estimate lands: Client et projet (by hand), the product generator (configurator) or the item list (AI quote). */
+  const focus = (location.state as { focus?: string } | null)?.focus ?? 'client';
   useEffect(() => {
     const copy = (location.state as { copy?: Estimate } | null)?.copy;
     if (isNew) {
       // A new estimate always starts with Client et projet open, even if it was folded last time.
-      try { localStorage.removeItem('imago:ui:est-fold:client'); } catch { /* storage unavailable */ }
+      const mode = (location.state as { mode?: string } | null)?.mode;
+      try {
+        localStorage.removeItem('imago:ui:est-fold:client');
+        if (mode === 'configurator') localStorage.removeItem('imago:ui:est-fold:product-generator');
+      } catch { /* storage unavailable */ }
       // The record is created right away so it has its number (S26-0001…) and nothing is lost if the user leaves.
       if (!user || creating.current) return;
       creating.current = true;
       (async () => {
-        const next: Estimate = { ...(copy ?? (await blank(user.id))) };
+        const next: Estimate = { ...(copy ?? (await blankEstimate(user.id))) };
         next.no = await nextEstimateNo();
         next.history = [{ at: next.createdAt, userId: user.id, action: 'created' }, ...next.history];
         Object.assign(next, withItems(next, itemsOf(next)));
         await estimates.insert(next);
         await logAudit(user.id, 'estimating.create', `${next.no} ${next.customer}`);
-        nav(`/estimating/${next.id}`, { replace: true, state: { fresh: true } });
+        nav(`/estimating/${next.id}`, { replace: true, state: { fresh: true, focus: mode === 'configurator' ? 'generator' : 'client' } });
       })().catch((e) => {
         creating.current = false;
         toast(errText(e), 'err');
@@ -162,11 +172,11 @@ function EstimateEditor() {
   useEffect(() => {
     if (!ready) return;
     const timer = window.setTimeout(() => {
-      const section = document.getElementById('client');
+      const section = document.getElementById(focus === 'generator' ? 'product-generator' : focus === 'items' ? 'items' : 'client');
       if (!section) return;
       section.style.scrollMarginTop = '90px';
       section.scrollIntoView({ block: 'start' });
-      section.querySelector<HTMLInputElement>('.client-combo input')?.focus({ preventScroll: true });
+      if (focus === 'client') section.querySelector<HTMLInputElement>('.client-combo input')?.focus({ preventScroll: true });
     }, 80);
     return () => window.clearTimeout(timer);
   }, [ready]);
