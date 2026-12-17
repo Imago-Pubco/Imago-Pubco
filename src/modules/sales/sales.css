@@ -996,3 +996,15 @@
 @media (max-width: 720px) { .rep-add { grid-template-columns: 1fr 1fr; } }
 .linklike { all: unset; cursor: pointer; text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px; }
 .linklike:hover, .linklike:focus-visible { color: var(--accent); text-decoration-color: currentColor; }
+
+/* Sales by month, by year: one colour per year (this year blue, then last year orange…), the reference palette in fixed order. */
+.cd { --cd-y0: #257de0; --cd-y1: #f47230; --cd-y2: #00b894; --cd-y3: #f2a600; --cd-y4: #ee7fac; --cd-y5: #008a17; }
+:root[data-theme='dark'] .cd { --cd-y0: #338ced; --cd-y1: #e76624; --cd-y2: #00a888; --cd-y3: #d28e05; --cd-y4: #e24d8b; --cd-y5: #0aac23; }
+.cd-ybar { transition: opacity .12s; }
+.cd-band { fill: var(--text); opacity: .05; }
+.cd-seg-sm button { padding: 4px 10px; font-size: 12px; }
+.cd-legend-years { margin: 2px 0 6px; }
+.cd-tip-row { display: grid; grid-template-columns: 10px auto auto 1fr; align-items: center; gap: 6px; }
+.cd-tip-row strong { font-size: 13px; }
+.cd-total td { font-weight: 600; border-top: 1px solid var(--border-strong); }
+@media (prefers-reduced-motion: reduce) { .cd-ybar { transition: none; } }

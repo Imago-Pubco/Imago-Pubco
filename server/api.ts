@@ -229,6 +229,23 @@ async function guardTools(c: string, body: Record<string, unknown>, a: AuthInfo,
   return { doc };
 }
 
+/**
+ * Fields only some readers may see. RH → Employés: the salary needs rh.employees.salary; without it the server leaves the
+ * salary out of every answer (it never reaches the browser) and marks the record salaryHidden.
+ */
+function redact<T>(c: string, doc: T, a: AuthInfo): T {
+  if (c !== 'rh.employees' || a.can('rh.employees.salary') || !doc || typeof doc !== 'object') return doc;
+  const { annualSalary: _hidden, ...rest } = doc as Record<string, unknown>;
+  return { ...rest, salaryHidden: true } as T;
+}
+/** Without rh.employees.salary, a write cannot set or change a salary (a new record gets none). */
+function stripSalary(c: string, body: Record<string, unknown>, a: AuthInfo, creating: boolean) {
+  if (c !== 'rh.employees' || a.can('rh.employees.salary')) return;
+  delete body.salaryHidden;
+  if (creating) body.annualSalary = null;
+  else delete body.annualSalary;
+}
+
 /** Validation + stamping for the collections that have a guard (Tools KPI and Project management). */
 const guardAny = (c: string, body: Record<string, unknown>, a: AuthInfo, existing?: Record<string, unknown>) =>
   isAlignCollection(c)
@@ -1444,7 +1461,8 @@ export function apiRouter() {
     if (!rl) return;
     if (!rl.read(me(req))) return forbid(res);
     const rows = await db.listDocs(String(req.params.c));
-    res.json(scopeOf(me(req)) ? rows.filter((d) => sigVisible(me(req), String(req.params.c), d)) : rows);
+    const visible = scopeOf(me(req)) ? rows.filter((d) => sigVisible(me(req), String(req.params.c), d)) : rows;
+    res.json(visible.map((d) => redact(String(req.params.c), d, me(req))));
   }));
 
   r.get('/c/:c/:id', wrap(async (req, res) => {
@@ -1454,7 +1472,7 @@ export function apiRouter() {
     const doc = await db.getDoc(String(req.params.c), String(req.params.id));
     if (!doc) return res.status(404).json({ error: 'not_found' });
     if (!sigVisible(me(req), String(req.params.c), doc)) return forbid(res);
-    res.json(doc);
+    res.json(redact(String(req.params.c), doc, me(req)));
   }));
 
   r.post('/c/:c', wrap(async (req, res) => {
@@ -1466,6 +1484,7 @@ export function apiRouter() {
     for (const f of SERVER_OWNED[String(req.params.c)] ?? []) delete body[f];
     if (RESERVED_IDS.has(String(body.id ?? '').toLowerCase())) return res.status(400).json({ error: 'reserved id' });
     body.id = body.id ?? uid('');
+    stripSalary(String(req.params.c), body, me(req), true);
     const sigRefusal = await sigWriteRefusal(me(req), String(req.params.c), body);
     if (sigRefusal) return res.status(403).json({ error: sigRefusal });
     const menuRefusal = guardMenuLayout(String(req.params.c), String(body.id), body, me(req));
@@ -1480,7 +1499,7 @@ export function apiRouter() {
       throw e;
     }
     broadcast(String(req.params.c));
-    res.status(201).json(doc);
+    res.status(201).json(redact(String(req.params.c), doc, me(req)));
   }));
 
   r.patch('/c/:c/:id', wrap(async (req, res) => {
@@ -1489,6 +1508,7 @@ export function apiRouter() {
     if (!rl.write(me(req))) return forbid(res);
     const patch = { ...(req.body ?? {}) } as Record<string, unknown>;
     delete patch.id; // the document's identity never changes
+    stripSalary(String(req.params.c), patch, me(req), false);
     const menuRefusal = guardMenuLayout(String(req.params.c), String(req.params.id), patch, me(req));
     if (menuRefusal) return res.status(menuRefusal.status).json({ error: menuRefusal.error });
     for (const f of SERVER_OWNED[String(req.params.c)] ?? []) delete patch[f];
@@ -1505,7 +1525,7 @@ export function apiRouter() {
     const doc = await db.updateDoc(String(req.params.c), String(req.params.id), toApply);
     if (!doc) return res.status(404).json({ error: 'not_found' });
     broadcast(String(req.params.c));
-    res.json(doc);
+    res.json(redact(String(req.params.c), doc, me(req)));
   }));
 
   r.delete('/c/:c/:id', wrap(async (req, res) => {

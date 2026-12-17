@@ -56,10 +56,19 @@ export const rhModule: ModuleDef = {
     { key: 'rh.access', label: { fr: 'Accéder au module', en: 'Access module' } },
     {
       key: 'rh.employees',
-      label: { fr: 'Employés : consulter les fiches et le tableau de bord RH', en: 'Employees: view the records and the HR dashboard' },
-      description: { fr: 'Donne accès aux données personnelles et aux salaires.', en: 'Gives access to personal data and salaries.' },
+      label: { fr: 'RH niveau 1 — Consulter les employés et le tableau de bord RH (salaires masqués)', en: 'HR level 1 — View employees and the HR dashboard (salaries hidden)' },
+      description: { fr: 'Fiches, âges, ancienneté, départs. Les salaires restent ombragés : le serveur ne les envoie pas.', en: 'Records, ages, years of service, departures. Salaries stay shaded: the server does not send them.' },
     },
-    { key: 'rh.employees.edit', label: { fr: 'Employés : ajouter, modifier, importer, supprimer', en: 'Employees: add, edit, import, delete' } },
+    {
+      key: 'rh.employees.salary',
+      label: { fr: 'RH niveau 2 — Voir les salaires (fiches, liste, tableau de bord)', en: 'HR level 2 — See salaries (records, list, dashboard)' },
+      description: { fr: 'S’ajoute au niveau 1. Avec le niveau 3, permet aussi de saisir et modifier les salaires.', en: 'Adds to level 1. With level 3, also lets you enter and change salaries.' },
+    },
+    {
+      key: 'rh.employees.edit',
+      label: { fr: 'RH niveau 3 — Ajouter, modifier, importer et supprimer des employés', en: 'HR level 3 — Add, edit, import and delete employees' },
+      description: { fr: 'Sans le niveau 2, la personne modifie les fiches sans voir ni changer les salaires.', en: 'Without level 2, the person edits records without seeing or changing salaries.' },
+    },
     ...compliancePermissions,
   ],
   nav: [

@@ -17,7 +17,7 @@
 import { config } from './config.ts';
 import { HttpError, msFetch, type MsAuth } from './ms.ts';
 import type { InvoiceRef, OrderDetail, OrderLine, OrderRow, OrdersOverview, OverviewOrder } from '../src/modules/sales/orderTypes.ts';
-import { blockedValue, DOC_TYPES, type CustomerCard, type CustomerRow, type DocDetail, type DocRow, type DocType, type InvoiceLite, type ProbeLine, type ProbeResult, type Rec, type Section, type SectionState } from '../src/modules/sales/customerTypes.ts';
+import { blockedValue, DOC_TYPES, INVOICE_MAX, INVOICE_YEARS, type CustomerCard, type CustomerRow, type DocDetail, type DocRow, type DocType, type InvoiceLite, type ProbeLine, type ProbeResult, type Rec, type Section, type SectionState } from '../src/modules/sales/customerTypes.ts';
 
 const SCOPE = 'https://api.businesscentral.dynamics.com/.default';
 
@@ -212,13 +212,19 @@ export async function getCustomer(number: string): Promise<CustomerCard | null> 
     const [quotes, orders, invoices, creditMemos, shipments] = await Promise.all(['salesQuotes', 'salesOrders', 'salesInvoices', 'salesCreditMemos', 'salesShipments'].map(count));
     return { quotes, orders, invoices, creditMemos, shipments };
   });
-  // Latest invoices, only the few fields the dashboard needs.
+  // Invoices since January 1st five years ago (the dashboard compares years), plus every older invoice still open
+  // (for the receivables); only the few fields the dashboard needs.
   const invoices = section(async (): Promise<InvoiceLite[]> => {
-    const q = `$select=number,invoiceDate,dueDate,totalAmountExcludingTax,totalAmountIncludingTax,remainingAmount,status,currencyCode&$orderby=invoiceDate desc&$top=500&$filter=${encodeURIComponent(`customerNumber eq ${lit(number.trim())}`)}`;
-    const r = await bcGet<{ value: Rec[] }>(`${apiRoot()}/salesInvoices?${q}`);
+    const since = `${new Date().getFullYear() - INVOICE_YEARS}-01-01`;
+    const sel = '$select=number,invoiceDate,dueDate,totalAmountExcludingTax,totalAmountIncludingTax,remainingAmount,status,currencyCode&$orderby=invoiceDate desc';
+    const cust = `customerNumber eq ${lit(number.trim())}`;
+    const [recent, open] = await Promise.all([
+      bcGetAll(`${apiRoot()}/salesInvoices?${sel}&$filter=${encodeURIComponent(`${cust} and invoiceDate ge ${since}`)}`, INVOICE_MAX),
+      bcGetAll(`${apiRoot()}/salesInvoices?${sel}&$filter=${encodeURIComponent(`${cust} and invoiceDate lt ${since} and remainingAmount gt 0`)}`, 500),
+    ]);
     const n = (v: unknown) => (typeof v === 'number' ? v : 0);
     const s = (v: unknown) => (typeof v === 'string' ? v : '');
-    return r.value.map((i) => ({
+    return [...recent.rows, ...open.rows].map((i) => ({
       number: s(i.number), invoiceDate: s(i.invoiceDate), dueDate: s(i.dueDate), total: n(i.totalAmountExcludingTax), totalIncl: n(i.totalAmountIncludingTax),
       remaining: n(i.remainingAmount), status: s(i.status), currency: s(i.currencyCode) || config.bc.localCurrency,
     }));

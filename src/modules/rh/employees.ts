@@ -21,6 +21,11 @@ export const ageOf = (e: Employee) => yearsBetween(e.birthDate, isActive(e) ? to
 export const yearsOf = (e: Employee) => yearsBetween(e.hireDate, isActive(e) ? today() : e.endDate);
 export const fullName = (e: Employee) => `${e.firstName} ${e.lastName}`.trim();
 
+/** Pubco's departments (the drop-down of the employee record). */
+export const DEPARTMENTS = ['Administration', 'Production', 'Studio', 'Comptabilité', 'Entrepôt', 'Ventes'] as const;
+/** The six departments, then any other value found on older or imported records. */
+export const departmentList = (rows: Employee[]) => [...DEPARTMENTS, ...[...new Set(rows.map((e) => e.department).filter((d) => d && !(DEPARTMENTS as readonly string[]).includes(d)))].sort((a, b) => a.localeCompare(b))];
+
 export const AGE_GROUPS = ['18-25', '26-35', '36-45', '46-55', '55+'] as const;
 export function ageGroup(age: number | null): string {
   if (age === null) return '';
@@ -43,8 +48,9 @@ export const END_REASON_LABEL: Record<string, L> = {
   voluntary: { fr: 'Départ volontaire', en: 'Voluntary' }, involuntary: { fr: 'Fin d’emploi (involontaire)', en: 'Involuntary' },
   retirement: { fr: 'Retraite', en: 'Retirement' }, endOfContract: { fr: 'Fin de contrat', en: 'End of contract' }, other: { fr: 'Autre', en: 'Other' },
 };
-export const EDUCATION_LABEL: Record<number, L> = {
-  1: { fr: 'Secondaire', en: 'High school' }, 2: { fr: 'Collégial (DEC/DEP)', en: 'College' }, 3: { fr: 'Baccalauréat', en: 'Bachelor' },
-  4: { fr: 'Maîtrise', en: 'Master' }, 5: { fr: 'Doctorat', en: 'Doctorate' },
+/** Highest diploma, in order (the drop-down and the dashboard). */
+export const DIPLOMA_LABEL: Record<string, L> = {
+  none: { fr: 'Aucun diplôme', en: 'No diploma' }, sec5: { fr: 'Sec. 5 (DES)', en: 'High school (Sec. 5)' }, dep: { fr: 'DEP', en: 'DEP (vocational)' },
+  dec: { fr: 'DEC', en: 'DEC (college)' }, bac: { fr: 'BAC', en: 'Bachelor' }, maitrise: { fr: 'Maîtrise', en: 'Master' }, phd: { fr: 'PhD', en: 'PhD' },
 };
 export const RATING_LABEL: Record<number, L> = { 1: { fr: '1 · Faible', en: '1 · Low' }, 2: { fr: '2 · Moyenne', en: '2 · Medium' }, 3: { fr: '3 · Élevée', en: '3 · High' }, 4: { fr: '4 · Très élevée', en: '4 · Very high' } };

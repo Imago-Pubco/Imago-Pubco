@@ -1,16 +1,17 @@
 import { useMemo, useState } from 'react';
 import { AlertTriangle, CheckCircle2, TrendingDown, TrendingUp } from 'lucide-react';
 import { useI18n } from '@/i18n';
-import type { CustomerCard, DocType, InvoiceLite } from '../customerTypes';
+import { INVOICE_MAX, type CustomerCard, type DocType, type InvoiceLite } from '../customerTypes';
 import { CustomerDocs, invoiceRow, type DocTarget } from './CustomerDocs';
 
 /**
  * Customer dashboard (Ventes → Clients → fiche). READ ONLY; every tile, bar and line opens the list behind it (CustomerDocs): everything is computed in the browser from the customer's
- * latest sales invoices (up to 500) and the numbers already on the card. Charts are plain SVG/HTML, no library.
+ * sales invoices of the last five years and the numbers already on the card. Charts are plain SVG/HTML, no library.
  */
 
 const DAY = 86_400_000;
-const PERIODS = [6, 12, 24] as const;
+/** Months; 60 = the last five years. */
+const PERIODS = [6, 12, 24, 60] as const;
 
 /** Whole days between two yyyy-mm-dd dates (b - a). */
 const daysBetween = (a: Date, b: Date) => Math.round((b.getTime() - a.getTime()) / DAY);
@@ -50,6 +51,8 @@ export function CustomerDashboard({ no, card, creditLimit, balance }: Props) {
   const locale = lang === 'fr' ? 'fr-CA' : 'en-CA';
   const [period, setPeriod] = useState<(typeof PERIODS)[number]>(12);
   const [hover, setHover] = useState<number | null>(null);
+  const [view, setView] = useState<'compare' | 'timeline'>('compare');
+  const plabel = (p: number) => (p === 60 ? t('5 ans', '5 years') : `${p} ${t('mois', 'months')}`);
   const [target, setTarget] = useState<DocTarget | null>(null);
   const openList = (title: string, items: InvoiceLite[]) => setTarget({ kind: 'list', title, type: 'invoices', rows: items.map(invoiceRow) });
 
@@ -108,7 +111,20 @@ export function CustomerDashboard({ no, card, creditLimit, balance }: Props) {
     const latest = [...live].sort((a, b) => (a.invoiceDate < b.invoiceDate ? 1 : -1)).slice(0, 8);
     const inPeriod = months.flatMap((m) => m.items).sort((a, b) => (a.invoiceDate < b.invoiceDate ? 1 : -1));
     const late = buckets.slice(1).flatMap((b) => b.items);
-    return { today, months, sales, count, prev, buckets, receivable, overdue, overdueN, latest, inPeriod, open, late };
+
+    // Year comparison: 6 and 12 months compare this year with last year, 24 months three years, 5 years five.
+    const thisYear = today.getFullYear();
+    const nYears = period <= 12 ? 2 : period === 24 ? 3 : 5;
+    const years = Array.from({ length: nYears }, (_, k) => thisYear - nYears + 1 + k);
+    const cells: Record<number, { total: number; count: number; items: InvoiceLite[] }[]> = {};
+    for (const y of years) cells[y] = Array.from({ length: 12 }, () => ({ total: 0, count: 0, items: [] as InvoiceLite[] }));
+    for (const i of live) {
+      const dt = parse(i.invoiceDate);
+      const c = cells[dt.getFullYear()]?.[dt.getMonth()];
+      if (c) { c.total += i.total; c.count += 1; c.items.push(i); }
+    }
+    const yearTotal = (y: number) => (cells[y] ?? []).reduce((sum, c) => sum + c.total, 0);
+    return { thisYear, years, cells, yearTotal, today, months, sales, count, prev, buckets, receivable, overdue, overdueN, latest, inPeriod, open, late };
   }, [all, period]);
 
   const peak = d.months.reduce((p, m, i) => (m.total > d.months[p].total ? i : p), 0);
@@ -116,7 +132,7 @@ export function CustomerDashboard({ no, card, creditLimit, balance }: Props) {
   // The trend is only shown when the loaded invoices reach back to the start of the previous period: otherwise "+1 700 %" would only mean "no older data".
   const oldest = all.reduce((m, i) => (i.invoiceDate < m ? i.invoiceDate : m), '9999-12-31');
   const prevStartKey = monthKey(new Date(d.today.getFullYear(), d.today.getMonth() - period * 2 + 1, 1));
-  const covered = all.length > 0 && all.length < 500 && oldest.slice(0, 7) <= prevStartKey;
+  const covered = all.length > 0 && all.length < INVOICE_MAX && oldest.slice(0, 7) <= prevStartKey;
   const delta = covered && d.prev > 0 ? ((d.sales - d.prev) / d.prev) * 100 : null;
   const invoicesOk = card.invoices.state === 'ok';
   const used = creditLimit && creditLimit > 0 && balance !== null ? balance / creditLimit : null;
@@ -124,18 +140,37 @@ export function CustomerDashboard({ no, card, creditLimit, balance }: Props) {
 
   // --- sales chart geometry (SVG units; the SVG scales to its container) ---
   const W = 640, H = 236, X0 = 52, X1 = 628, Y0 = 14, Y1 = 196;
+  const yColor = (y: number) => `var(--cd-y${Math.min(5, Math.max(0, d.thisYear - y))})`;
+  const monthName = (m: number, style: 'short' | 'long' = 'short') => new Date(2000, m, 1).toLocaleDateString(locale, { month: style }).replace('.', '');
+  const ymLabel = (y: number, m: number) => new Date(y, m, 1).toLocaleDateString(locale, { month: 'long', year: 'numeric' });
+
+  // Comparison: 12 month groups, one column per year side by side (oldest on the left), one colour per year.
+  const cmpMax = Math.max(0, ...d.years.flatMap((y) => d.cells[y].map((c) => c.total)));
+  const cmpScale = niceScale(cmpMax);
+  const gStep = (X1 - X0) / 12;
+  const gW = gStep * 0.84;
+  const GAP = 2;
+  const cbw = (gW - GAP * (d.years.length - 1)) / d.years.length;
+  const cmpY = (v: number) => Y1 - (v / cmpScale.top) * (Y1 - Y0);
+  const barX = (m: number, j: number) => X0 + gStep * m + (gStep - gW) / 2 + j * (cbw + GAP);
+
+  // Timeline: one column per month, coloured by its year.
   const scale = niceScale(Math.max(...d.months.map((m) => m.total), avg));
   const step = (X1 - X0) / d.months.length;
-  const bw = Math.min(40, step * 0.62);
+  const bw = Math.min(40, Math.max(3, step * 0.62));
   const yOf = (v: number) => Y1 - (v / scale.top) * (Y1 - Y0);
   const monthLabel = (m: Date, i: number) => {
+    if (d.months.length > 24) return m.getMonth() === 0 || i === 0 ? String(m.getFullYear()) : '';
     const name = m.toLocaleDateString(locale, { month: 'short' }).replace('.', '');
     return i === 0 || m.getMonth() === 0 ? `${name} ’${String(m.getFullYear()).slice(2)}` : name;
   };
-  // Show roughly 12 labels at most.
-  const every = Math.ceil(d.months.length / 12);
-  const hv = hover !== null ? d.months[hover] : null;
-  const tipLeft = hover !== null ? ((X0 + step * (hover + 0.5)) / W) * 100 : 0;
+  const every = d.months.length > 24 ? 1 : Math.ceil(d.months.length / 12);
+  const tlYears = [...new Set(d.months.map((m) => m.date.getFullYear()))];
+
+  const hv = view === 'timeline' && hover !== null ? d.months[hover] : null;
+  const tipLeft = hover === null ? 0 : view === 'compare' ? ((X0 + gStep * (hover + 0.5)) / W) * 100 : ((X0 + step * (hover + 0.5)) / W) * 100;
+  const pct = (a: number, b: number) => `${a >= b ? '+' : '−'}${fmtNum((Math.abs(a - b) / b) * 100, 0)} %`;
+  const nInv = (n: number) => `${n} ${t(n > 1 ? 'factures' : 'facture', n > 1 ? 'invoices' : 'invoice')}`;
 
   return (
     <section className="cd" aria-label={t('Tableau de bord du client', 'Customer dashboard')}>
@@ -144,7 +179,7 @@ export function CustomerDashboard({ no, card, creditLimit, balance }: Props) {
         <div className="cd-seg">
           {PERIODS.map((p) => (
             <button key={p} type="button" className={p === period ? 'on' : ''} aria-pressed={p === period} onClick={() => { setPeriod(p); setHover(null); }}>
-              {p} {t('mois', 'months')}
+              {plabel(p)}
             </button>
           ))}
         </div>
@@ -160,8 +195,8 @@ export function CustomerDashboard({ no, card, creditLimit, balance }: Props) {
       )}
 
       <div className="cd-kpis">
-        <button type="button" className="cd-kpi cd-kpi-hero cd-click" onClick={() => openList(t(`Factures · ${period} mois`, `Invoices · ${period} months`), d.inPeriod)}>
-          <span className="cd-kpi-l">{t(`Ventes · ${period} mois`, `Sales · ${period} months`)}</span>
+        <button type="button" className="cd-kpi cd-kpi-hero cd-click" onClick={() => openList(`${t('Factures', 'Invoices')} · ${plabel(period)}`, d.inPeriod)}>
+          <span className="cd-kpi-l">{t('Ventes', 'Sales')} · {plabel(period)}</span>
           <strong>{money(d.sales)}</strong>
           <span className="cd-kpi-s">
             {delta === null ? (
@@ -174,7 +209,7 @@ export function CustomerDashboard({ no, card, creditLimit, balance }: Props) {
             )}
           </span>
         </button>
-        <button type="button" className="cd-kpi cd-click" onClick={() => openList(t(`Factures · ${period} mois`, `Invoices · ${period} months`), d.inPeriod)}>
+        <button type="button" className="cd-kpi cd-click" onClick={() => openList(`${t('Factures', 'Invoices')} · ${plabel(period)}`, d.inPeriod)}>
           <span className="cd-kpi-l">{t('Facture moyenne', 'Average invoice')}</span>
           <strong>{d.count ? money(d.sales / d.count) : '—'}</strong>
           <span className="cd-kpi-s">{d.count} {t(d.count > 1 ? 'factures' : 'facture', d.count > 1 ? 'invoices' : 'invoice')}</span>
@@ -198,60 +233,142 @@ export function CustomerDashboard({ no, card, creditLimit, balance }: Props) {
         <div className="card card-pad cd-card cd-span-8">
           <div className="cd-head">
             <h3>{t('Ventes par mois', 'Sales by month')}</h3>
-            <div className="cd-legend" aria-hidden="true">
-              <span><i className="cd-sw" /> {t('Ventes avant taxes', 'Sales before tax')}</span>
-              <span><i className="cd-dash" /> {t('Moyenne', 'Average')} · {money(avg)}</span>
+            <div className="cd-seg cd-seg-sm" role="group" aria-label={t('Affichage', 'View')}>
+              <button type="button" className={view === 'compare' ? 'on' : ''} aria-pressed={view === 'compare'} onClick={() => { setView('compare'); setHover(null); }}>{t('Comparer les années', 'Compare years')}</button>
+              <button type="button" className={view === 'timeline' ? 'on' : ''} aria-pressed={view === 'timeline'} onClick={() => { setView('timeline'); setHover(null); }}>{t('Chronologique', 'Timeline')}</button>
             </div>
           </div>
-          <div className="cd-plot" onMouseLeave={() => setHover(null)}>
-            <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={t(`Ventes mensuelles des ${period} derniers mois. Total ${money(d.sales)}. Le mois le plus fort est ${monthLabel(d.months[peak].date, peak)} avec ${money(d.months[peak].total)}.`, `Monthly sales over the last ${period} months. Total ${money(d.sales)}. The strongest month is ${monthLabel(d.months[peak].date, peak)} with ${money(d.months[peak].total)}.`)}>
-              {scale.ticks.map((v) => (
-                <g key={v}>
-                  <line x1={X0} x2={X1} y1={yOf(v)} y2={yOf(v)} className={v === 0 ? 'cd-base' : 'cd-grid-l'} />
-                  <text x={X0 - 8} y={yOf(v) + 4} textAnchor="end" className="cd-tick">{compact(v)}</text>
-                </g>
-              ))}
-              {d.months.map((m, i) => {
-                const x = X0 + step * i + (step - bw) / 2;
-                const h = m.total > 0 ? Math.max(2, Y1 - yOf(m.total)) : 0;
-                return (
-                  <g key={m.key}>
-                    {h > 0 && <path d={colPath(x, Y1 - h, bw, h)} className={`cd-bar${hover === i ? ' on' : ''}`} />}
-                    {i % every === 0 && <text x={x + bw / 2} y={Y1 + 18} textAnchor="middle" className="cd-tick">{monthLabel(m.date, i)}</text>}
-                    <rect
-                      x={X0 + step * i} y={Y0} width={step} height={Y1 - Y0 + 24} fill="transparent" tabIndex={0}
-                      aria-label={`${m.date.toLocaleDateString(locale, { month: 'long', year: 'numeric' })} : ${money(m.total)}`}
-                      className="cd-hit"
-                      onMouseMove={() => setHover(i)} onFocus={() => setHover(i)} onBlur={() => setHover(null)}
-                      onClick={() => openList(m.date.toLocaleDateString(locale, { month: 'long', year: 'numeric' }), m.items)}
-                      onKeyDown={(e) => e.key === 'Enter' && openList(m.date.toLocaleDateString(locale, { month: 'long', year: 'numeric' }), m.items)}
-                    />
-                  </g>
-                );
-              })}
-              {avg > 0 && <line x1={X0} x2={X1} y1={yOf(avg)} y2={yOf(avg)} className="cd-avg" />}
-              {d.months[peak].total > 0 && (
-                <text x={X0 + step * peak + step / 2} y={yOf(d.months[peak].total) - 6} textAnchor="middle" className="cd-peak">{compact(d.months[peak].total)}</text>
+          <div className="cd-legend cd-legend-years">
+            {view === 'compare'
+              ? d.years.map((y) => (
+                <span key={y}><i className="cd-sw" style={{ background: yColor(y) }} /> {y}{y === d.thisYear ? ` (${t('à ce jour', 'to date')})` : ''} · {money(d.yearTotal(y))}</span>
+              ))
+              : (
+                <>
+                  {tlYears.map((y) => <span key={y}><i className="cd-sw" style={{ background: yColor(y) }} /> {y}</span>)}
+                  <span><i className="cd-dash" /> {t('Moyenne', 'Average')} · {money(avg)}</span>
+                </>
               )}
-            </svg>
+            <span className="faint">{t('Ventes avant taxes', 'Sales before tax')}</span>
+          </div>
+          <div className="cd-plot" onMouseLeave={() => setHover(null)}>
+            {view === 'compare' ? (
+              <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={t(`Ventes de chaque mois, années ${d.years.join(', ')} côte à côte.`, `Sales of each month, years ${d.years.join(', ')} side by side.`)}>
+                {cmpScale.ticks.map((v) => (
+                  <g key={v}>
+                    <line x1={X0} x2={X1} y1={cmpY(v)} y2={cmpY(v)} className={v === 0 ? 'cd-base' : 'cd-grid-l'} />
+                    <text x={X0 - 8} y={cmpY(v) + 4} textAnchor="end" className="cd-tick">{compact(v)}</text>
+                  </g>
+                ))}
+                {Array.from({ length: 12 }, (_, m) => (
+                  <g key={m}>
+                    {hover === m && <rect x={X0 + gStep * m} y={Y0} width={gStep} height={Y1 - Y0} className="cd-band" />}
+                    {d.years.map((y, j) => {
+                      const c = d.cells[y][m];
+                      const h = c.total > 0 ? Math.max(2, Y1 - cmpY(c.total)) : 0;
+                      return h > 0 ? <path key={y} d={colPath(barX(m, j), Y1 - h, cbw, h, 3)} style={{ fill: yColor(y) }} className="cd-ybar" /> : null;
+                    })}
+                    <text x={X0 + gStep * (m + 0.5)} y={Y1 + 18} textAnchor="middle" className="cd-tick">{monthName(m)}</text>
+                    {d.years.map((y, j) => (
+                      <rect
+                        key={y} x={barX(m, j) - GAP / 2} y={Y0} width={cbw + GAP} height={Y1 - Y0 + 24} fill="transparent" tabIndex={0} className="cd-hit"
+                        aria-label={`${ymLabel(y, m)} : ${money(d.cells[y][m].total)}`}
+                        onMouseMove={() => setHover(m)} onFocus={() => setHover(m)} onBlur={() => setHover(null)}
+                        onClick={() => openList(ymLabel(y, m), d.cells[y][m].items)}
+                        onKeyDown={(e) => e.key === 'Enter' && openList(ymLabel(y, m), d.cells[y][m].items)}
+                      />
+                    ))}
+                  </g>
+                ))}
+              </svg>
+            ) : (
+              <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={t(`Ventes mensuelles des ${d.months.length} derniers mois. Total ${money(d.sales)}. Le mois le plus fort est ${ymLabel(d.months[peak].date.getFullYear(), d.months[peak].date.getMonth())} avec ${money(d.months[peak].total)}.`, `Monthly sales over the last ${d.months.length} months. Total ${money(d.sales)}. The strongest month is ${ymLabel(d.months[peak].date.getFullYear(), d.months[peak].date.getMonth())} with ${money(d.months[peak].total)}.`)}>
+                {scale.ticks.map((v) => (
+                  <g key={v}>
+                    <line x1={X0} x2={X1} y1={yOf(v)} y2={yOf(v)} className={v === 0 ? 'cd-base' : 'cd-grid-l'} />
+                    <text x={X0 - 8} y={yOf(v) + 4} textAnchor="end" className="cd-tick">{compact(v)}</text>
+                  </g>
+                ))}
+                {d.months.map((m, i) => {
+                  const x = X0 + step * i + (step - bw) / 2;
+                  const h = m.total > 0 ? Math.max(2, Y1 - yOf(m.total)) : 0;
+                  const lbl = i % every === 0 ? monthLabel(m.date, i) : '';
+                  return (
+                    <g key={m.key}>
+                      {hover === i && <rect x={X0 + step * i} y={Y0} width={step} height={Y1 - Y0} className="cd-band" />}
+                      {h > 0 && <path d={colPath(x, Y1 - h, bw, h)} style={{ fill: yColor(m.date.getFullYear()) }} className="cd-ybar" />}
+                      {lbl && <text x={x + bw / 2} y={Y1 + 18} textAnchor={d.months.length > 24 ? 'start' : 'middle'} className="cd-tick">{lbl}</text>}
+                      <rect
+                        x={X0 + step * i} y={Y0} width={step} height={Y1 - Y0 + 24} fill="transparent" tabIndex={0}
+                        aria-label={`${m.date.toLocaleDateString(locale, { month: 'long', year: 'numeric' })} : ${money(m.total)}`}
+                        className="cd-hit"
+                        onMouseMove={() => setHover(i)} onFocus={() => setHover(i)} onBlur={() => setHover(null)}
+                        onClick={() => openList(m.date.toLocaleDateString(locale, { month: 'long', year: 'numeric' }), m.items)}
+                        onKeyDown={(e) => e.key === 'Enter' && openList(m.date.toLocaleDateString(locale, { month: 'long', year: 'numeric' }), m.items)}
+                      />
+                    </g>
+                  );
+                })}
+                {avg > 0 && <line x1={X0} x2={X1} y1={yOf(avg)} y2={yOf(avg)} className="cd-avg" />}
+                {d.months[peak].total > 0 && (
+                  <text x={X0 + step * peak + step / 2} y={yOf(d.months[peak].total) - 6} textAnchor="middle" className="cd-peak">{compact(d.months[peak].total)}</text>
+                )}
+              </svg>
+            )}
+            {view === 'compare' && hover !== null && (
+              <div className="cd-tip" style={{ left: `${Math.min(84, Math.max(16, tipLeft))}%` }} role="status">
+                <span>{monthName(hover, 'long')}</span>
+                {[...d.years].reverse().map((y) => {
+                  const c = d.cells[y][hover];
+                  const before = d.cells[y - 1]?.[hover]?.total ?? 0;
+                  return (
+                    <span key={y} className="cd-tip-row">
+                      <i className="cd-sw" style={{ background: yColor(y) }} />
+                      <span>{y}</span>
+                      <strong>{money(c.total)}</strong>
+                      <span className="faint">{c.count ? nInv(c.count) : ''}{d.cells[y - 1] && before > 0 && c.total > 0 ? ` · ${pct(c.total, before)}` : ''}</span>
+                    </span>
+                  );
+                })}
+              </div>
+            )}
             {hv && (
-              <div className="cd-tip" style={{ left: `${tipLeft}%` }} role="status">
+              <div className="cd-tip" style={{ left: `${Math.min(88, Math.max(12, tipLeft))}%` }} role="status">
                 <span>{hv.date.toLocaleDateString(locale, { month: 'long', year: 'numeric' })}</span>
                 <strong>{money(hv.total)}</strong>
-                <span>{hv.count} {t(hv.count > 1 ? 'factures' : 'facture', hv.count > 1 ? 'invoices' : 'invoice')}{avg > 0 && hv.total > 0 ? ` · ${hv.total >= avg ? '+' : '−'}${fmtNum((Math.abs(hv.total - avg) / avg) * 100, 0)} % ${t('vs moyenne', 'vs average')}` : ''}</span>
+                <span>{nInv(hv.count)}{avg > 0 && hv.total > 0 ? ` · ${pct(hv.total, avg)} ${t('vs moyenne', 'vs average')}` : ''}</span>
               </div>
             )}
           </div>
           <details className="cd-table">
             <summary>{t('Voir les données en tableau', 'View the data as a table')}</summary>
-            <table className="table">
-              <thead><tr><th>{t('Mois', 'Month')}</th><th className="num">{t('Factures', 'Invoices')}</th><th className="num">{t('Ventes', 'Sales')}</th></tr></thead>
-              <tbody>
-                {d.months.map((m) => (
-                  <tr key={m.key} className="cd-row-click" onClick={() => openList(m.date.toLocaleDateString(locale, { month: 'long', year: 'numeric' }), m.items)}><td>{m.date.toLocaleDateString(locale, { month: 'long', year: 'numeric' })}</td><td className="num">{m.count}</td><td className="num">{money(m.total)}</td></tr>
-                ))}
-              </tbody>
-            </table>
+            {view === 'compare' ? (
+              <div className="table-wrap">
+                <table className="table">
+                  <thead><tr><th>{t('Mois', 'Month')}</th>{d.years.map((y) => <th key={y} className="num">{y}</th>)}</tr></thead>
+                  <tbody>
+                    {Array.from({ length: 12 }, (_, m) => (
+                      <tr key={m}>
+                        <td>{monthName(m, 'long')}</td>
+                        {d.years.map((y) => (
+                          <td key={y} className="num cd-row-click" onClick={() => openList(ymLabel(y, m), d.cells[y][m].items)}>{d.cells[y][m].total ? money(d.cells[y][m].total) : '—'}</td>
+                        ))}
+                      </tr>
+                    ))}
+                    <tr className="cd-total"><td>{t('Total', 'Total')}</td>{d.years.map((y) => <td key={y} className="num">{money(d.yearTotal(y))}</td>)}</tr>
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <table className="table">
+                <thead><tr><th>{t('Mois', 'Month')}</th><th className="num">{t('Factures', 'Invoices')}</th><th className="num">{t('Ventes', 'Sales')}</th></tr></thead>
+                <tbody>
+                  {d.months.map((m) => (
+                    <tr key={m.key} className="cd-row-click" onClick={() => openList(m.date.toLocaleDateString(locale, { month: 'long', year: 'numeric' }), m.items)}><td>{m.date.toLocaleDateString(locale, { month: 'long', year: 'numeric' })}</td><td className="num">{m.count}</td><td className="num">{money(m.total)}</td></tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
           </details>
         </div>
 

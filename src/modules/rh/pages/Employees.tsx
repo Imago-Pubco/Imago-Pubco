@@ -1,14 +1,14 @@
 import { useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { ArrowDown, ArrowUp, Download, FilterX, Pencil, Plus, Search, Trash2, Upload, UsersRound } from 'lucide-react';
+import { ArrowDown, ArrowUp, Download, FilterX, Lock, Pencil, Plus, Search, Trash2, Upload, UsersRound } from 'lucide-react';
 import { useAuth } from '@/auth/AuthContext';
 import { useI18n, type L } from '@/i18n';
 import { useCollection } from '@/data/db';
 import { Page } from '@/components/Page';
 import { Empty, Modal, PageHeader, useToast } from '@/components/ui';
-import { EMPTY_EMPLOYEE, EmployeeSchema, END_REASONS, EMPLOYMENT_TYPES, GENDERS, type Employee, type EmployeeInput } from '../employeeSchema';
+import { DIPLOMAS, editableFields, EMPTY_EMPLOYEE, EmployeeSchema, END_REASONS, EMPLOYMENT_TYPES, GENDERS, GRADES, type Employee, type EmployeeInput } from '../employeeSchema';
 import {
-  ageGroup, ageOf, EDUCATION_LABEL, EMPLOYMENT_LABEL, END_REASON_LABEL, employees, fullName, GENDER_LABEL, isActive, RATING_LABEL, salaryBand, yearsOf,
+  ageGroup, ageOf, departmentList, DIPLOMA_LABEL, EMPLOYMENT_LABEL, END_REASON_LABEL, employees, fullName, GENDER_LABEL, isActive, RATING_LABEL, salaryBand, yearsOf,
 } from '../employees';
 import { exportCsv, parseEmployeeCsv } from '../employeeCsv';
 import '../rh.css';
@@ -36,7 +36,7 @@ export function Employees() {
   const field = params.get('field') ?? '';
   const value = params.get('value') ?? '';
 
-  const departments = useMemo(() => [...new Set(rows.map((e) => e.department).filter(Boolean))].sort((a, b) => a.localeCompare(b)), [rows]);
+  const departments = useMemo(() => departmentList(rows), [rows]);
   const label = (m: Record<string | number, L>, k: string | number) => m[k]?.[lang] ?? '';
 
   /** The value of a dashboard filter for one employee (same groups as the charts). */
@@ -44,9 +44,9 @@ export function Employees() {
     switch (f) {
       case 'department': return e.department;
       case 'gender': return e.gender;
-      case 'educationField': return e.educationField;
+      case 'education': return e.education ?? '';
       case 'ageGroup': return ageGroup(ageOf(e));
-      case 'salaryBand': return salaryBand(e.annualSalary);
+      case 'salaryBand': return salaryBand(e.annualSalary ?? null);
       case 'jobRole': return e.jobRole;
       case 'years': { const y = yearsOf(e); return y === null ? '' : String(Math.min(y, 20)); }
       case 'satisfaction': return String(e.jobSatisfaction);
@@ -62,14 +62,14 @@ export function Employees() {
       if (dept && e.department !== dept) return false;
       if (field && value && groupOf(e, field) !== value) return false;
       if (!words.length) return true;
-      const hay = [e.number, e.firstName, e.lastName, e.email, e.department, e.jobRole, e.manager, e.location].join(' ').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+      const hay = [e.number, e.firstName, e.lastName, e.email, e.department, e.jobRole, e.manager].join(' ').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
       return words.every((w) => hay.includes(w));
     });
     const val = (e: Employee): string | number =>
       sort.key === 'name' ? `${e.lastName} ${e.firstName}`.toLowerCase()
         : sort.key === 'age' ? ageOf(e) ?? -1
         : sort.key === 'years' ? yearsOf(e) ?? -1
-        : sort.key === 'salary' ? e.annualSalary ?? -1
+        : sort.key === 'salary' ? (e.salaryHidden ? -1 : e.annualSalary ?? -1)
         : (e[sort.key] || '').toLowerCase();
     return [...out].sort((a, b) => {
       const x = val(a), y = val(b);
@@ -165,7 +165,7 @@ export function Employees() {
                     <td className="nowrap">{e.hireDate || '—'}</td>
                     <td className="num">{yearsOf(e) ?? '—'}</td>
                     <td className="num">{ageOf(e) ?? '—'}</td>
-                    <td className="num">{e.annualSalary === null ? '—' : fmtMoney(e.annualSalary)}</td>
+                    <td className="num">{e.salaryHidden ? <Masked /> : e.annualSalary == null ? '—' : fmtMoney(e.annualSalary)}</td>
                     <td>{isActive(e) ? <span className="badge badge-ok">{t('Actif', 'Active')}</span> : <span className="badge" title={label(END_REASON_LABEL, e.endReason)}>{t('Parti le', 'Left')} {e.endDate}</span>}</td>
                     {edit && (
                       <td className="nowrap" onClick={(ev) => ev.stopPropagation()}>
@@ -196,16 +196,19 @@ export function Employees() {
 function EmployeeEditor({ employee, departments, rows, onClose }: { employee: Employee | null; departments: string[]; rows: Employee[]; onClose: () => void }) {
   const { t, lang } = useI18n();
   const toast = useToast();
-  const start: EmployeeInput = employee ? (({ id: _id, createdBy: _a, createdAt: _b, updatedBy: _c, updatedAt: _d, ...rest }) => ({ ...EMPTY_EMPLOYEE, ...rest }))(employee) : EMPTY_EMPLOYEE;
+  const { can } = useAuth();
+  const seeSalary = can('rh.employees.salary');
+  const start: EmployeeInput = employee ? editableFields(employee) : EMPTY_EMPLOYEE;
   const [d, setD] = useState<EmployeeInput>(start);
-  const [salary, setSalary] = useState(start.annualSalary === null ? '' : String(start.annualSalary));
+  const [salary, setSalary] = useState(start.annualSalary == null ? '' : String(start.annualSalary));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const set = <K extends keyof EmployeeInput>(k: K, v: EmployeeInput[K]) => setD((x) => ({ ...x, [k]: v }));
-  const options = (key: 'jobRole' | 'educationField' | 'manager' | 'location') => [...new Set(rows.map((e) => e[key]).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  const setAddr = (k: keyof EmployeeInput['homeAddress'], v: string) => setD((x) => ({ ...x, homeAddress: { ...x.homeAddress, [k]: v } }));
+  const options = (key: 'jobRole' | 'manager') => [...new Set(rows.map((e) => e[key]).filter(Boolean))].sort((a, b) => a.localeCompare(b));
 
   const save = async () => {
-    const n = salary.trim() === '' ? null : Number(salary.replace(/\s/g, '').replace(',', '.'));
+    const n = !seeSalary || salary.trim() === '' ? null : Number(salary.replace(/[\s\u00a0$]/g, '').replace(',', '.'));
     const parsed = EmployeeSchema.safeParse({ ...d, annualSalary: n });
     if (!parsed.success) {
       const i = parsed.error.issues[0];
@@ -219,8 +222,11 @@ function EmployeeEditor({ employee, departments, rows, onClose }: { employee: Em
     setBusy(true);
     setErr('');
     try {
-      if (employee) await employees.update(employee.id, parsed.data);
-      else await employees.insert(parsed.data);
+      // Without the salary right, the salary is not sent: the server keeps the stored one (and refuses to change it anyway).
+      const { annualSalary, ...rest } = parsed.data;
+      const body = seeSalary ? parsed.data : rest;
+      if (employee) await employees.update(employee.id, body);
+      else await employees.insert({ ...rest, annualSalary: seeSalary ? annualSalary : null });
       toast(t('Fiche enregistrée', 'Record saved'));
       onClose();
     } catch (e) {
@@ -236,22 +242,22 @@ function EmployeeEditor({ employee, departments, rows, onClose }: { employee: Em
   const date = (k: 'birthDate' | 'hireDate' | 'endDate', lbl: string) => (
     <label className="field"><span>{lbl}</span><input className="input" type="date" value={d[k]} onChange={(e) => set(k, e.target.value)} /></label>
   );
-  const listed = (k: 'department' | 'jobRole' | 'educationField' | 'manager' | 'location', lbl: string, opts: string[]) => (
+  const listed = (k: 'jobRole' | 'manager', lbl: string, opts: string[]) => (
     <label className="field">
       <span>{lbl}</span>
       <input className="input" list={`rh-${k}`} value={d[k]} onChange={(e) => set(k, e.target.value)} />
       <datalist id={`rh-${k}`}>{opts.map((o) => <option key={o} value={o} />)}</datalist>
     </label>
   );
-  const pick = <K extends 'gender' | 'employmentType' | 'endReason'>(k: K, lbl: string, values: readonly string[], labels: Record<string, L>) => (
+  const pick = <K extends 'gender' | 'employmentType' | 'endReason' | 'education' | 'performanceGrade'>(k: K, lbl: string, values: readonly string[], labels: Record<string, L>) => (
     <label className="field">
       <span>{lbl}</span>
       <select className="select" value={d[k]} onChange={(e) => set(k, e.target.value as EmployeeInput[K])}>
-        {values.map((v) => <option key={v} value={v}>{v ? labels[v][lang] : '—'}</option>)}
+        {values.map((v) => <option key={v} value={v}>{v ? labels[v]?.[lang] ?? v : '—'}</option>)}
       </select>
     </label>
   );
-  const rating = (k: 'jobSatisfaction' | 'performanceRating' | 'educationLevel', lbl: string, labels: Record<number, L>) => (
+  const rating = (k: 'jobSatisfaction', lbl: string, labels: Record<number, L>) => (
     <label className="field">
       <span>{lbl}</span>
       <select className="select" value={d[k]} onChange={(e) => set(k, Number(e.target.value) as never)}>
@@ -282,20 +288,37 @@ function EmployeeEditor({ employee, departments, rows, onClose }: { employee: Em
       </div>
       <h4 className="rh-sec">{t('Poste', 'Position')}</h4>
       <div className="form-grid">
-        {listed('department', t('Département', 'Department'), departments)}
+        <label className="field">
+          <span>{t('Département', 'Department')}</span>
+          <select className="select" value={d.department} onChange={(e) => set('department', e.target.value)}>
+            <option value="">—</option>
+            {departments.map((x) => <option key={x} value={x}>{x}</option>)}
+          </select>
+        </label>
         {listed('jobRole', t('Poste', 'Job role'), options('jobRole'))}
         {listed('manager', t('Gestionnaire', 'Manager'), options('manager'))}
-        {listed('location', t('Lieu de travail', 'Location'), options('location'))}
         {pick('employmentType', t('Type d’emploi', 'Employment type'), EMPLOYMENT_TYPES, EMPLOYMENT_LABEL)}
         {date('hireDate', t('Date d’embauche', 'Hire date'))}
-        <label className="field"><span>{t('Salaire annuel (CAD)', 'Annual salary (CAD)')}</span><input className="input" inputMode="decimal" value={salary} onChange={(e) => setSalary(e.target.value)} /></label>
+        {seeSalary ? (
+          <label className="field"><span>{t('Salaire annuel (CAD)', 'Annual salary (CAD)')}</span><input className="input" inputMode="decimal" value={salary} onChange={(e) => setSalary(e.target.value)} /></label>
+        ) : (
+          <div className="field"><span>{t('Salaire annuel (CAD)', 'Annual salary (CAD)')}</span><div className="input rh-masked-input" aria-label={t('Salaire : accès restreint', 'Salary: restricted')}><Masked /></div></div>
+        )}
+      </div>
+      <h4 className="rh-sec">{t('Adresse personnelle', 'Home address')}</h4>
+      <div className="form-grid">
+        <label className="field span-2"><span>{t('Adresse', 'Address')}</span><input className="input" value={d.homeAddress.line1} onChange={(e) => setAddr('line1', e.target.value)} /></label>
+        <label className="field"><span>{t('Appartement', 'Apartment')}</span><input className="input" value={d.homeAddress.line2} onChange={(e) => setAddr('line2', e.target.value)} /></label>
+        <label className="field"><span>{t('Ville', 'City')}</span><input className="input" value={d.homeAddress.city} onChange={(e) => setAddr('city', e.target.value)} /></label>
+        <label className="field"><span>{t('Province', 'Province')}</span><input className="input" value={d.homeAddress.province} onChange={(e) => setAddr('province', e.target.value)} /></label>
+        <label className="field"><span>{t('Code postal', 'Postal code')}</span><input className="input" value={d.homeAddress.postalCode} onChange={(e) => setAddr('postalCode', e.target.value)} /></label>
+        <label className="field"><span>{t('Pays', 'Country')}</span><input className="input" value={d.homeAddress.country} onChange={(e) => setAddr('country', e.target.value)} /></label>
       </div>
       <h4 className="rh-sec">{t('Formation et évaluation', 'Education and review')}</h4>
       <div className="form-grid">
-        {listed('educationField', t('Domaine d’études', 'Education field'), options('educationField'))}
-        {rating('educationLevel', t('Niveau d’études', 'Education level'), EDUCATION_LABEL)}
+        {pick('education', t('Diplôme (niveau d’études)', 'Diploma (education level)'), DIPLOMAS, DIPLOMA_LABEL)}
         {rating('jobSatisfaction', t('Satisfaction au travail', 'Job satisfaction'), RATING_LABEL)}
-        {rating('performanceRating', t('Évaluation du rendement', 'Performance rating'), RATING_LABEL)}
+        {pick('performanceGrade', t('Évaluation du rendement (Top Grading)', 'Performance (Top Grading)'), GRADES, {})}
       </div>
       <h4 className="rh-sec">{t('Départ', 'Departure')}</h4>
       <div className="form-grid">
@@ -353,7 +376,7 @@ function EmployeeImport({ rows, onClose }: { rows: Employee[]; onClose: () => vo
         </>
       }>
       <p className="small muted" style={{ marginTop: 0 }}>
-        {t('Un fichier CSV (export de la paie ou d’Excel « CSV UTF-8 »), séparé par des virgules ou des points-virgules, avec une ligne d’en-têtes. Colonnes reconnues (français ou anglais) : matricule, prénom, nom, courriel, téléphone, genre, date de naissance, département, poste, gestionnaire, lieu, type d’emploi, domaine d’études, niveau d’études, date d’embauche, salaire annuel, satisfaction, rendement, date de départ, motif, notes. Un employé dont le matricule (ou à défaut le courriel) existe déjà est mis à jour.', 'A CSV file (payroll or Excel “CSV UTF-8” export), comma or semicolon separated, with a header row. Recognised columns (French or English): number, first name, last name, email, phone, gender, birth date, department, job role, manager, location, employment type, education field, education level, hire date, annual salary, satisfaction, performance, end date, reason, notes. An employee whose number (or else email) already exists is updated.')}
+        {t('Un fichier CSV (export de la paie ou d’Excel « CSV UTF-8 »), séparé par des virgules ou des points-virgules, avec une ligne d’en-têtes. Colonnes reconnues (français ou anglais) : matricule, prénom, nom, courriel, téléphone, genre, date de naissance, département, adresse, ville, province, code postal, pays, poste, gestionnaire, type d’emploi, diplôme (Sec. 5, DEP, DEC, BAC, Maîtrise, PhD, aucun), date d’embauche, salaire annuel, satisfaction, rendement (A*, B+, B, B-, C+, C, C-, D), date de départ, motif, notes. Un employé dont le matricule (ou à défaut le courriel) existe déjà est mis à jour.', 'A CSV file (payroll or Excel “CSV UTF-8” export), comma or semicolon separated, with a header row. Recognised columns (French or English): number, first name, last name, email, phone, gender, birth date, department, address, city, province, postal code, country, job role, manager, employment type, diploma (Sec. 5, DEP, DEC, BAC, Master, PhD, none), hire date, annual salary, satisfaction, performance (A*, B+, B, B-, C+, C, C-, D), end date, reason, notes. An employee whose number (or else email) already exists is updated.')}
       </p>
       <input ref={fileRef} type="file" accept=".csv,text/csv" hidden onChange={(e) => e.target.files?.[0] && read(e.target.files[0])} />
       <button className="btn" onClick={() => fileRef.current?.click()}><Upload size={14} aria-hidden="true" /> {t('Choisir le fichier CSV', 'Choose the CSV file')}</button>
@@ -370,5 +393,15 @@ function EmployeeImport({ rows, onClose }: { rows: Employee[]; onClose: () => vo
         </div>
       )}
     </Modal>
+  );
+}
+
+/** A salary the user may not see: shaded, with a lock. */
+export function Masked() {
+  const { t } = useI18n();
+  return (
+    <span className="rh-masked" title={t('Accès restreint : le droit « RH niveau 2 — voir les salaires » est nécessaire.', 'Restricted: the “HR level 2 — see salaries” right is needed.')}>
+      <Lock size={12} aria-hidden="true" /><span aria-hidden="true">••••••</span><span className="sr-only">{t('Accès restreint', 'Restricted')}</span>
+    </span>
   );
 }

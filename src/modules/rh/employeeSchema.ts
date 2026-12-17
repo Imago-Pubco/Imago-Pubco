@@ -18,8 +18,14 @@ const txt = (max: number) => z.string().trim().max(max);
 export const GENDERS = ['M', 'F', 'X', ''] as const;
 export const EMPLOYMENT_TYPES = ['fullTime', 'partTime', 'contract', 'seasonal', 'intern', ''] as const;
 export const END_REASONS = ['voluntary', 'involuntary', 'retirement', 'endOfContract', 'other', ''] as const;
-/** 1 secondary school … 5 doctorate (0 = not filled in). */
-export const EDUCATION_LEVELS = [0, 1, 2, 3, 4, 5] as const;
+/** Highest diploma ('' = not filled in, 'none' = no diploma). */
+export const DIPLOMAS = ['', 'none', 'sec5', 'dep', 'dec', 'bac', 'maitrise', 'phd'] as const;
+/** Top Grading of the performance review, best first ('' = not graded). */
+export const GRADES = ['', 'A*', 'B+', 'B', 'B-', 'C+', 'C', 'C-', 'D'] as const;
+
+/** A personal address. */
+export const AddressSchema = z.object({ line1: txt(160), line2: txt(160), city: txt(80), province: txt(80), postalCode: txt(20), country: txt(80) }).strict();
+export type Address = z.infer<typeof AddressSchema>;
 
 export const EmployeeSchema = z.object({
   number: txt(40),
@@ -32,17 +38,15 @@ export const EmployeeSchema = z.object({
   department: txt(80),
   jobRole: txt(120),
   manager: txt(120),
-  location: txt(80),
+  homeAddress: AddressSchema,
   employmentType: z.enum(EMPLOYMENT_TYPES),
-  educationField: txt(80),
-  educationLevel: z.union(EDUCATION_LEVELS.map((n) => z.literal(n)) as [z.ZodLiteral<0>, z.ZodLiteral<1>, ...z.ZodLiteral<number>[]]),
+  education: z.enum(DIPLOMAS),
   hireDate: day,
-  /** Annual base salary in CAD; null = not filled in. */
+  /** Annual base salary in CAD; null = not filled in. The server leaves it out for people without the rh.employees.salary right. */
   annualSalary: z.number().min(0).max(10_000_000).nullable(),
   /** 1 (low) to 4 (very high); 0 = not filled in. */
   jobSatisfaction: z.number().int().min(0).max(4),
-  /** 1 to 4; 0 = not filled in. */
-  performanceRating: z.number().int().min(0).max(4),
+  performanceGrade: z.enum(GRADES),
   /** Set when the employee has left. */
   endDate: day,
   endReason: z.enum(END_REASONS),
@@ -50,8 +54,12 @@ export const EmployeeSchema = z.object({
 }).strict();
 
 export type EmployeeInput = z.infer<typeof EmployeeSchema>;
-export interface Employee extends EmployeeInput {
+export interface Employee extends Omit<EmployeeInput, 'annualSalary'> {
   id: string;
+  /** Absent when the server hid it (no rh.employees.salary right). */
+  annualSalary?: number | null;
+  /** True when the server hid the salary. */
+  salaryHidden?: boolean;
   createdBy?: string;
   createdAt?: string;
   updatedBy?: string;
@@ -62,6 +70,14 @@ export const RH_SCHEMAS = { 'rh.employees': EmployeeSchema } as const;
 
 export const EMPTY_EMPLOYEE: EmployeeInput = {
   number: '', firstName: '', lastName: '', email: '', phone: '', gender: '', birthDate: '', department: '', jobRole: '', manager: '',
-  location: '', employmentType: '', educationField: '', educationLevel: 0, hireDate: '', annualSalary: null, jobSatisfaction: 0,
-  performanceRating: 0, endDate: '', endReason: '', notes: '',
+  homeAddress: { line1: '', line2: '', city: '', province: '', postalCode: '', country: '' }, employmentType: '', education: '', hireDate: '',
+  annualSalary: null, jobSatisfaction: 0, performanceGrade: '', endDate: '', endReason: '', notes: '',
 };
+
+/** The record's own fields only (older records may carry fields that were removed, which the server would refuse). */
+export function editableFields(e: Partial<Employee>): EmployeeInput {
+  const out = { ...EMPTY_EMPLOYEE } as Record<string, unknown>;
+  for (const k of Object.keys(EMPTY_EMPLOYEE)) if (k in e && (e as Record<string, unknown>)[k] !== undefined) out[k] = (e as Record<string, unknown>)[k];
+  out.homeAddress = { ...EMPTY_EMPLOYEE.homeAddress, ...((e.homeAddress as object | undefined) ?? {}) };
+  return out as EmployeeInput;
+}

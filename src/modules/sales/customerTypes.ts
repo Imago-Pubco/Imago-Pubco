@@ -53,6 +53,10 @@ export const blockedValue = (v: unknown): string => {
 };
 
 /** One sales invoice of the customer (posted or not), the little BC gives to draw the dashboard. */
+/** The customer dashboard reads the invoices of the last INVOICE_YEARS full calendar years plus this year (at most INVOICE_MAX). */
+export const INVOICE_YEARS = 5;
+export const INVOICE_MAX = 5000;
+
 export interface InvoiceLite {
   number: string;
   /** yyyy-mm-dd */
@@ -82,7 +86,7 @@ export interface CustomerCard {
   contacts: Section<Rec[]>;
   /** How many quotes, orders, invoices, credit memos and shipments the customer has (capped at 500 each). */
   history: Section<Record<'quotes' | 'orders' | 'invoices' | 'creditMemos' | 'shipments', number>>;
-  /** The customer's latest sales invoices (up to 500): drives the dashboard charts. */
+  /** The customer's sales invoices of the last INVOICE_YEARS years (plus older open ones): drives the dashboard charts. */
   invoices: Section<InvoiceLite[]>;
   /** Fields of the Customer Card page (includes the custom fields added by extensions), when the web service is published. */
   card: Section<Rec | null>;

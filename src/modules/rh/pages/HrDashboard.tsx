@@ -6,9 +6,10 @@ import { useI18n } from '@/i18n';
 import { useCollection } from '@/data/db';
 import { Page } from '@/components/Page';
 import { Empty, PageHeader } from '@/components/ui';
-import type { Employee } from '../employeeSchema';
+import { DIPLOMAS, type Employee } from '../employeeSchema';
+import { Masked } from './Employees';
 import '../rh.css';
-import { AGE_GROUPS, ageGroup, ageOf, GENDER_LABEL, isActive, RATING_LABEL, SALARY_BANDS, salaryBand, employees, yearsOf } from '../employees';
+import { AGE_GROUPS, ageGroup, departmentList, ageOf, DIPLOMA_LABEL, GENDER_LABEL, isActive, RATING_LABEL, SALARY_BANDS, salaryBand, employees, yearsOf } from '../employees';
 
 /**
  * RH → Tableau de bord: headcount, departures (attrition) and their breakdowns, computed from the employee records.
@@ -17,7 +18,7 @@ import { AGE_GROUPS, ageGroup, ageOf, GENDER_LABEL, isActive, RATING_LABEL, SALA
 
 type Period = '12m' | 'year' | 'all';
 type Measure = 'left' | 'active';
-type Field = 'educationField' | 'ageGroup' | 'years' | 'salaryBand' | 'jobRole' | 'gender' | 'satisfaction';
+type Field = 'education' | 'ageGroup' | 'years' | 'salaryBand' | 'jobRole' | 'gender' | 'satisfaction';
 interface Sel { field: Field; value: string }
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -29,10 +30,10 @@ function periodStart(p: Period): string {
 }
 const groupOf = (e: Employee, f: Field): string => {
   switch (f) {
-    case 'educationField': return e.educationField;
+    case 'education': return e.education ?? '';
     case 'ageGroup': return ageGroup(ageOf(e));
     case 'years': { const y = yearsOf(e); return y === null ? '' : String(Math.min(y, 20)); }
-    case 'salaryBand': return salaryBand(e.annualSalary);
+    case 'salaryBand': return salaryBand(e.annualSalary ?? null);
     case 'jobRole': return e.jobRole;
     case 'gender': return e.gender;
     case 'satisfaction': return e.jobSatisfaction ? String(e.jobSatisfaction) : '';
@@ -54,9 +55,12 @@ export function HrDashboard() {
   const [dept, setDept] = useState('');
   const [sel, setSel] = useState<Sel[]>([]);
 
-  const departments = useMemo(() => [...new Set(rows.map((e) => e.department).filter(Boolean))].sort((a, b) => a.localeCompare(b)), [rows]);
+  const departments = useMemo(() => departmentList(rows), [rows]);
   /** Fixed colour per education field (alphabetical over all records), so a filter never repaints a slice. */
-  const fields = useMemo(() => [...new Set(rows.map((e) => e.educationField).filter(Boolean))].sort((a, b) => a.localeCompare(b)), [rows]);
+  /** Fixed colour per diploma (its place in the list), so a filter never repaints a slice. */
+  const fields = DIPLOMAS.filter(Boolean) as string[];
+  const seeSalary = can('rh.employees.salary');
+  const diploma = (k: string) => DIPLOMA_LABEL[k]?.[lang] ?? k;
 
   const from = periodStart(period);
   const to = today();
@@ -69,9 +73,9 @@ export function HrDashboard() {
   const toggle = (field: Field, value: string) =>
     setSel((s) => (s.some((x) => x.field === field && x.value === value) ? s.filter((x) => !(x.field === field && x.value === value)) : [...s.filter((x) => x.field !== field), { field, value }]));
   const isSel = (field: Field, value: string) => sel.some((x) => x.field === field && x.value === value);
-  const valueLabel = (f: Field, v: string) => (f === 'gender' ? GENDER_LABEL[v]?.[lang] ?? v : f === 'satisfaction' ? RATING_LABEL[Number(v)]?.[lang] ?? v : f === 'years' ? `${v === '20' ? '20+' : v} ${t('an(s)', 'yr(s)')}` : v);
+  const valueLabel = (f: Field, v: string) => (f === 'education' ? DIPLOMA_LABEL[v]?.[lang] ?? v : f === 'gender' ? GENDER_LABEL[v]?.[lang] ?? v : f === 'satisfaction' ? RATING_LABEL[Number(v)]?.[lang] ?? v : f === 'years' ? `${v === '20' ? '20+' : v} ${t('an(s)', 'yr(s)')}` : v);
   const FIELD_LABEL: Record<Field, string> = {
-    educationField: t('Domaine d’études', 'Education field'), ageGroup: t('Âge', 'Age'), years: t('Ancienneté', 'Service'), salaryBand: t('Salaire', 'Salary'),
+    education: t('Diplôme', 'Diploma'), ageGroup: t('Âge', 'Age'), years: t('Ancienneté', 'Service'), salaryBand: t('Salaire', 'Salary'),
     jobRole: t('Poste', 'Role'), gender: t('Genre', 'Gender'), satisfaction: t('Satisfaction', 'Satisfaction'),
   };
   const what = measure === 'left' ? t('Départs', 'Departures') : t('Effectif actif', 'Active headcount');
@@ -135,7 +139,7 @@ export function HrDashboard() {
         <Kpi label={t('Départs', 'Departures')} value={fmtNum(left.length)} sub={period === 'all' ? t('depuis toujours', 'all time') : period === 'year' ? t('cette année', 'this year') : t('12 derniers mois', 'last 12 months')} to={`/rh/employes?status=left`} />
         <Kpi label={t('Taux de roulement', 'Attrition rate')} value={rate === null ? '—' : `${fmtNum(rate, 1)} %`} sub={t('départs ÷ (actifs + départs)', 'departures ÷ (active + departures)')} />
         <Kpi label={t('Âge moyen', 'Average age')} value={fmtOpt(avg(active.map(ageOf)), (n) => fmtNum(n, 0))} sub={t('employés actifs', 'active employees')} />
-        <Kpi label={t('Salaire annuel moyen', 'Average annual salary')} value={fmtOpt(avg(active.map((e) => e.annualSalary)), (n) => fmtMoney(Math.round(n / 100) * 100).replace(/[,.]00(?=\s|$)/, ''))} sub={t('employés actifs', 'active employees')} />
+        <Kpi label={t('Salaire annuel moyen', 'Average annual salary')} masked={!seeSalary} value={fmtOpt(avg(active.map((e) => e.annualSalary ?? null)), (n) => fmtMoney(Math.round(n / 100) * 100).replace(/[,.]00(?=\s|$)/, ''))} sub={t('employés actifs', 'active employees')} />
         <Kpi label={t('Ancienneté moyenne', 'Average years of service')} value={fmtOpt(avg(active.map(yearsOf)), (n) => `${fmtNum(n, 1)} ${t('ans', 'yrs')}`)} sub={t('employés actifs', 'active employees')} />
       </div>
 
@@ -148,8 +152,8 @@ export function HrDashboard() {
             onPick={(k) => toggle('gender', k)}
           />
         </Chart>
-        <Chart title={`${what} · ${t('domaine d’études', 'education field')}`} empty={!shown.some((e) => e.educationField)}>
-          <Donut data={count(shown, 'educationField')} order={fields} selected={(k) => isSel('educationField', k)} onPick={(k) => toggle('educationField', k)} fmt={fmtNum} />
+        <Chart title={`${what} · ${t('diplôme', 'diploma')}`} empty={!shown.some((e) => e.education)}>
+          <Donut data={count(shown, 'education')} order={fields} label={diploma} selected={(k) => isSel('education', k)} onPick={(k) => toggle('education', k)} fmt={fmtNum} />
         </Chart>
         <Chart title={`${what} · ${t('groupe d’âge', 'age group')}`} empty={!shown.some((e) => e.birthDate)}>
           <VBars data={AGE_GROUPS.map((k) => [k, count(shown, 'ageGroup').get(k) ?? 0])} selected={(k) => isSel('ageGroup', k)} onPick={(k) => toggle('ageGroup', k)} />
@@ -158,8 +162,8 @@ export function HrDashboard() {
           <Area data={(() => { const m = count(shown, 'years'); const max = Math.max(5, ...[...m.keys()].map(Number)); return Array.from({ length: max + 1 }, (_, i) => [String(i), m.get(String(i)) ?? 0] as [string, number]); })()}
             selected={(k) => isSel('years', k)} onPick={(k) => toggle('years', k)} unit={t('an(s) de service', 'year(s) of service')} />
         </Chart>
-        <Chart title={`${what} · ${t('salaire annuel', 'annual salary')}`} empty={!shown.some((e) => e.annualSalary !== null)}>
-          <HBars data={SALARY_BANDS.map((k) => [k, count(shown, 'salaryBand').get(k) ?? 0])} selected={(k) => isSel('salaryBand', k)} onPick={(k) => toggle('salaryBand', k)} />
+        <Chart title={`${what} · ${t('salaire annuel', 'annual salary')}`} empty={seeSalary && !shown.some((e) => e.annualSalary != null)}>
+          {!seeSalary ? <div className="rh-restricted"><Masked /><p className="small muted">{t('Accès restreint : le niveau 2 du module RH (voir les salaires) est nécessaire.', 'Restricted: level 2 of the HR module (see salaries) is needed.')}</p></div> : <HBars data={SALARY_BANDS.map((k) => [k, count(shown, 'salaryBand').get(k) ?? 0])} selected={(k) => isSel('salaryBand', k)} onPick={(k) => toggle('salaryBand', k)} />}
         </Chart>
         <Chart title={`${what} · ${t('poste', 'job role')}`} empty={!shown.some((e) => e.jobRole)}>
           <HBars data={[...count(shown, 'jobRole')].sort((a, b) => b[1] - a[1]).slice(0, 8)} selected={(k) => isSel('jobRole', k)} onPick={(k) => toggle('jobRole', k)} />
@@ -179,8 +183,8 @@ export function HrDashboard() {
 const listField = (f: Field) => f;
 const fmtOpt = (n: number | null, f: (n: number) => string) => (n === null ? '—' : f(n));
 
-function Kpi({ label, value, sub, to }: { label: string; value: string; sub?: string; to?: string }) {
-  const body = <><span className="cd-kpi-l">{label}</span><strong>{value}</strong>{sub && <span className="cd-kpi-s">{sub}</span>}</>;
+function Kpi({ label, value, sub, to, masked }: { label: string; value: string; sub?: string; to?: string; masked?: boolean }) {
+  const body = <><span className="cd-kpi-l">{label}</span><strong>{masked ? <Masked /> : value}</strong>{sub && <span className="cd-kpi-s">{sub}</span>}</>;
   return to ? <Link to={to} className="cd-kpi cd-click hr-kpi">{body}</Link> : <div className="cd-kpi hr-kpi">{body}</div>;
 }
 
@@ -263,7 +267,7 @@ function Area({ data, selected, onPick, unit }: { data: [string, number][]; sele
 }
 
 /** Up to 7 slices + "Autre", colours fixed per field (from `order`). */
-function Donut({ data, order, selected, onPick, fmt }: { data: Map<string, number>; order: string[]; selected: (k: string) => boolean; onPick: (k: string) => void; fmt: (n: number, d?: number) => string }) {
+function Donut({ data, order, selected, onPick, fmt, label = (k) => k }: { data: Map<string, number>; order: string[]; selected: (k: string) => boolean; onPick: (k: string) => void; fmt: (n: number, d?: number) => string; label?: (k: string) => string }) {
   const { t } = useI18n();
   const sorted = [...data].sort((a, b) => b[1] - a[1]);
   const top = sorted.slice(0, 7);
@@ -284,7 +288,7 @@ function Donut({ data, order, selected, onPick, fmt }: { data: Map<string, numbe
           const other = k === t('Autre', 'Other') && rest > 0;
           return (
             <path key={k} d={d} fill={c} className={`hr-slice ${any && !selected(k) ? 'hr-dim' : ''}`} onClick={other ? undefined : () => onPick(k)}>
-              <title>{`${k} : ${v} (${fmt((v / total) * 100, 0)} %)`}</title>
+              <title>{`${label(k)} : ${v} (${fmt((v / total) * 100, 0)} %)`}</title>
             </path>
           );
         })}
@@ -294,7 +298,7 @@ function Donut({ data, order, selected, onPick, fmt }: { data: Map<string, numbe
         {parts.map(([k, v, c]) => (
           <li key={k}>
             <button type="button" aria-pressed={selected(k)} onClick={() => k !== t('Autre', 'Other') && onPick(k)} className={any && !selected(k) ? 'hr-dim' : ''}>
-              <i style={{ background: c }} />{k}<span className="muted">{fmt((v / total) * 100, 0)} % · {v}</span>
+              <i style={{ background: c }} />{label(k)}<span className="muted">{fmt((v / total) * 100, 0)} % · {v}</span>
             </button>
           </li>
         ))}
