@@ -127,6 +127,25 @@ async function odataList(service: string, filter: string): Promise<Rec[]> {
   return (await bcGet<{ value: Rec[] }>(url)).value;
 }
 
+/** Every row of a published web service, following the paging links. GET only. */
+export async function odataListAll(service: string, max = 50000): Promise<Record<string, unknown>[]> {
+  assertCustomers();
+  const out: Record<string, unknown>[] = [];
+  let next: string | undefined = `${await odataRoot()}/${encodeURIComponent(service)}`;
+  while (next && out.length < max) {
+    const page: { value: Record<string, unknown>[]; '@odata.nextLink'?: string } = await bcGet(next);
+    out.push(...page.value);
+    next = page['@odata.nextLink'];
+  }
+  return out;
+}
+
+/** The rows of a published web service that match an OData filter. GET only. */
+export async function odataFind(service: string, filter: string): Promise<Record<string, unknown>[]> {
+  assertCustomers();
+  return odataList(service, filter) as Promise<Record<string, unknown>[]>;
+}
+
 export async function getCustomer(number: string): Promise<CustomerCard | null> {
   assertCustomers();
   const std = await section(async () => {

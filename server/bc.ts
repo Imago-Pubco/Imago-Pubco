@@ -6,6 +6,7 @@
 import type { BcInvoiceRow, BcSalesOrder } from '../src/modules/accounting/orders.ts';
 import type { BcPurchaseOrder, BcVendor } from '../src/modules/accounting/types.ts';
 import { config } from './config.ts';
+import { odataFind, odataListAll } from './bcCustomers.ts';
 import { BC_READ_ONLY_MESSAGE, HttpError, msFetch } from './ms.ts';
 
 const SCOPE = 'https://api.businesscentral.dynamics.com/.default';
@@ -347,6 +348,19 @@ export interface BcRow {
   category?: string;
   blocked?: boolean;
   inventory?: number;
+  /** Items: from the API, and from the Item List web service when BC_ODATA_ITEM_LIST is set. */
+  genProdPostingGroup?: string;
+  availableInventory?: number;
+  reorderPoint?: number;
+  vendorNo?: string;
+  vendorName?: string;
+  /** Purchase orders. */
+  purchaser?: string;
+  location?: string;
+  postingDate?: string;
+  requestedDate?: string;
+  /** Total without tax (`total` is with tax). */
+  amount?: number;
   modifiedAt: string;
 }
 
@@ -361,7 +375,7 @@ const SOURCES: Record<BcKind, { path: string; order?: string; map: (r: Raw) => B
     map: (r) => ({
       id: s(r.id), no: s(r.number), name: s(r.displayName), party: '', date: '', status: r.blocked ? 'Blocked' : 'Active', currency: '',
       unitCost: n(r.unitCost), unitPrice: n(r.unitPrice), unit: s(r.baseUnitOfMeasureCode ?? r.baseUnitOfMeasure), category: s(r.itemCategoryCode),
-      blocked: !!r.blocked, inventory: n(r.inventory), modifiedAt: s(r.lastModifiedDateTime),
+      blocked: !!r.blocked, inventory: n(r.inventory), genProdPostingGroup: s(r.generalProductPostingGroupCode), modifiedAt: s(r.lastModifiedDateTime),
     }),
   },
   customers: {
@@ -377,7 +391,11 @@ const SOURCES: Record<BcKind, { path: string; order?: string; map: (r: Raw) => B
   purchaseOrders: {
     path: 'purchaseOrders',
     order: 'orderDate desc',
-    map: (r) => ({ id: s(r.id), no: s(r.number), name: s(r.vendorOrderNumber), party: s(r.vendorName), date: s(r.orderDate), status: s(r.status), total: n(r.totalAmountIncludingTax), currency: s(r.currencyCode), modifiedAt: s(r.lastModifiedDateTime) }),
+    map: (r) => ({
+      id: s(r.id), no: s(r.number), name: s(r.vendorOrderNumber), party: s(r.vendorName), vendorNo: s(r.vendorNumber), purchaser: s(r.purchaser),
+      date: s(r.orderDate), postingDate: dateOnly(s(r.postingDate)) ?? '', requestedDate: dateOnly(s(r.requestedReceiptDate)) ?? '',
+      status: releaseOf(s(r.status)) ?? s(r.status), amount: n(r.totalAmountExcludingTax), total: n(r.totalAmountIncludingTax), currency: s(r.currencyCode), modifiedAt: s(r.lastModifiedDateTime),
+    }),
   },
   salesOrders: {
     path: 'salesOrders',
@@ -400,17 +418,184 @@ const SOURCES: Record<BcKind, { path: string; order?: string; map: (r: Raw) => B
   },
 };
 
+/* ---- item fields the API does not have: the Item List web service (page 31), read by No. ---- */
+
+/** A field of a web-service row, whatever the case or the separators of its name (Reorder_Point, ReorderPoint, "Reorder Point"). */
+export function field(row: Record<string, unknown>, ...names: string[]): unknown {
+  const norm = (k: string) => k.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const keys = new Map(Object.keys(row).map((k) => [norm(k), k]));
+  for (const n of names) {
+    const k = keys.get(norm(n));
+    if (k !== undefined && row[k] !== null && row[k] !== undefined && row[k] !== '') return row[k];
+  }
+  return undefined;
+}
+const numOf = (v: unknown) => (typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' && !Number.isNaN(Number(v)) ? Number(v) : undefined);
+
+export interface ItemExtra {
+  inventory?: number;
+  availableInventory?: number;
+  reorderPoint?: number;
+  vendorNo?: string;
+  genProdPostingGroup?: string;
+}
+/** What the web service adds to an item. Available = inventory minus the quantity already on sales orders (the list has no other figure). */
+export function itemExtraOf(row: Record<string, unknown>): ItemExtra {
+  const inventory = numOf(field(row, 'Inventory'));
+  const onSales = numOf(field(row, 'Qty_on_Sales_Order', 'QtyOnSalesOrder'));
+  const vendor = field(row, 'Vendor_No', 'VendorNo');
+  const group = field(row, 'Gen_Prod_Posting_Group', 'GenProdPostingGroup');
+  return {
+    inventory,
+    availableInventory: inventory === undefined ? undefined : inventory - (onSales ?? 0),
+    reorderPoint: numOf(field(row, 'Reorder_Point', 'ReorderPoint')),
+    vendorNo: vendor === undefined ? undefined : String(vendor),
+    genProdPostingGroup: group === undefined ? undefined : String(group),
+  };
+}
+
+let vendorNames: { at: number; map: Map<string, string> } | undefined;
+/** Vendor number -> name, kept ten minutes (a few thousand vendors at most). */
+async function vendorNameMap(): Promise<Map<string, string>> {
+  if (vendorNames && Date.now() - vendorNames.at < 10 * 60_000) return vendorNames.map;
+  const rows = await getAll<Raw>(`${company()}/vendors?$select=number,displayName`, 50000);
+  vendorNames = { at: Date.now(), map: new Map(rows.map((v) => [s(v.number), s(v.displayName)])) };
+  return vendorNames.map;
+}
+
+async function enrichItems(rows: BcRow[], notes: string[]) {
+  const service = config.bc.odataItemList;
+  if (!service) {
+    notes.push('Reorder point, supplier and available inventory come from an Item List web service. Publish page 31 in Business Central and name it in BC_ODATA_ITEM_LIST.');
+    return;
+  }
+  try {
+    const [list, vendors] = await Promise.all([odataListAll(service), vendorNameMap().catch(() => new Map<string, string>())]);
+    const byNo = new Map<string, ItemExtra>();
+    for (const r of list) {
+      const no = field(r, 'No', 'No_');
+      if (typeof no === 'string') byNo.set(no, itemExtraOf(r));
+    }
+    let hit = 0;
+    for (const row of rows) {
+      const x = byNo.get(row.no);
+      if (!x) continue;
+      hit++;
+      row.availableInventory = x.availableInventory;
+      row.reorderPoint = x.reorderPoint;
+      row.vendorNo = x.vendorNo;
+      row.vendorName = x.vendorNo ? vendors.get(x.vendorNo) : undefined;
+      if (x.genProdPostingGroup && !row.genProdPostingGroup) row.genProdPostingGroup = x.genProdPostingGroup;
+    }
+    if (!hit && rows.length) notes.push(`The web service "${service}" was read but none of its rows matched an item number (field "No" expected).`);
+    else if (list.length && !list.some((r) => field(r, 'Reorder_Point', 'ReorderPoint') !== undefined)) notes.push(`The web service "${service}" has no "Reorder Point" field: add it to the published page.`);
+    else if (list.length && !list.some((r) => field(r, 'Vendor_No', 'VendorNo') !== undefined)) notes.push(`The web service "${service}" has no "Vendor No." field: add it to the published page.`);
+  } catch (e) {
+    notes.push(`The Item List web service "${service}" could not be read: ${e instanceof Error ? e.message : String(e)}`);
+  }
+}
+
 /** Reads one BC list (GET only). `category` filters items by item category code. */
-export async function listBcData(kind: BcKind, opts: { category?: string; max?: number } = {}): Promise<BcRow[]> {
+export async function listBcData(kind: BcKind, opts: { category?: string; max?: number } = {}): Promise<{ rows: BcRow[]; notes: string[] }> {
   assertBc();
   const src = SOURCES[kind];
+  const notes: string[] = [];
   const query = [
     src.order ? `$orderby=${encodeURIComponent(src.order)}` : '',
     kind === 'items' && opts.category ? `$filter=${encodeURIComponent(`itemCategoryCode eq ${lit(opts.category)}`)}` : '',
   ].filter(Boolean).join('&');
+  const url = (extra = '') => {
+    const q = [query, extra].filter(Boolean).join('&');
+    return `${company()}/${src.path}${q ? `?${q}` : ''}`;
+  };
   // No $top: with one, BC stops at that many rows and sends no next link, so a list longer than it would be cut. BC pages by itself and getAll follows the links.
-  const rows = await getAll<Raw>(`${company()}/${src.path}${query ? `?${query}` : ''}`, opts.max ?? 20000);
-  return rows.map((r) => ({ ...src.map(r), currency: currency(s(r.currencyCode)) }));
+  const max = opts.max ?? 20000;
+  let raw: Raw[];
+  let locations = new Map<string, string>();
+  if (kind === 'purchaseOrders') {
+    // The location code lives on the lines of an order: read just that field of each line.
+    try {
+      [raw, locations] = await Promise.all([getAll<Raw>(url('$expand=purchaseOrderLines($select=locationId)'), max), locationCodes()]);
+    } catch (e) {
+      if (!(e instanceof HttpError) || e.status >= 500) throw e;
+      raw = await getAll<Raw>(url(), max);
+      notes.push('The location code could not be read from the order lines.');
+    }
+  } else {
+    raw = await getAll<Raw>(url(), max);
+  }
+  const rows = raw.map((r) => {
+    const row: BcRow = { ...src.map(r), currency: currency(s(r.currencyCode)) };
+    if (kind === 'purchaseOrders') {
+      const lines = Array.isArray(r.purchaseOrderLines) ? (r.purchaseOrderLines as Raw[]) : [];
+      row.location = lines.map((l) => (l.locationId ? locations.get(s(l.locationId)) : undefined)).find(Boolean) ?? '';
+    }
+    return row;
+  });
+  if (kind === 'items') await enrichItems(rows, notes);
+  return { rows, notes };
+}
+
+/* ---- one record with its lines: what opens when a row of the explorer is clicked ---- */
+
+const LINES: Partial<Record<BcKind, string>> = {
+  purchaseOrders: 'purchaseOrderLines',
+  salesOrders: 'salesOrderLines',
+  salesQuotes: 'salesQuoteLines',
+  salesInvoices: 'salesInvoiceLines',
+  purchaseInvoices: 'purchaseInvoiceLines',
+};
+const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export interface BcRecord {
+  record: Raw;
+  lines: Raw[];
+  /** Items: the row of the Item List web service, as it is. */
+  extra?: Raw;
+  vendorName?: string;
+  notes: string[];
+}
+
+/** Every field BC gives for one record (and its lines, for a document). GET only. */
+export async function getBcRecord(kind: BcKind, id: string): Promise<BcRecord | null> {
+  assertBc();
+  if (!GUID.test(id)) throw new HttpError(400, 'Invalid id');
+  const src = SOURCES[kind];
+  const linesKey = LINES[kind];
+  const notes: string[] = [];
+  let rec: Raw;
+  try {
+    rec = await get<Raw>(`${company()}/${src.path}(${id})${linesKey ? `?$expand=${linesKey}` : ''}`);
+  } catch (e) {
+    if (e instanceof HttpError && e.status === 404) return null;
+    throw e;
+  }
+  const lines = linesKey && Array.isArray(rec[linesKey]) ? (rec[linesKey] as Raw[]) : [];
+  const record: Raw = {};
+  for (const [k, v] of Object.entries(rec)) if (k !== linesKey && !k.startsWith('@')) record[k] = v;
+  const out: BcRecord = { record, lines: lines.map((l) => Object.fromEntries(Object.entries(l).filter(([k]) => !k.startsWith('@')))), notes };
+  if (kind === 'purchaseOrders' && lines.length) {
+    const loc = await locationCodes();
+    out.lines = out.lines.map((l) => ({ ...l, locationCode: l.locationId ? loc.get(s(l.locationId)) ?? '' : '' }));
+  }
+  if (kind === 'items') {
+    const service = config.bc.odataItemList;
+    if (service) {
+      try {
+        const found = await odataFind(service, `No eq ${lit(s(rec.number))}`);
+        if (found[0]) {
+          out.extra = Object.fromEntries(Object.entries(found[0]).filter(([k, v]) => !k.startsWith('@') && typeof v !== 'object'));
+          const vendor = itemExtraOf(found[0]).vendorNo;
+          if (vendor) out.vendorName = (await vendorNameMap().catch(() => new Map<string, string>())).get(vendor);
+        }
+      } catch (e) {
+        notes.push(`The Item List web service "${service}" could not be read: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    } else {
+      notes.push('Reorder point and supplier need the Item List web service (BC_ODATA_ITEM_LIST).');
+    }
+  }
+  return out;
 }
 
 export async function listItemCategories(): Promise<{ code: string; name: string }[]> {

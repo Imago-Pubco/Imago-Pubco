@@ -998,7 +998,17 @@ export function apiRouter() {
     const kind = String(req.params.kind) as bc.BcKind;
     if (!bc.BC_KINDS.includes(kind)) return res.status(404).json({ error: 'unknown list' });
     const category = req.query.category ? String(req.query.category) : undefined;
-    res.json({ rows: await bc.listBcData(kind, { category }), at: new Date().toISOString(), environment: config.bc.environment });
+    const { rows, notes } = await bc.listBcData(kind, { category });
+    res.json({ rows, notes, at: new Date().toISOString(), environment: config.bc.environment });
+  }));
+  // One record of those lists with every field BC gives and its lines (read-only).
+  r.get('/bc/data/:kind/:id', wrap(async (req, res) => {
+    if (!bcData(me(req))) return forbid(res);
+    const kind = String(req.params.kind) as bc.BcKind;
+    if (!bc.BC_KINDS.includes(kind)) return res.status(404).json({ error: 'unknown list' });
+    const rec = await bc.getBcRecord(kind, String(req.params.id));
+    if (!rec) return res.status(404).json({ error: 'not found in Business Central' });
+    res.json({ ...rec, environment: config.bc.environment });
   }));
   r.get('/bc/item-categories', wrap(async (req, res) => (bcData(me(req)) ? res.json(await bc.listItemCategories()) : forbid(res))));
   // Push to BC: the only way Imago writes to Business Central. Needs the bc.push right; preview reads BC, apply writes the ticked records.

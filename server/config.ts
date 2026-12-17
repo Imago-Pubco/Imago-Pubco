@@ -82,6 +82,8 @@ export const config = {
      * Business Central user only holds read permission sets (the main MS_* app can create purchase invoices, so it can write).
      * Without BC_CUSTOMERS_CLIENT_ID the main app is used, and the screen says so.
      */
+    /** Item List page (31) published as a web service: gives what the API does not (reorder point, supplier, quantities on orders). Optional. */
+    odataItemList: str('BC_ODATA_ITEM_LIST'),
     customers: {
       clientId: str('BC_CUSTOMERS_CLIENT_ID'),
       clientSecret: str('BC_CUSTOMERS_CLIENT_SECRET'),
