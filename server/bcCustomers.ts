@@ -55,6 +55,7 @@ interface RawCustomer {
   currencyCode?: string;
   balanceDue?: number;
   blocked?: string;
+  salespersonCode?: string;
   [k: string]: unknown;
 }
 const toRow = (c: RawCustomer): CustomerRow => ({
@@ -69,6 +70,7 @@ const toRow = (c: RawCustomer): CustomerRow => ({
   currency: c.currencyCode || config.bc.localCurrency,
   balanceDue: typeof c.balanceDue === 'number' ? c.balanceDue : null,
   blocked: blockedValue(c.blocked),
+  salesperson: c.salespersonCode ?? '',
 });
 
 /**
@@ -94,33 +96,47 @@ async function searchMerged<T>(s: string, field: string, numberField: string, sk
   return { rows: all.slice(skip, skip + top), hasMore: all.length > skip + top };
 }
 
-export async function listCustomers(q: string, skip: number, top: number): Promise<{ rows: CustomerRow[]; hasMore: boolean }> {
+export async function listCustomers(q: string, skip: number, top: number, rep = ''): Promise<{ rows: CustomerRow[]; hasMore: boolean }> {
   assertCustomers();
   const svc = config.bc.customers.odataList;
+  // A representative narrows every request (an "and" on another field is accepted, unlike "or").
+  // "__none" = the customers without a representative.
+  const repValue = rep === '__none' ? '' : rep;
+  const withRep = (field: string, filter: string) => (rep ? (filter ? `(${filter}) and ${field} eq ${lit(repValue)}` : `${field} eq ${lit(repValue)}`) : filter);
+  const filt = (f: string) => (f ? `&$filter=${encodeURIComponent(f)}` : '');
   if (svc) {
     // Same columns as the Customer List page in BC.
     const s = q.trim();
     const root = `${await odataRoot()}/${encodeURIComponent(svc)}`;
     const page = s
-      ? await searchMerged<Rec>(s, 'Name', 'No', skip, top, async (filter, n) => (await bcGet<{ value: Rec[] }>(`${root}?$orderby=No&$top=${n}&$filter=${encodeURIComponent(filter)}`)).value, (c) => String(c.No ?? ''))
-      : await (async () => { const v = (await bcGet<{ value: Rec[] }>(`${root}?$orderby=No&$top=${top + 1}&$skip=${skip}`)).value; return { rows: v.slice(0, top), hasMore: v.length > top }; })();
+      ? await searchMerged<Rec>(s, 'Name', 'No', skip, top, async (filter, n) => (await bcGet<{ value: Rec[] }>(`${root}?$orderby=No&$top=${n}${filt(withRep('Salesperson_Code', filter))}`)).value, (c) => String(c.No ?? ''))
+      : await (async () => { const v = (await bcGet<{ value: Rec[] }>(`${root}?$orderby=No&$top=${top + 1}&$skip=${skip}${filt(withRep('Salesperson_Code', ''))}`)).value; return { rows: v.slice(0, top), hasMore: v.length > top }; })();
     const num = (v: unknown) => (typeof v === 'number' ? v : null);
     const text = (v: unknown) => (typeof v === 'string' ? v : '');
     const rows = page.rows.map((c): CustomerRow => ({
       id: text(c.No), number: text(c.No), name: text(c.Name), city: text(c.City), province: text(c.County), country: text(c.Country_Region_Code),
       phone: text(c.Phone_No), email: text(c.E_Mail), currency: text(c.Currency_Code) || config.bc.localCurrency, blocked: blockedValue(c.Blocked),
       balanceDue: num(c.Balance_LCY), responsibilityCenter: text(c.Responsibility_Center), locationCode: text(c.Location_Code), contact: text(c.Contact),
-      overdue: num(c.Balance_Due_LCY), sales: num(c.Sales_LCY), payments: num(c.Payments_LCY),
+      overdue: num(c.Balance_Due_LCY), sales: num(c.Sales_LCY), payments: num(c.Payments_LCY), salesperson: text(c.Salesperson_Code),
     }));
     return { rows, hasMore: page.hasMore };
   }
   const s = q.trim();
   if (s) {
-    const page = await searchMerged<RawCustomer>(s, 'displayName', 'number', skip, top, async (filter, n) => (await bcGet<{ value: RawCustomer[] }>(`${apiRoot()}/customers?$orderby=number&$top=${n}&$filter=${encodeURIComponent(filter)}`)).value, (c) => c.number);
+    const page = await searchMerged<RawCustomer>(s, 'displayName', 'number', skip, top, async (filter, n) => (await bcGet<{ value: RawCustomer[] }>(`${apiRoot()}/customers?$orderby=number&$top=${n}${filt(withRep('salespersonCode', filter))}`)).value, (c) => c.number);
     return { rows: page.rows.map(toRow), hasMore: page.hasMore };
   }
-  const r = await bcGet<{ value: RawCustomer[] }>(`${apiRoot()}/customers?$orderby=number&$top=${top + 1}&$skip=${skip}`);
+  const r = await bcGet<{ value: RawCustomer[] }>(`${apiRoot()}/customers?$orderby=number&$top=${top + 1}&$skip=${skip}${filt(withRep('salespersonCode', ''))}`);
   return { rows: r.value.slice(0, top).map(toRow), hasMore: r.value.length > top };
+}
+
+/** The salesperson codes in use on the customers, with how many customers each has (to fill the representatives list). */
+export async function customerSalespeople(): Promise<{ code: string; customers: number }[]> {
+  assertCustomers();
+  const all = await bcGetAll(`${apiRoot()}/customers?$select=number,salespersonCode`, 50000);
+  const m = new Map<string, number>();
+  for (const c of all.rows) { const k = String(c.salespersonCode ?? '').trim(); if (k) m.set(k, (m.get(k) ?? 0) + 1); }
+  return [...m].map(([code, customers]) => ({ code, customers })).sort((a, b) => a.code.localeCompare(b.code));
 }
 
 /* ---------- card ---------- */

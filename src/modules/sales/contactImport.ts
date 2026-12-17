@@ -1,3 +1,4 @@
+import type { ContactFields } from './contactCard';
 /**
  * Reading contacts from what people have at hand: an Outlook / Excel CSV export, vCards (.vcf) or text pasted from e-mails
  * ("Marie Roy <marie.roy@mint.ca>; jean@mint.ca"). Pure functions, no network: the file never leaves the browser.
@@ -52,7 +53,7 @@ function parseCsv(text: string): string[][] {
 
 const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]/g, '');
 /** Column names in Outlook (EN/FR), Excel and HubSpot exports. */
-const COLS: Record<keyof Omit<ContactCandidate, 'source' | 'hubspotUrl'> | 'first' | 'last', string[]> = {
+const COLS: Record<'email' | 'name' | 'first' | 'last' | 'phone' | 'jobTitle' | 'company', string[]> = {
   email: ['email', 'emailaddress', 'e-mailaddress', 'adressedemessagerie', 'courriel', 'adressecourriel', 'mail', 'adressee-mail'].map(norm),
   name: ['name', 'nom complet', 'fullname', 'displayname', 'nomcomplet', 'contact'].map(norm),
   first: ['firstname', 'prenom', 'givenname'].map(norm),
@@ -129,8 +130,12 @@ export function parseContacts(text: string): ContactCandidate[] {
 }
 
 /** CSV for Excel (semicolon, UTF-8 with BOM so accents show). */
-export function contactsCsv(rows: { name: string; email: string; phone: string; jobTitle: string; company: string; source: string }[]): string {
+/** The contacts as a CSV that Excel opens (semicolons, BOM): every detail of the card. */
+export function contactsCsv(rows: (ContactFields & { source: string })[]): string {
   const esc = (s: string) => (/[";\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
-  const lines = [['Nom', 'Courriel', 'Téléphone', 'Fonction', 'Entreprise', 'Source'], ...rows.map((r) => [r.name, r.email, r.phone, r.jobTitle, r.company, r.source])];
-  return '﻿' + lines.map((l) => l.map((x) => esc(x ?? '')).join(';')).join('\r\n');
+  const num = (r: ContactFields, k: string) => r.phones.filter((p) => p.kind === k).map((p) => p.number).join(', ');
+  const addr = (r: ContactFields) => { const a = r.homeAddress; return [a.line1, a.line2, a.city, a.province, a.postalCode, a.country].filter(Boolean).join(', '); };
+  const head = ['Prénom', 'Nom', 'Nom complet', 'Courriel', 'Autres courriels', 'Bureau', 'Cellulaire', 'Domicile', 'Autre téléphone', 'Fonction', 'Département', 'Entreprise', 'Adresse personnelle', 'Anniversaire', 'LinkedIn', 'Notes', 'Source'];
+  const lines = [head, ...rows.map((r) => [r.firstName, r.lastName, r.name, r.email, r.otherEmails.join(', '), num(r, 'work'), num(r, 'mobile'), num(r, 'home'), num(r, 'other'), r.jobTitle, r.department, r.company, addr(r), r.birthday, r.linkedinUrl, r.notes, r.source])];
+  return '\uFEFF' + lines.map((l) => l.map((x) => esc(x ?? '')).join(';')).join('\r\n');
 }

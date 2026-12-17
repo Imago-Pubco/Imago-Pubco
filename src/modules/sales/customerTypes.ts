@@ -13,6 +13,8 @@ export interface CustomerRow {
   balanceDue: number | null;
   /** BC "Blocked" value: empty, Ship, Invoice or All. */
   blocked: string;
+  /** BC salesperson code (Pubco representative). */
+  salesperson: string;
   /** Columns of the BC Customer List page: only filled when the OData list service is published (BC_ODATA_CUSTOMER_LIST). */
   responsibilityCenter?: string;
   locationCode?: string;
@@ -20,6 +22,15 @@ export interface CustomerRow {
   overdue?: number | null;
   sales?: number | null;
   payments?: number | null;
+}
+
+/** A Pubco representative (Ventes → Clients filter), kept in Imago; `code` is the BC salesperson code. */
+export interface SalesRep {
+  id: string;
+  code: string;
+  name: string;
+  email: string;
+  active: boolean;
 }
 
 export type SectionState = 'ok' | 'forbidden' | 'notFound' | 'notConfigured' | 'error';
@@ -137,7 +148,30 @@ export interface CustomerContact {
   hubspotUrl?: string;
   importedAt: string;
   importedBy: string;
+  /* Contact card (like a phone's address book); all optional, older contacts only have the fields above. */
+  firstName?: string;
+  lastName?: string;
+  department?: string;
+  /** Every number with its kind; `phone` above keeps the main one (the list and the export show it). */
+  phones?: ContactPhone[];
+  /** Other e-mail addresses (personal…); `email` above is the main one. */
+  otherEmails?: string[];
+  /** A personal address, other than the company's. */
+  homeAddress?: ContactAddress;
+  linkedinUrl?: string;
+  birthday?: string;
+  /** JPEG data URL, reduced to 256 px. */
+  photo?: string;
+  notes?: string;
+  /** The Business Central contact this card completes (same e-mail), when it started from one. */
+  bcKey?: string;
+  updatedAt?: string;
+  updatedBy?: string;
 }
+
+export type PhoneKind = 'work' | 'mobile' | 'home' | 'other';
+export interface ContactPhone { kind: PhoneKind; number: string }
+export interface ContactAddress { line1: string; line2: string; city: string; province: string; postalCode: string; country: string }
 
 /** A contact proposed for import, before it is kept. */
 export type ContactCandidate = Omit<CustomerContact, 'id' | 'customerNo' | 'importedAt' | 'importedBy'>;

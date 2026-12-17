@@ -22,6 +22,8 @@ const norm = (k: string) => k.toLowerCase().replace(/[^a-z0-9]/g, '');
 
 function Cell({ k, v }: { k: string; v: unknown }) {
   const { t, fmtMoney, fmtDate } = useI18n();
+  // BC writes characters of option values as _xHHHH_ (a space is _x0020_, "not blocked" is a single space or _blank_).
+  if (typeof v === 'string') v = v.replace(/_x([0-9A-Fa-f]{4})_/g, (_, h: string) => String.fromCharCode(parseInt(h, 16))).replace(/^_blank_$/, '').trim();
   if (v === null || v === undefined || v === '') return <span className="faint">—</span>;
   if (typeof v === 'boolean') return <>{v ? t('Oui', 'Yes') : t('Non', 'No')}</>;
   if (typeof v === 'number') return <>{MONEY.test(k) ? fmtMoney(v) : String(v)}</>;

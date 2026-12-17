@@ -3,7 +3,8 @@ import { CloudUpload, Pencil } from 'lucide-react';
 import { useAuth } from '@/auth/AuthContext';
 import { useI18n } from '@/i18n';
 import { Modal, useToast } from '@/components/ui';
-import { API_MODE, api } from '@/data/db';
+import { API_MODE, api, useCollection } from '@/data/db';
+import { salesReps } from '../customers';
 import { CUSTOMER_EDIT_FIELDS, type CustomerEdit, type CustomerEditKey, type CustomerPushPreview, type CustomerPushResult } from '../customerEdit';
 import type { Rec } from '../customerTypes';
 
@@ -35,6 +36,7 @@ function CustomerEditor({ no, data, onClose, onSaved }: { no: string; data: Rec;
   const toast = useToast();
   const initial = Object.fromEntries(CUSTOMER_EDIT_FIELDS.map((f) => [f.key, asText(data[f.key])])) as Record<CustomerEditKey, string>;
   const [draft, setDraft] = useState(initial);
+  const { rows: reps } = useCollection(salesReps);
   const [status, setStatus] = useState<PushStatus | null>(null);
   const [preview, setPreview] = useState<CustomerPushPreview | null>(null);
   const [confirm, setConfirm] = useState(false);
@@ -126,12 +128,14 @@ function CustomerEditor({ no, data, onClose, onSaved }: { no: string; data: Rec;
                   inputMode={'number' in f ? 'decimal' : undefined}
                   type={f.key === 'email' ? 'email' : 'text'}
                   maxLength={'max' in f ? f.max : undefined}
+                  list={f.key === 'salespersonCode' ? 'cu-reps' : undefined}
                   value={draft[f.key]}
                   onChange={(e) => setDraft({ ...draft, [f.key]: e.target.value })}
                 />
               </label>
             ))}
           </div>
+          <datalist id="cu-reps">{reps.filter((r) => r.active).map((r) => <option key={r.id} value={r.code}>{r.name}</option>)}</datalist>
         </>
       ) : (
         <>

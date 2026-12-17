@@ -52,6 +52,7 @@ export const salesModule: ModuleDef = {
     { key: 'sales.settings', label: { fr: 'Formulaire public et boîte courriel', en: 'Public form and mailbox' } },
     { key: 'sales.customers', label: { fr: 'Consulter les clients de Business Central', en: 'View Business Central customers' } },
     { key: 'sales.orders', label: { fr: 'Consulter les commandes de Business Central', en: 'View Business Central sales orders' } },
+    { key: 'sales.reps', label: { fr: 'Gérer la liste des représentants Pubco', en: 'Manage the list of Pubco representatives' } },
     { key: 'sales.customers.contacts', label: { fr: 'Ajouter des contacts aux clients (HubSpot, fichier)', en: 'Add contacts to customers (HubSpot, file)' } },
     { key: 'sales.leads', label: { fr: 'Consulter les leads HubSpot', en: 'View HubSpot leads' } },
     { key: 'sales.leads.import', label: { fr: 'Importer les contacts de HubSpot (lecture seule dans HubSpot)', en: 'Import contacts from HubSpot (read only in HubSpot)' } },

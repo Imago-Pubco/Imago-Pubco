@@ -969,3 +969,30 @@
 .spin { animation: or-spin 1s linear infinite; }
 @keyframes or-spin { to { transform: rotate(360deg); } }
 .sl-sort { text-transform: inherit; letter-spacing: inherit; color: inherit; }
+
+/* ---------- Customer contact card ---------- */
+.ct-name { display: inline-flex; align-items: center; gap: 8px; }
+.ct-avatar { border-radius: 50%; object-fit: cover; flex: none; }
+.ct-initials { display: inline-grid; place-items: center; background: var(--bg-sunken); color: var(--text-2); font-weight: 600; border: 1px solid var(--border); }
+.ct-head { display: flex; gap: 16px; align-items: center; margin-bottom: 14px; }
+.ct-title { font-size: 20px; font-weight: 600; }
+.ct-quick { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.ct-dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; }
+.ct-dl > div { display: contents; }
+.ct-dl dt { color: var(--text-3); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; padding-top: 2px; }
+.ct-dl dd { margin: 0; }
+.ct-sec { margin: 16px 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--text-3); }
+.ct-notes { white-space: pre-wrap; margin: 0; }
+.ct-photo-row { display: flex; gap: 14px; align-items: center; margin-bottom: 14px; }
+.ct-photo { all: unset; cursor: pointer; position: relative; border-radius: 50%; }
+.ct-photo:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.ct-photo-cam { position: absolute; right: 0; bottom: 0; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: #fff; border: 2px solid var(--bg-elev); }
+.ct-line { display: grid; grid-template-columns: 150px 1fr auto; gap: 8px; margin-bottom: 6px; }
+.ct-dupes { list-style: none; padding: 0; margin: 0 0 12px; display: grid; gap: 8px; }
+.ct-dupes li { display: flex; gap: 10px; align-items: center; padding: 8px; border: 1px solid var(--border); border-radius: 8px; }
+
+/* ---------- Representatives (Ventes → Clients) ---------- */
+.rep-add { display: grid; grid-template-columns: 140px 1fr 1fr auto; gap: 10px; align-items: end; }
+@media (max-width: 720px) { .rep-add { grid-template-columns: 1fr 1fr; } }
+.linklike { all: unset; cursor: pointer; text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px; }
+.linklike:hover, .linklike:focus-visible { color: var(--accent); text-decoration-color: currentColor; }

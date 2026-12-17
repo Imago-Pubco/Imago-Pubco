@@ -1,0 +1,71 @@
+/* RH → Tableau de bord and Employés. Shares the list pieces of Ventes (toolbar, sortable headers, segmented buttons, filter chips). */
+@import '../sales/sales.css';
+
+.rh-sec { margin: 18px 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--text-3); }
+.rh-sec:first-child { margin-top: 0; }
+
+/* Chart palette (validated reference palette; dark steps for the dark surface). One series = slot 1. */
+.hr-grid, .hr-kpis { --viz-1: #257de0; --viz-2: #f47230; --viz-3: #00b894; --viz-4: #f2a600; --viz-5: #ee7fac; --viz-6: #008a17; --viz-7: #6a4ce2; --viz-other: #9a9a9a; }
+:root[data-theme='dark'] .hr-grid, :root[data-theme='dark'] .hr-kpis { --viz-1: #338ced; --viz-2: #e76624; --viz-3: #00a888; --viz-4: #d28e05; --viz-5: #e24d8b; --viz-6: #0aac23; --viz-7: #9887ef; --viz-other: #7a7a7a; }
+
+.hr-filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 12px; }
+.hr-filters .cd-seg { flex-wrap: wrap; }
+.hr-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 14px; }
+.hr-kpi { text-decoration: none; color: inherit; }
+.hr-kpi strong { font-size: 30px; font-variant-numeric: tabular-nums; }
+
+.hr-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.hr-wide { grid-column: span 2; }
+@media (max-width: 1100px) { .hr-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 720px) { .hr-grid { grid-template-columns: 1fr; } .hr-wide { grid-column: auto; } }
+.hr-chart { padding: 14px 16px; min-width: 0; }
+.hr-chart h3 { margin: 0 0 10px; font-size: 14px; font-weight: 600; }
+
+.hr-svg { width: 100%; height: auto; display: block; overflow: visible; }
+.hr-axis { stroke: var(--border-strong); stroke-width: 1; }
+.hr-bar, .hr-hbar { fill: var(--viz-1); background: var(--viz-1); }
+.hr-val { font-size: 15px; fill: var(--text); font-variant-numeric: tabular-nums; }
+.hr-lbl { font-size: 14px; fill: var(--text-2); }
+.hr-total { font-size: 22px; font-weight: 600; fill: var(--text); }
+.hr-hit { cursor: pointer; outline: none; }
+.hr-hit:focus-visible .hr-bar, .hr-hit:focus-visible .hr-dot { stroke: var(--text); stroke-width: 2; }
+.hr-hit:hover .hr-bar { filter: brightness(1.1); }
+.hr-dim { opacity: .35; }
+.hr-area { fill: var(--viz-2); opacity: .18; }
+.hr-line { fill: none; stroke: var(--viz-2); stroke-width: 2; stroke-linejoin: round; }
+.hr-dot { fill: var(--bg-elev); stroke: var(--viz-2); stroke-width: 2; }
+.hr-dot.on, .hr-hit:hover .hr-dot { fill: var(--viz-2); }
+
+.hr-hbars { display: grid; gap: 6px; }
+.hr-hrow { all: unset; box-sizing: border-box; cursor: pointer; display: grid; grid-template-columns: minmax(90px, 38%) 1fr 36px; align-items: center; gap: 8px; padding: 3px 4px; border-radius: 6px; }
+.hr-hrow:hover, .hr-hrow:focus-visible { background: var(--surface-hover); }
+.hr-hrow[aria-pressed='true'] { box-shadow: inset 0 0 0 1px var(--accent); }
+.hr-hlbl { font-size: 12px; color: var(--text-2); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hr-htrack { height: 18px; }
+.hr-hbar { display: block; height: 100%; min-width: 2px; border-radius: 0 4px 4px 0; }
+.hr-hval { font-size: 12px; font-variant-numeric: tabular-nums; }
+
+.hr-donut { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.hr-donut svg { flex: 0 0 170px; }
+.hr-slice { cursor: pointer; stroke: var(--bg-elev); stroke-width: 2; }
+.hr-slice:hover { filter: brightness(1.08); }
+.hr-legend { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; flex: 1; min-width: 150px; }
+.hr-legend button { all: unset; cursor: pointer; display: flex; align-items: center; gap: 6px; font-size: 12px; padding: 2px 4px; border-radius: 4px; flex-wrap: wrap; }
+.hr-legend button:hover, .hr-legend button:focus-visible { background: var(--surface-hover); }
+.hr-legend button[aria-pressed='true'] { box-shadow: inset 0 0 0 1px var(--accent); }
+.hr-legend i { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+.hr-legend .muted { margin-left: auto; font-variant-numeric: tabular-nums; }
+
+.hr-gender { display: flex; gap: 2px; height: 150px; border-radius: 8px; overflow: hidden; }
+.hr-gender button { all: unset; cursor: pointer; box-sizing: border-box; min-width: 64px; padding: 10px; color: #fff; display: flex; flex-direction: column; justify-content: space-between; }
+.hr-gender button:focus-visible { outline: 3px solid var(--text); outline-offset: -3px; }
+.hr-gender button[aria-pressed='true'] { box-shadow: inset 0 0 0 3px var(--text); }
+.hr-gender span { font-size: 13px; font-weight: 600; text-shadow: 0 1px 2px rgba(0, 0, 0, .35); }
+.hr-gender strong { font-size: 26px; text-shadow: 0 1px 2px rgba(0, 0, 0, .35); }
+.hr-gender small { font-size: 12px; text-shadow: 0 1px 2px rgba(0, 0, 0, .35); }
+
+.hr-matrix td, .hr-matrix th { padding-top: 6px; padding-bottom: 6px; }
+.hr-matrix .sl-sort[aria-pressed='true'] { color: var(--accent); text-decoration: underline; }
+.hr-cell { cursor: pointer; background: color-mix(in srgb, var(--viz-1) calc(var(--hr-heat, 0) * 45%), transparent); font-variant-numeric: tabular-nums; }
+.hr-cell:hover { outline: 1px solid var(--viz-1); outline-offset: -1px; }
+.hr-total-row td { border-top: 2px solid var(--border-strong); }

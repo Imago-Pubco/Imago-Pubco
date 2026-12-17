@@ -2,8 +2,8 @@
  * Access to the Business Central customers. READ ONLY: this file has no function that creates, changes or deletes anything.
  * With the server (API mode) the data comes live from Business Central; with `npm run dev` it is fictional demo data.
  */
-import { API_MODE, api } from '@/data/db';
-import type { CustomerCard, CustomerRow, DocDetail, DocRow, DocType, InvoiceLite, ProbeResult, Rec, Section } from './customerTypes';
+import { API_MODE, api, collection } from '@/data/db';
+import type { CustomerCard, CustomerRow, SalesRep, DocDetail, DocRow, DocType, InvoiceLite, ProbeResult, Rec, Section } from './customerTypes';
 import type { Lead } from './leadTypes';
 
 const PAGE = 50;
@@ -13,7 +13,7 @@ const PAGE = 50;
 const ok = <T,>(data: T): Section<T> => ({ state: 'ok', data });
 const DEMO: { row: CustomerRow; standard: Rec; extra: Partial<CustomerCard> }[] = [
   {
-    row: { id: 'd1', number: 'C00010', name: 'Maison Élégance Cosmétiques', city: 'Montréal', province: 'QC', country: 'CA', phone: '514 555-0142', email: 'achats@elegance.example', currency: 'CAD', balanceDue: 18420.5, blocked: '' },
+    row: { id: 'd1', number: 'C00010', name: 'Maison Élégance Cosmétiques', city: 'Montréal', province: 'QC', country: 'CA', phone: '514 555-0142', email: 'achats@elegance.example', currency: 'CAD', balanceDue: 18420.5, blocked: '', salesperson: 'JT' },
     standard: { number: 'C00010', displayName: 'Maison Élégance Cosmétiques', type: 'Company', addressLine1: '1200 rue Sherbrooke O.', city: 'Montréal', state: 'QC', country: 'CA', postalCode: 'H3G 1H5', phoneNumber: '514 555-0142', email: 'achats@elegance.example', website: 'https://elegance.example', salespersonCode: 'JT', taxRegistrationNumber: '123456789 RT0001', taxLiable: true, creditLimit: 50000, balanceDue: 18420.5, blocked: '', lastModifiedDateTime: '2026-11-18T14:02:00Z' },
     extra: {
       paymentTerms: ok({ code: 'NET30', displayName: 'Net 30 jours', dueDateCalculation: '30D', discountPercent: 0 }),
@@ -33,7 +33,7 @@ const DEMO: { row: CustomerRow; standard: Rec; extra: Partial<CustomerCard> }[] 
     },
   },
   {
-    row: { id: 'd2', number: 'C00024', name: 'Distribution Nordet', city: 'Québec', province: 'QC', country: 'CA', phone: '418 555-0110', email: 'marc@nordet.example', currency: 'CAD', balanceDue: 0, blocked: '' },
+    row: { id: 'd2', number: 'C00024', name: 'Distribution Nordet', city: 'Québec', province: 'QC', country: 'CA', phone: '418 555-0110', email: 'marc@nordet.example', currency: 'CAD', balanceDue: 0, blocked: '', salesperson: 'MG' },
     standard: { number: 'C00024', displayName: 'Distribution Nordet', type: 'Company', addressLine1: '55 rue des Entrepreneurs', city: 'Québec', state: 'QC', country: 'CA', postalCode: 'G1P 4C8', phoneNumber: '418 555-0110', email: 'marc@nordet.example', salespersonCode: 'MG', taxLiable: true, creditLimit: 25000, balanceDue: 0, blocked: '', lastModifiedDateTime: '2026-10-02T09:15:00Z' },
     extra: {
       paymentTerms: ok({ code: 'NET45', displayName: 'Net 45 jours', dueDateCalculation: '45D', discountPercent: 0 }),
@@ -45,7 +45,7 @@ const DEMO: { row: CustomerRow; standard: Rec; extra: Partial<CustomerCard> }[] 
     },
   },
   {
-    row: { id: 'd3', number: 'C00031', name: 'Great Lakes Retail Co.', city: 'Toronto', province: 'ON', country: 'CA', phone: '416 555-0188', email: 'emma@greatlakes.example', currency: 'USD', balanceDue: 6150, blocked: 'Ship' },
+    row: { id: 'd3', number: 'C00031', name: 'Great Lakes Retail Co.', city: 'Toronto', province: 'ON', country: 'CA', phone: '416 555-0188', email: 'emma@greatlakes.example', currency: 'USD', balanceDue: 6150, blocked: 'Ship', salesperson: 'JT' },
     standard: { number: 'C00031', displayName: 'Great Lakes Retail Co.', type: 'Company', addressLine1: '200 Bay Street', city: 'Toronto', state: 'ON', country: 'CA', postalCode: 'M5J 2J2', phoneNumber: '416 555-0188', email: 'emma@greatlakes.example', salespersonCode: 'JT', taxLiable: false, creditLimit: 15000, balanceDue: 6150, blocked: 'Ship', lastModifiedDateTime: '2026-09-21T16:40:00Z' },
     extra: {
       paymentTerms: ok({ code: 'NET30', displayName: 'Net 30 jours', dueDateCalculation: '30D', discountPercent: 0 }),
@@ -151,11 +151,23 @@ export async function devGet<T>(path: string): Promise<T> {
 /* ---------- read-only access ---------- */
 
 /** Search by number or name. `skip` pages through the results. */
-export async function listCustomers(q: string, skip = 0): Promise<{ rows: CustomerRow[]; hasMore: boolean }> {
-  if (API_MODE) return api(`/bc/customers?${new URLSearchParams({ q, skip: String(skip), top: String(PAGE) })}`);
-  if (await devBcLive()) return devGet(`/customers?${new URLSearchParams({ q, skip: String(skip), top: String(PAGE) })}`);
+/** Pubco representatives (Ventes → Clients filter); `code` is the BC salesperson code. */
+export const salesReps = collection<SalesRep>('sales.reps');
+
+/** The salesperson codes used on BC customers, with their number of customers. */
+export async function customerSalespeople(): Promise<{ code: string; customers: number }[]> {
+  if (API_MODE) return api('/bc/customers/salespeople');
+  const m = new Map<string, number>();
+  for (const d of DEMO) if (d.row.salesperson) m.set(d.row.salesperson, (m.get(d.row.salesperson) ?? 0) + 1);
+  return [...m].map(([code, customers]) => ({ code, customers }));
+}
+
+export async function listCustomers(q: string, skip = 0, rep = ''): Promise<{ rows: CustomerRow[]; hasMore: boolean }> {
+  const params = new URLSearchParams({ q, skip: String(skip), top: String(PAGE), ...(rep ? { rep } : {}) });
+  if (API_MODE) return api(`/bc/customers?${params}`);
+  if (await devBcLive()) return devGet(`/customers?${params}`);
   const s = q.trim().toLowerCase();
-  const rows = DEMO.map((d) => ({ ...d.row, ...LIST_EXTRA[d.row.number] })).filter((r) => !s || r.number.toLowerCase().startsWith(s) || r.name.toLowerCase().includes(s));
+  const rows = DEMO.map((d) => ({ ...d.row, ...LIST_EXTRA[d.row.number] })).filter((r) => (!s || r.number.toLowerCase().startsWith(s) || r.name.toLowerCase().includes(s)) && (!rep || r.salesperson === (rep === '__none' ? '' : rep)));
   return { rows: rows.slice(skip, skip + PAGE), hasMore: rows.length > skip + PAGE };
 }
 

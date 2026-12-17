@@ -5,6 +5,7 @@ import { useI18n } from '@/i18n';
 import { Empty } from '@/components/ui';
 import { BC_LIVE_ENV, IS_DEMO, listCustomers } from '../customers';
 import type { CustomerRow } from '../customerTypes';
+import { RepFilter, useRepNames } from './SalesReps';
 
 /**
  * The Business Central customers, to look at only: search by number or name, click a row for the card.
@@ -14,18 +15,20 @@ export function BcCustomersList({ autoFocus = false }: { autoFocus?: boolean }) 
   const { t, fmtMoney } = useI18n();
   const nav = useNavigate();
   const [q, setQ] = useState('');
+  const [rep, setRep] = useState(() => sessionStorage.getItem('imago:customers:rep') ?? '');
+  const repName = useRepNames();
   const [rows, setRows] = useState<CustomerRow[]>([]);
   const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState('');
   const seq = useRef(0);
 
-  const load = async (query: string, skip: number) => {
+  const load = async (query: string, skip: number, repCode = rep) => {
     const my = ++seq.current;
     setLoading(true);
     setErr('');
     try {
-      const r = await listCustomers(query, skip);
+      const r = await listCustomers(query, skip, repCode);
       if (my !== seq.current) return; // a newer search replaced this one
       setRows((prev) => (skip ? [...prev, ...r.rows] : r.rows));
       setHasMore(r.hasMore);
@@ -39,9 +42,10 @@ export function BcCustomersList({ autoFocus = false }: { autoFocus?: boolean }) 
 
   // Wait for a pause in typing before asking Business Central.
   useEffect(() => {
-    const id = setTimeout(() => void load(q, 0), q ? 350 : 0);
+    const id = setTimeout(() => void load(q, 0, rep), q ? 350 : 0);
     return () => clearTimeout(id);
-  }, [q]);
+  }, [q, rep]);
+  const pickRep = (code: string) => { setRep(code); sessionStorage.setItem('imago:customers:rep', code); };
 
   // The extra columns of the BC list exist only when the list service is published (otherwise the standard API gives fewer).
   const full = rows.some((r) => r.locationCode !== undefined || r.contact !== undefined);
@@ -57,6 +61,7 @@ export function BcCustomersList({ autoFocus = false }: { autoFocus?: boolean }) 
           <span className="badge badge-ok" role="status">{t('Business Central en direct', 'Live Business Central')} · {BC_LIVE_ENV}</span>
         ) : null}
         <span className="spacer" />
+        <RepFilter value={rep} onChange={pickRep} />
         <div className="sl-search">
           <Search size={16} aria-hidden="true" />
           <input className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('Numéro ou nom du client…', 'Customer number or name…')} aria-label={t('Rechercher un client', 'Search a customer')} autoFocus={autoFocus} />
@@ -78,6 +83,7 @@ export function BcCustomersList({ autoFocus = false }: { autoFocus?: boolean }) 
                   <th>{t('Nom', 'Name')}</th>
                   {full && <th>{t('Centre de responsabilité', 'Responsibility centre')}</th>}
                   {full && <th>{t('Emplacement', 'Location')}</th>}
+                  <th>{t('Représentant', 'Representative')}</th>
                   <th>{t('Téléphone', 'Phone')}</th>
                   {full ? <th>{t('Contact', 'Contact')}</th> : <th>{t('Courriel', 'Email')}</th>}
                   <th className="num">{t('Solde', 'Balance')}</th>
@@ -96,6 +102,7 @@ export function BcCustomersList({ autoFocus = false }: { autoFocus?: boolean }) 
                     </td>
                     {full && <td>{r.responsibilityCenter || '—'}</td>}
                     {full && <td>{r.locationCode || '—'}</td>}
+                    <td title={r.salesperson}>{r.salesperson ? <button type="button" className="linklike" onClick={(e) => { e.stopPropagation(); pickRep(r.salesperson); }} title={t('Filtrer sur ce représentant', 'Filter on this representative')}>{repName(r.salesperson)}</button> : <span className="faint">—</span>}</td>
                     <td>{r.phone || '—'}</td>
                     {full ? <td>{r.contact || '—'}</td> : <td>{r.email || '—'}</td>}
                     <td className="num">{money(r.balanceDue)}</td>
@@ -111,12 +118,12 @@ export function BcCustomersList({ autoFocus = false }: { autoFocus?: boolean }) 
           <div className="card-pad muted">{t('Chargement…', 'Loading…')}</div>
         ) : (
           <Empty icon={<Users size={28} />} title={t('Aucun client trouvé', 'No customer found')}>
-            {q ? t('Essayez un autre numéro ou une autre partie du nom.', 'Try another number or part of the name.') : t('Business Central ne retourne aucun client.', 'Business Central returns no customers.')}
+            {rep ? t('Aucun client pour ce représentant avec cette recherche.', 'No customer for this representative with this search.') : q ? t('Essayez un autre numéro ou une autre partie du nom.', 'Try another number or part of the name.') : t('Business Central ne retourne aucun client.', 'Business Central returns no customers.')}
           </Empty>
         )}
         {hasMore && !err && (
           <div className="card-pad" style={{ textAlign: 'center' }}>
-            <button className="btn" disabled={loading} onClick={() => void load(q, rows.length)}>
+            <button className="btn" disabled={loading} onClick={() => void load(q, rows.length, rep)}>
               {loading ? t('Chargement…', 'Loading…') : t('Afficher plus', 'Show more')}
             </button>
           </div>

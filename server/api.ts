@@ -9,6 +9,7 @@ import { effectivePermissions } from '../src/auth/permissions.ts';
 import { TOOLS_SCHEMAS } from '../src/modules/tools/schemas.ts';
 import { PM_SCHEMAS } from '../src/modules/tools/pm/schemas.ts';
 import { ALIGN_SCHEMAS } from '../src/modules/align/schemas.ts';
+import { RH_SCHEMAS } from '../src/modules/rh/employeeSchema.ts';
 import { MENU_LAYOUT_ID, MenuLayoutSchema } from '../src/layout/menuSchema.ts';
 import { deleteAlign, guardAlign, guardAlignDelete, isAlignCollection } from './alignGuard.ts';
 import { importAlignFromKpi } from './alignImport.ts';
@@ -87,6 +88,9 @@ const RULES: Record<string, Rule> = {
   'acc.settings': { read: any('accounting.access'), write: any('accounting.settings') },
   'acc.mailbox': { read: any('accounting.access'), write: any('accounting.inbox.view', 'accounting.invoices.import') },
 
+  // RH → Employés: personal data and salaries, readable only with the right; every write is validated and stamped (guardTools).
+  'rh.employees': { read: any('rh.employees'), write: any('rh.employees.edit') },
+
   'cmp.frameworks': { read: any('compliance.access'), write: any('compliance.frameworks') },
   'cmp.requirements': { read: any('compliance.access'), write: any('compliance.edit', 'compliance.frameworks') },
   'cmp.audits': { read: any('compliance.access'), write: any('compliance.audits') },
@@ -111,6 +115,8 @@ const RULES: Record<string, Rule> = {
   // Sales. Stage, links and history change only through the server routes (SERVER_OWNED below).
   // Contacts kept in Imago for a BC customer (Ventes → Clients → fiche → Contacts): imported from HubSpot, a file or typed in.
   'sales.customerContacts': { read: any('sales.customers'), write: any('sales.customers.contacts') },
+  // Pubco representatives (code = BC salesperson code), for the Clients filter and the customer editor.
+  'sales.reps': { read: any('sales.customers', 'sales.orders'), write: any('sales.reps') },
   'sales.requests': { read: any('sales.access', 'estimating.access', 'workorders.access'), write: any('sales.edit', 'sales.studio', 'estimating.edit') },
   'sales.quotes': { read: any('sales.access'), write: () => false },
   'wo.orders': { read: any('workorders.access', 'sales.access'), write: any('workorders.manage', 'workorders.work') },
@@ -184,11 +190,12 @@ const TOOLS_KEYS: Record<string, string[]> = {
  * check-in per person and week), a check-in only for oneself (or for the huddle's owner), and server-written stamps.
  */
 async function guardTools(c: string, body: Record<string, unknown>, a: AuthInfo, existing?: Record<string, unknown>): Promise<{ doc: Record<string, unknown> } | { status: number; error: string }> {
-  const schema = (TOOLS_SCHEMAS as Record<string, ZodObject>)[c];
+  const schema = ({ ...TOOLS_SCHEMAS, ...RH_SCHEMAS } as Record<string, ZodObject>)[c];
   if (!schema) return { doc: body };
   const input = { ...body };
   for (const f of STAMP_FIELDS) delete input[f];
-  if (existing) delete input.id;
+  // The id is the server's (set before this guard); RH schemas do not list it.
+  if (existing || c in RH_SCHEMAS) delete input.id;
   const parsed = (existing ? schema.partial() : schema).safeParse(input);
   if (!parsed.success) return { status: 400, error: `invalid data: ${parsed.error.issues.slice(0, 3).map((i) => `${i.path.join('.') || 'body'} ${i.message}`).join('; ')}` };
   const doc: Record<string, unknown> = { ...parsed.data };
@@ -1063,7 +1070,12 @@ export function apiRouter() {
     if (!customersRead(me(req))) return forbid(res);
     const top = Math.min(Math.max(Number(req.query.top) || 50, 1), 200);
     const skip = Math.max(Number(req.query.skip) || 0, 0);
-    res.json(await bcCustomers.listCustomers(String(req.query.q ?? ''), skip, top));
+    res.json(await bcCustomers.listCustomers(String(req.query.q ?? ''), skip, top, String(req.query.rep ?? '').trim().slice(0, 20)));
+  }));
+  // Declared before :no. The salesperson codes used on customers, to fill Ventes → Clients → Représentants.
+  r.get('/bc/customers/salespeople', wrap(async (req, res) => {
+    if (!customersRead(me(req))) return forbid(res);
+    res.json(await bcCustomers.customerSalespeople());
   }));
   // Declared before :no so that "probe" is not read as a customer number.
   r.get('/bc/customers/probe', wrap(async (req, res) => {
@@ -1483,7 +1495,7 @@ export function apiRouter() {
     const sigPatchRefusal = await sigWriteRefusal(me(req), String(req.params.c), patch, await db.getDoc(String(req.params.c), String(req.params.id)));
     if (sigPatchRefusal) return res.status(403).json({ error: sigPatchRefusal });
     let toApply = patch;
-    if (String(req.params.c) in TOOLS_SCHEMAS || isPmCollection(String(req.params.c)) || isAlignCollection(String(req.params.c))) {
+    if (String(req.params.c) in TOOLS_SCHEMAS || String(req.params.c) in RH_SCHEMAS || isPmCollection(String(req.params.c)) || isAlignCollection(String(req.params.c))) {
       const existing = await db.getDoc<Record<string, unknown> & db.Doc>(String(req.params.c), String(req.params.id));
       if (!existing) return res.status(404).json({ error: 'not_found' });
       const guarded = await guardAny(String(req.params.c), patch, me(req), existing);
