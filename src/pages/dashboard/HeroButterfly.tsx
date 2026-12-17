@@ -1,7 +1,7 @@
 /**
  * The dashboard hero, after the brand video: the Pubco butterfly in thick, bevelled, textured metal (each wing is an
- * upper panel, a strip and a small triangle) with two blue neons, set in a dark midnight-blue space with faint tech
- * lines, a beam of light slowly crossing and specks of light drifting across the whole banner.
+ * upper panel, a strip and a small triangle) with two blue neons gliding along its edges, set in a dark midnight-blue
+ * space with a beam of light slowly crossing and specks of light drifting across the whole banner.
  *
  * On the first visit of a session a blue light ribbon circles the butterfly, the edges draw in blue and settle, the
  * metal fades in and the neons switch on with a short flicker. `prefers-reduced-motion` shows the finished, still image.
@@ -17,6 +17,13 @@ const PIECES = [PANEL, STRIP, TRIANGLE] as const;
 const MIRROR = 'translate(1142 0) scale(-1 1)';
 /* The blue neon sits on the panel's lower edge (240,320 → 550,490), about a third of the way in. */
 const NEON = { x: 355, y: 383, angle: 28.7 };
+/* Each wing has one blue light travelling round all its pieces in a single loop: from its resting place on the panel's
+   lower edge, round the panel, across to the strip, round the small triangle, the rest of the strip, then back. The
+   gaps between pieces are tiny, so it reads as one light tracing the wing. Both wings mirror each other. */
+const NEON_ROUTE =
+  `M${NEON.x},${NEON.y} L240,320 L108,50 L360,105 L535,258 L550,490 ` +
+  'L530,505 L340,400 L255,452 L260,483 L355,650 L410,578 L260,483 L255,452 L430,560 L530,505 L550,490 Z';
+const NEON_LAP = 18;
 /* Thickness of the metal: the pieces are extruded down and to the right (away from the light, top-left). */
 const DEPTH = [0.25, 0.5, 0.75, 1].map((k) => `translate(${(6 * k).toFixed(1)} ${(13 * k).toFixed(1)})`);
 
@@ -50,11 +57,24 @@ export function HeroButterfly({ intro }: { intro: boolean }) {
       ))}
     </g>
   );
+  /* One neon light: a bright core with a flare stretched along the edge, drawn around (0, 0). */
+  const light = (
+    <>
+      <ellipse rx="95" ry="4" fill={ref('neon-flare')} />
+      <circle r="22" fill={ref('neon-core')} />
+    </>
+  );
+  /* A wing's neon light: travelling its route, the flare turning with each edge. */
   const neon = (
     <g className="hm-neon">
-      <line x1="240" y1="320" x2="550" y2="490" stroke={ref('neon-edge')} strokeWidth="3" strokeLinecap="round" />
-      <ellipse cx={NEON.x} cy={NEON.y} rx="95" ry="4" fill={ref('neon-flare')} transform={`rotate(${NEON.angle} ${NEON.x} ${NEON.y})`} />
-      <circle cx={NEON.x} cy={NEON.y} r="22" fill={ref('neon-core')} />
+      <g className="hm-neon-move">
+        {light}
+        <animateMotion dur={`${NEON_LAP}s`} repeatCount="indefinite" rotate="auto" path={NEON_ROUTE} />
+      </g>
+      {/* Still (reduced motion): resting on the panel's lower edge. */}
+      <g className="hm-neon-still" transform={`translate(${NEON.x} ${NEON.y}) rotate(${NEON.angle})`}>
+        {light}
+      </g>
     </g>
   );
 
@@ -121,11 +141,6 @@ export function HeroButterfly({ intro }: { intro: boolean }) {
             <stop offset="0.35" stopColor="#59b6ff" stopOpacity="0.6" />
             <stop offset="1" stopColor="#1f7fe0" stopOpacity="0" />
           </radialGradient>
-          <linearGradient id={`${uid}-neon-edge`} gradientUnits="userSpaceOnUse" x1="240" y1="320" x2="550" y2="490">
-            <stop offset="0" stopColor="#5fbaff" stopOpacity="0" />
-            <stop offset="0.37" stopColor="#8fd0ff" stopOpacity="1" />
-            <stop offset="0.75" stopColor="#5fbaff" stopOpacity="0" />
-          </linearGradient>
           <clipPath id={`${uid}-clip`}>
             {PIECES.map((p, i) => (
               <polygon key={`l${i}`} points={p} />
@@ -180,10 +195,11 @@ const SPECKS = Array.from({ length: 48 }, (_, i) => {
     warm: r(8) < 0.28,
     bokeh,
     twinkle: 3.5 + r(4) * 6,
-    drift: 16 + r(5) * 18,
+    drift: 8 + r(5) * 9,
+    sway: 5 + r(12) * 5,
     delay: -r(6) * 20,
-    dx: (r(7) - 0.5) * 40,
-    dy: -(8 + r(10) * 34),
+    dx: (r(7) - 0.5) * 90,
+    dy: -(30 + r(10) * 60),
     peak: bokeh ? 0.22 + r(11) * 0.22 : 0.6 + r(11) * 0.4,
   };
 });
@@ -192,15 +208,6 @@ const SPECKS = Array.from({ length: 48 }, (_, i) => {
 export function HeroAtmosphere({ intro }: { intro: boolean }) {
   return (
     <div className={`hero-atmos ${intro ? 'intro' : ''}`} aria-hidden="true">
-      <svg className="hero-hud" viewBox="0 0 1000 300" preserveAspectRatio="none">
-        <path d="M560 0 L760 130 L1000 130" />
-        <path d="M640 300 L800 190 L1000 190" />
-        <path d="M0 236 L1000 236" className="hero-hud-horizon" />
-        <path d="M70 0 L70 60 L150 60" />
-        <path d="M880 20 L960 20 L960 70" />
-        <rect x="905" y="96" width="62" height="18" />
-        <rect x="18" y="150" width="46" height="12" />
-      </svg>
       <div className="hero-beam" />
       <div className="hero-specks">
         {SPECKS.map((s, i) => (
@@ -213,6 +220,7 @@ export function HeroAtmosphere({ intro }: { intro: boolean }) {
               ['--s' as string]: `${s.size}px`,
               ['--tw' as string]: `${s.twinkle}s`,
               ['--dr' as string]: `${s.drift}s`,
+              ['--sw' as string]: `${s.sway}s`,
               ['--delay' as string]: `${s.delay}s`,
               ['--dx' as string]: `${s.dx}px`,
               ['--dy' as string]: `${s.dy}px`,
