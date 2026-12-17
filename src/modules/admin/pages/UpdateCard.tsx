@@ -4,6 +4,7 @@
  * roll-back. The page follows the progress, survives the app's own restart, and reloads on the new version.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AlertTriangle, CheckCircle2, CloudDownload, GitCommitHorizontal, RefreshCw, RotateCcw, XCircle } from 'lucide-react';
 import { api } from '@/data/db';
 import { useI18n } from '@/i18n';
@@ -49,6 +50,9 @@ export function UpdateCard() {
   const [typed, setTyped] = useState('');
   const [showLog, setShowLog] = useState(false);
   const startSha = useRef<string | null>(null);
+  /** An update this page asked for is running: a full-screen overlay covers the app until it is finished (or failed). */
+  const [applying, setApplying] = useState<{ since: number; before: string } | null>(null);
+  const [now, setNow] = useState(Date.now());
 
   const load = useCallback(async () => {
     try {
@@ -74,6 +78,21 @@ export function UpdateCard() {
     return () => clearInterval(timer);
   }, [load, busy, offline]);
 
+  // The overlay ends once a NEW apply run has finished (a stale 'done' from an earlier run does not count).
+  useEffect(() => {
+    if (!applying || !info || offline) return;
+    const s = info.status;
+    if (info.pending || !s || s.kind !== 'apply' || s.state === 'working' || s.startedAt === applying.before) return;
+    // Done on a new version: load() reloads the page. Otherwise (failed, rolled back, same version) close and show the message.
+    if (s.state === 'done' && startSha.current && s.current?.sha !== startSha.current) return;
+    setApplying(null);
+  }, [applying, info, offline]);
+  useEffect(() => {
+    if (!applying) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [applying]);
+
   async function check() {
     try {
       await api('/system/update/check', { method: 'POST', body: {} });
@@ -86,10 +105,13 @@ export function UpdateCard() {
   async function apply() {
     try {
       startSha.current = info?.status?.current?.sha ?? null;
+      const before = info?.status?.startedAt ?? '';
       await api('/system/update/apply', { method: 'POST', body: { confirm: 'METTRE À JOUR' } });
       setConfirm(false);
       setTyped('');
       setShowLog(true);
+      setNow(Date.now());
+      setApplying({ since: Date.now(), before });
       void load();
     } catch (e) {
       toast(err(e), 'err');
@@ -218,6 +240,8 @@ export function UpdateCard() {
         </>
       )}
 
+      {applying && createPortal(<UpdateOverlay since={applying.since} now={now} offline={offline} status={info?.status ?? null} done={info?.status?.state === 'done' && info.status.startedAt !== applying.before} onClose={() => setApplying(null)} />, document.body)}
+
       <Modal
         open={confirm}
         onClose={() => setConfirm(false)}
@@ -245,6 +269,38 @@ export function UpdateCard() {
           <input className="input" value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" />
         </label>
       </Modal>
+    </div>
+  );
+}
+
+/** Full-screen cover while an update runs: nobody can click around, and the page says what is happening. Survives the app's restart. */
+function UpdateOverlay({ since, now, offline, status, done, onClose }: { since: number; now: number; offline: boolean; status: UpdateStatus | null; done: boolean; onClose: () => void }) {
+  const { t } = useI18n();
+  const secs = Math.max(0, Math.round((now - since) / 1000));
+  const clock = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
+  const step = offline
+    ? t('Redémarrage de l’application…', 'Restarting the application…')
+    : done
+    ? t('Mise à jour terminée. Rechargement…', 'Update finished. Reloading…')
+    : status?.state === 'working' && status.step
+    ? status.step
+    : t('Préparation de la mise à jour…', 'Preparing the update…');
+  return (
+    <div className="upd-overlay" role="alertdialog" aria-modal="true" aria-live="polite" aria-label={t('Mise à jour en cours', 'Update in progress')}>
+      <div className="upd-overlay-card">
+        <div className={`upd-orbit ${done ? 'is-done' : ''}`} aria-hidden="true">
+          {done ? <CheckCircle2 size={34} /> : <><span /><span /><span /></>}
+        </div>
+        <h2>{done ? t('Mise à jour terminée', 'Update complete') : t('Mise à jour en cours', 'Update in progress')}</h2>
+        <p className="upd-overlay-step">{step}<span className="upd-dots" aria-hidden="true" /></p>
+        <p className="small muted">
+          {t('Ne fermez pas cette page. L’application sera indisponible 1 à 3 minutes, puis cette page se rechargera toute seule.', 'Do not close this page. The app will be unavailable for 1 to 3 minutes, then this page reloads by itself.')}
+        </p>
+        <div className="small faint">{clock}</div>
+        {secs > 600 && (
+          <button className="btn btn-sm" onClick={onClose}>{t('Masquer cet écran', 'Hide this screen')}</button>
+        )}
+      </div>
     </div>
   );
 }
