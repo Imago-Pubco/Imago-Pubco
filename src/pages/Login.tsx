@@ -1,59 +1,15 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Egg, Bug, Hourglass, LogIn, AlertCircle, CheckCircle2, Mail, Moon, Sun } from 'lucide-react';
+import { LogIn, AlertCircle, CheckCircle2, Mail, Moon, Sun } from 'lucide-react';
 import { useAuth } from '@/auth/AuthContext';
 import { API_MODE, api } from '@/data/db';
 import { useI18n } from '@/i18n';
 import { Butterfly } from '@/components/Butterfly';
-import { BrandLogo } from '@/branding/BrandLogo';
-import { useBranding } from '@/branding/BrandingContext';
 import { useTheme } from '@/layout/theme';
+import { LoginBrandPanel } from './LoginBrandPanel';
 import './login.css';
 
-const STAGES = [
-  { icon: Egg, fr: 'Œuf', en: 'Egg' },
-  { icon: Bug, fr: 'Chenille', en: 'Caterpillar' },
-  { icon: Hourglass, fr: 'Chrysalide', en: 'Chrysalis' },
-  { icon: null, fr: 'Imago', en: 'Imago' },
-];
-
-/** Cycles through the four life stages on the brand panel. */
-function Metamorphosis() {
-  const { t } = useI18n();
-  const [i, setI] = useState(0);
-  useEffect(() => {
-    const tm = setInterval(() => setI((x) => (x + 1) % STAGES.length), 1800);
-    return () => clearInterval(tm);
-  }, []);
-  const S = STAGES[i];
-  return (
-    <div className="meta">
-      <div className="meta-stage">
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={i}
-            initial={{ opacity: 0, scale: 0.6, rotate: -10 }}
-            animate={{ opacity: 1, scale: 1, rotate: 0 }}
-            exit={{ opacity: 0, scale: 1.3, filter: 'blur(8px)' }}
-            transition={{ duration: 0.5 }}
-          >
-            {S.icon ? <S.icon size={72} strokeWidth={1.2} /> : <Butterfly size={140} flutter />}
-          </motion.div>
-        </AnimatePresence>
-      </div>
-      <div className="meta-steps">
-        {STAGES.map((s, k) => (
-          <span key={k} className={k === i ? 'on' : k < i ? 'past' : ''}>
-            {t(s.fr, s.en)}
-          </span>
-        ))}
-      </div>
-    </div>
-  );
-}
-
 export function Login() {
-  const { branding } = useBranding();
   const { t, lang, setLang } = useI18n();
   const { login } = useAuth();
   const { theme, toggle } = useTheme();
@@ -98,19 +54,7 @@ export function Login() {
 
   return (
     <div className="login">
-      <section className="login-brand">
-        <div className="login-brand-top">
-          <BrandLogo size={48} />
-          <div>
-            <div className="login-word">{branding.appName}</div>
-            {branding.tagline && <div className="login-sub">{branding.tagline}</div>}
-          </div>
-        </div>
-        <Metamorphosis />
-        <p className="login-tag">
-          {t('Chaque processus, jusqu’à sa forme accomplie.', 'Every process, all the way to its finished form.')}
-        </p>
-      </section>
+      <LoginBrandPanel />
 
       <section className="login-form-wrap">
         <div className="login-tools">

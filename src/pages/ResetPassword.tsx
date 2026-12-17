@@ -4,9 +4,8 @@ import { AlertCircle, CheckCircle2, KeyRound, Moon, Sun } from 'lucide-react';
 import { ApiError, api } from '@/data/db';
 import { useI18n } from '@/i18n';
 import { Butterfly } from '@/components/Butterfly';
-import { BrandLogo } from '@/branding/BrandLogo';
-import { useBranding } from '@/branding/BrandingContext';
 import { useTheme } from '@/layout/theme';
+import { LoginBrandPanel } from './LoginBrandPanel';
 import './login.css';
 
 /**
@@ -14,7 +13,6 @@ import './login.css';
  * the person chooses a password. The link works once and expires.
  */
 export function ResetPassword() {
-  const { branding } = useBranding();
   const { t, lang, setLang } = useI18n();
   const { theme, toggle } = useTheme();
   const token = new URLSearchParams(window.location.search).get('token') ?? '';
@@ -60,21 +58,7 @@ export function ResetPassword() {
 
   return (
     <div className="login">
-      <section className="login-brand">
-        <div className="login-brand-top">
-          <BrandLogo size={48} />
-          <div>
-            <div className="login-word">{branding.appName}</div>
-            {branding.tagline && <div className="login-sub">{branding.tagline}</div>}
-          </div>
-        </div>
-        <div className="meta">
-          <div className="meta-stage">
-            <Butterfly size={140} flutter />
-          </div>
-        </div>
-        <p className="login-tag">{t('Chaque processus, jusqu’à sa forme accomplie.', 'Every process, all the way to its finished form.')}</p>
-      </section>
+      <LoginBrandPanel />
 
       <section className="login-form-wrap">
         <div className="login-tools">
