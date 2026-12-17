@@ -9,7 +9,7 @@ import { CustomerDashboard } from '../components/CustomerDashboard';
 import { CustomerEditButton } from '../components/CustomerEditor';
 import { CustomerContacts } from '../components/CustomerContacts';
 import { IS_DEMO, getCustomer, probeCustomers } from '../customers';
-import type { CustomerCard as Card, ProbeResult, Rec, Section, SectionState } from '../customerTypes';
+import { blockedValue, type CustomerCard as Card, type ProbeResult, type Rec, type Section, type SectionState } from '../customerTypes';
 
 /** "creditLimit" / "Credit_Limit_LCY" → "Credit limit LCY": BC field names, made readable. */
 const humanize = (k: string) => {
@@ -127,7 +127,7 @@ export function CustomerCard() {
     [t('Contacts (service web)', 'Contacts (web service)'), card.contactsOData],
   ];
   const unreadable = sections.filter(([, s]) => s.state !== 'ok');
-  const blocked = String(std.blocked ?? '');
+  const blocked = blockedValue(std.blocked);
   const contacts = [...(card.contacts.data ?? []), ...(card.contactsOData.data ?? [])];
 
   return (
@@ -138,22 +138,13 @@ export function CustomerCard() {
         subtitle={t('Fiche Business Central', 'Business Central card')}
         actions={
           <>
-            {blocked && <span className="badge badge-warn">{t('Bloqué', 'Blocked')} : {blocked}</span>}
+            {blocked && <span className="badge badge-warn">{blocked === 'Ship' ? t('Livraison bloquée', 'Shipping blocked') : blocked === 'Invoice' ? t('Facturation bloquée', 'Invoicing blocked') : t('Bloqué', 'Blocked')}</span>}
             {card.standard.state === 'ok' && <CustomerEditButton no={no} data={std} onSaved={() => setReload((n) => n + 1)} />}
             {back}
           </>
         }
       />
       {IS_DEMO && <p className="small muted" role="status">{t('Données de démonstration.', 'Demo data.')}</p>}
-      {!card.dedicatedApp && can('sales.settings') && (
-        <p className="small cu-warn" role="alert">
-          <AlertTriangle size={14} aria-hidden="true" />{' '}
-          {t(
-            'Cette lecture utilise l’application principale d’Imago, qui peut aussi écrire dans Business Central. Pour une lecture seule garantie, configurez une application dédiée (BC_CUSTOMERS_CLIENT_ID).',
-            'This read uses Imago’s main app, which can also write to Business Central. For a guaranteed read-only connection, set up a dedicated app (BC_CUSTOMERS_CLIENT_ID).',
-          )}
-        </p>
-      )}
 
       <CustomerDashboard
         no={no}

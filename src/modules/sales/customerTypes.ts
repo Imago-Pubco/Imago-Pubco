@@ -32,6 +32,15 @@ export interface Section<T> {
 }
 export type Rec = Record<string, unknown>;
 
+/**
+ * BC's "Blocked" value as a word, or '' when the customer is not blocked. BC sends "not blocked" as an empty string,
+ * a space, "_blank_" or "_x0020_" (an encoded space) depending on the API.
+ */
+export const blockedValue = (v: unknown): string => {
+  const s = String(v ?? '').replace(/_x0020_/gi, ' ').replace(/^_blank_$/i, '').trim();
+  return /^(none|aucun)$/i.test(s) ? '' : s;
+};
+
 /** One sales invoice of the customer (posted or not), the little BC gives to draw the dashboard. */
 export interface InvoiceLite {
   number: string;

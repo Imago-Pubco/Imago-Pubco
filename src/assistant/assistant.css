@@ -133,10 +133,15 @@
   flex: 1;
   min-height: 120px;
   overflow-y: auto;
+  scrollbar-gutter: stable;
   display: flex;
   flex-direction: column;
   gap: 10px;
   padding: 12px;
+}
+/* Messages keep their full height: without this the flex column squeezes them (results cut off, no scrollbar). */
+.ai-log > * {
+  flex-shrink: 0;
 }
 .ai-empty {
   margin: auto 0;

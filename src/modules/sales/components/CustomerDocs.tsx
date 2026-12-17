@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Download, ExternalLink, FileText } from 'lucide-react';
+import { Download, FileText } from 'lucide-react';
 import { useI18n } from '@/i18n';
 import { Modal } from '@/components/ui';
 import { documentPdfUrl, getDocument, listDocuments } from '../customers';
@@ -145,7 +145,6 @@ function DocView({ no, type, number, onClose }: { no: string; type: DocType; num
     return /^\d{4}-\d{2}-\d{2}(T|$)/.test(s) ? s.slice(0, 10) : s;
   };
   const lines = (doc?.lines ?? []).filter((l: Rec) => l.lineType !== 'Comment' || l.description);
-  const pdf = documentPdfUrl(no, type, number);
 
   return (
     <Modal
@@ -154,11 +153,9 @@ function DocView({ no, type, number, onClose }: { no: string; type: DocType; num
       backLabel={t('Retour', 'Back')}
       onClose={onClose}
       title={`${t(DOC_LABEL[type].one)} ${number}`}
-      headerActions={doc?.hasPdf ? (
-        <>
-          <a className="btn btn-sm" href={pdf} target="_blank" rel="noreferrer"><ExternalLink size={14} aria-hidden="true" /> {t('Ouvrir le PDF', 'Open the PDF')}</a>
-          <a className="btn btn-sm" href={documentPdfUrl(no, type, number, true)}><Download size={14} aria-hidden="true" /> {t('Télécharger', 'Download')}</a>
-        </>
+      headerActions={pdfSrc ? (
+        // The PDF already loaded in the page is saved as is: no second request to BC.
+        <a className="btn btn-sm" href={pdfSrc} download={`${number.replace(/[^\w.-]/g, '_')}.pdf`}><Download size={14} aria-hidden="true" /> {t('Télécharger le PDF', 'Download the PDF')}</a>
       ) : undefined}
     >
       {err && <p className="small cu-warn" role="alert">{err}</p>}

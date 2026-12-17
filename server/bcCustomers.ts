@@ -16,7 +16,7 @@
  */
 import { config } from './config.ts';
 import { HttpError, msFetch, type MsAuth } from './ms.ts';
-import { DOC_HAS_PDF, DOC_TYPES, type CustomerCard, type CustomerRow, type DocDetail, type DocRow, type DocType, type InvoiceLite, type ProbeLine, type ProbeResult, type Rec, type Section, type SectionState } from '../src/modules/sales/customerTypes.ts';
+import { blockedValue, DOC_HAS_PDF, DOC_TYPES, type CustomerCard, type CustomerRow, type DocDetail, type DocRow, type DocType, type InvoiceLite, type ProbeLine, type ProbeResult, type Rec, type Section, type SectionState } from '../src/modules/sales/customerTypes.ts';
 
 const SCOPE = 'https://api.businesscentral.dynamics.com/.default';
 
@@ -67,7 +67,7 @@ const toRow = (c: RawCustomer): CustomerRow => ({
   email: c.email ?? '',
   currency: c.currencyCode || config.bc.localCurrency,
   balanceDue: typeof c.balanceDue === 'number' ? c.balanceDue : null,
-  blocked: c.blocked ?? '',
+  blocked: blockedValue(c.blocked),
 });
 
 /**
@@ -107,7 +107,7 @@ export async function listCustomers(q: string, skip: number, top: number): Promi
     const text = (v: unknown) => (typeof v === 'string' ? v : '');
     const rows = page.rows.map((c): CustomerRow => ({
       id: text(c.No), number: text(c.No), name: text(c.Name), city: text(c.City), province: text(c.County), country: text(c.Country_Region_Code),
-      phone: text(c.Phone_No), email: text(c.E_Mail), currency: text(c.Currency_Code) || config.bc.localCurrency, blocked: text(c.Blocked).replace(/^_blank_$/, ''),
+      phone: text(c.Phone_No), email: text(c.E_Mail), currency: text(c.Currency_Code) || config.bc.localCurrency, blocked: blockedValue(c.Blocked),
       balanceDue: num(c.Balance_LCY), responsibilityCenter: text(c.Responsibility_Center), locationCode: text(c.Location_Code), contact: text(c.Contact),
       overdue: num(c.Balance_Due_LCY), sales: num(c.Sales_LCY), payments: num(c.Payments_LCY),
     }));
