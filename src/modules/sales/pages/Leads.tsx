@@ -123,6 +123,7 @@ export function Leads() {
         ) : status?.lastImport ? (
           <span className="small muted" role="status">
             {t('Dernière importation', 'Last import')} : {fmtDate(status.lastImport.at, true)} · {status.lastImport.count} {t('contacts', 'contacts')}
+            {status.syncHours ? ` · ${t(`synchronisé automatiquement toutes les ${status.syncHours} h`, `synced automatically every ${status.syncHours} h`)}` : ''}
           </span>
         ) : null}
         <span className="spacer" />

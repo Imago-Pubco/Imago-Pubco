@@ -933,4 +933,21 @@
   .cd-span-8, .cd-span-4, .cd-span-5, .cd-span-7 { grid-column: 1 / -1; }
 }
 @media (max-width: 560px) { .cd-kpis { grid-template-columns: 1fr; } .cd-hbars li { grid-template-columns: 1fr 1.6fr auto; } }
-@media (prefers-reduced-motion: reduce) { .cd-bar { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .cd-bar { transition: none; } }.cu-changed { color: var(--accent, #1f74c2); }
+
+/* ---------- click-through on the customer card ---------- */
+.cd-click { text-align: left; font: inherit; color: inherit; cursor: pointer; transition: border-color .15s, box-shadow .15s, transform .15s; }
+.cd-click:hover, .cd-click:focus-visible { border-color: var(--accent); box-shadow: 0 4px 14px rgba(0, 0, 0, .06); transform: translateY(-1px); }
+.cd-hbars li:has(> .cd-hbtn) { display: block; }
+.cd-hbtn { all: unset; box-sizing: border-box; width: 100%; display: grid; grid-template-columns: minmax(90px, 1.1fr) 2fr auto; align-items: center; gap: 10px; font-size: 13px; cursor: pointer; padding: 3px 6px; margin: -3px -6px; border-radius: 6px; }
+.cd-hbtn:hover, .cd-hbtn:focus-visible { background: var(--bg-sunken); outline: none; }
+.cd-hbtn:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
+.cd-hit { cursor: pointer; }
+.cd-row-click, .cu-click tbody tr { cursor: pointer; }
+.cd-row-click:hover, .cu-click tbody tr:hover, .cu-click tbody tr:focus-visible { background: var(--bg-sunken); outline: none; }
+.cu-docview { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.cu-pdf iframe { width: 100%; height: calc(100vh - 150px); min-height: 480px; border: 1px solid var(--border); border-radius: 8px; background: #fff; }
+.cu-pdf p { margin: 6px 0 0; }
+@media (max-width: 1000px) { .cu-docview { grid-template-columns: 1fr; } }
+.cu-contacts-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.cu-src { font-size: 11px; }

@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react';
 import { AlertTriangle, CheckCircle2, TrendingDown, TrendingUp } from 'lucide-react';
 import { useI18n } from '@/i18n';
-import type { CustomerCard, InvoiceLite } from '../customerTypes';
+import type { CustomerCard, DocType, InvoiceLite } from '../customerTypes';
+import { CustomerDocs, invoiceRow, type DocTarget } from './CustomerDocs';
 
 /**
- * Customer dashboard (Ventes → Clients → fiche). READ ONLY: everything is computed in the browser from the customer's
+ * Customer dashboard (Ventes → Clients → fiche). READ ONLY; every tile, bar and line opens the list behind it (CustomerDocs): everything is computed in the browser from the customer's
  * latest sales invoices (up to 500) and the numbers already on the card. Charts are plain SVG/HTML, no library.
  */
 
@@ -36,17 +37,21 @@ const colPath = (x: number, y: number, w: number, h: number, r = 4) => {
 };
 
 interface Props {
+  /** Customer number, to load documents from BC. */
+  no: string;
   card: CustomerCard;
   /** Credit limit and balance from the customer card, to draw the credit meter. */
   creditLimit: number | null;
   balance: number | null;
 }
 
-export function CustomerDashboard({ card, creditLimit, balance }: Props) {
+export function CustomerDashboard({ no, card, creditLimit, balance }: Props) {
   const { t, lang, fmtMoney, fmtNum } = useI18n();
   const locale = lang === 'fr' ? 'fr-CA' : 'en-CA';
   const [period, setPeriod] = useState<(typeof PERIODS)[number]>(12);
   const [hover, setHover] = useState<number | null>(null);
+  const [target, setTarget] = useState<DocTarget | null>(null);
+  const openList = (title: string, items: InvoiceLite[]) => setTarget({ kind: 'list', title, type: 'invoices', rows: items.map(invoiceRow) });
 
   const all: InvoiceLite[] = card.invoices.data ?? [];
   const cur = all[0]?.currency || String(card.currency.data?.code ?? '') || 'CAD';
@@ -60,10 +65,10 @@ export function CustomerDashboard({ card, creditLimit, balance }: Props) {
     const live = all.filter((i) => i.status !== 'Draft' && i.status !== 'Canceled');
 
     // Month buckets, oldest to newest, ending on the current month; plus the same number of months before (for the delta).
-    const months: { key: string; date: Date; total: number; count: number }[] = [];
+    const months: { key: string; date: Date; total: number; count: number; items: InvoiceLite[] }[] = [];
     for (let k = period - 1; k >= 0; k--) {
       const date = new Date(today.getFullYear(), today.getMonth() - k, 1);
-      months.push({ key: monthKey(date), date, total: 0, count: 0 });
+      months.push({ key: monthKey(date), date, total: 0, count: 0, items: [] });
     }
     const idx = new Map(months.map((m, i) => [m.key, i]));
     const prevStart = new Date(today.getFullYear(), today.getMonth() - period * 2 + 1, 1);
@@ -75,6 +80,7 @@ export function CustomerDashboard({ card, creditLimit, balance }: Props) {
       if (at !== undefined) {
         months[at].total += i.total;
         months[at].count += 1;
+        months[at].items.push(i);
       } else if (dt >= prevStart && dt < prevEnd) prev += i.total;
     }
     const sales = months.reduce((s, m) => s + m.total, 0);
@@ -83,23 +89,26 @@ export function CustomerDashboard({ card, creditLimit, balance }: Props) {
     // Receivables: what is still to be paid, by days past due.
     const open = live.filter((i) => i.remaining > 0.005);
     const buckets = [
-      { id: 'current', fr: 'À échoir', en: 'Not due yet', amount: 0, n: 0 },
-      { id: 'b30', fr: '1 à 30 jours de retard', en: '1–30 days late', amount: 0, n: 0 },
-      { id: 'b60', fr: '31 à 60 jours de retard', en: '31–60 days late', amount: 0, n: 0 },
-      { id: 'b61', fr: '61 jours et plus', en: '61+ days late', amount: 0, n: 0 },
+      { id: 'current', fr: 'À échoir', en: 'Not due yet', amount: 0, n: 0, items: [] as InvoiceLite[] },
+      { id: 'b30', fr: '1 à 30 jours de retard', en: '1–30 days late', amount: 0, n: 0, items: [] as InvoiceLite[] },
+      { id: 'b60', fr: '31 à 60 jours de retard', en: '31–60 days late', amount: 0, n: 0, items: [] as InvoiceLite[] },
+      { id: 'b61', fr: '61 jours et plus', en: '61+ days late', amount: 0, n: 0, items: [] as InvoiceLite[] },
     ];
     for (const i of open) {
       const late = daysBetween(parse(i.dueDate), today);
       const b = late <= 0 ? buckets[0] : late <= 30 ? buckets[1] : late <= 60 ? buckets[2] : buckets[3];
       b.amount += i.remaining;
       b.n += 1;
+      b.items.push(i);
     }
     const receivable = buckets.reduce((s, b) => s + b.amount, 0);
     const overdue = receivable - buckets[0].amount;
     const overdueN = open.length - buckets[0].n;
 
     const latest = [...live].sort((a, b) => (a.invoiceDate < b.invoiceDate ? 1 : -1)).slice(0, 8);
-    return { today, months, sales, count, prev, buckets, receivable, overdue, overdueN, latest };
+    const inPeriod = months.flatMap((m) => m.items).sort((a, b) => (a.invoiceDate < b.invoiceDate ? 1 : -1));
+    const late = buckets.slice(1).flatMap((b) => b.items);
+    return { today, months, sales, count, prev, buckets, receivable, overdue, overdueN, latest, inPeriod, open, late };
   }, [all, period]);
 
   const peak = d.months.reduce((p, m, i) => (m.total > d.months[p].total ? i : p), 0);
@@ -151,7 +160,7 @@ export function CustomerDashboard({ card, creditLimit, balance }: Props) {
       )}
 
       <div className="cd-kpis">
-        <div className="cd-kpi cd-kpi-hero">
+        <button type="button" className="cd-kpi cd-kpi-hero cd-click" onClick={() => openList(t(`Factures · ${period} mois`, `Invoices · ${period} months`), d.inPeriod)}>
           <span className="cd-kpi-l">{t(`Ventes · ${period} mois`, `Sales · ${period} months`)}</span>
           <strong>{money(d.sales)}</strong>
           <span className="cd-kpi-s">
@@ -164,25 +173,25 @@ export function CustomerDashboard({ card, creditLimit, balance }: Props) {
               </span>
             )}
           </span>
-        </div>
-        <div className="cd-kpi">
+        </button>
+        <button type="button" className="cd-kpi cd-click" onClick={() => openList(t(`Factures · ${period} mois`, `Invoices · ${period} months`), d.inPeriod)}>
           <span className="cd-kpi-l">{t('Facture moyenne', 'Average invoice')}</span>
           <strong>{d.count ? money(d.sales / d.count) : '—'}</strong>
           <span className="cd-kpi-s">{d.count} {t(d.count > 1 ? 'factures' : 'facture', d.count > 1 ? 'invoices' : 'invoice')}</span>
-        </div>
-        <div className="cd-kpi">
+        </button>
+        <button type="button" className="cd-kpi cd-click" onClick={() => openList(t('Factures ouvertes (solde à recevoir)', 'Open invoices (receivable)'), d.open)}>
           <span className="cd-kpi-l">{t('Solde à recevoir', 'Receivable')}</span>
           <strong>{money(d.receivable)}</strong>
           <span className="cd-kpi-s">{t('Taxes incluses', 'Tax included')}</span>
-        </div>
-        <div className={`cd-kpi${d.overdue > 0 ? ' cd-kpi-bad' : ''}`}>
+        </button>
+        <button type="button" className={`cd-kpi cd-click${d.overdue > 0 ? ' cd-kpi-bad' : ''}`} onClick={() => openList(t('Factures en retard', 'Late invoices'), d.late)}>
           <span className="cd-kpi-l">{t('En souffrance', 'Overdue')}</span>
           <strong>{money(d.overdue)}</strong>
           <span className={d.overdue > 0 ? 'cd-kpi-s cd-down' : 'cd-kpi-s cd-up'}>
             {d.overdue > 0 ? <AlertTriangle size={14} aria-hidden="true" /> : <CheckCircle2 size={14} aria-hidden="true" />}
             {d.overdue > 0 ? `${d.overdueN} ${t(d.overdueN > 1 ? 'factures en retard' : 'facture en retard', d.overdueN > 1 ? 'late invoices' : 'late invoice')}` : t('Aucun retard', 'Nothing late')}
           </span>
-        </div>
+        </button>
       </div>
 
       <div className="cd-grid">
@@ -212,7 +221,10 @@ export function CustomerDashboard({ card, creditLimit, balance }: Props) {
                     <rect
                       x={X0 + step * i} y={Y0} width={step} height={Y1 - Y0 + 24} fill="transparent" tabIndex={0}
                       aria-label={`${m.date.toLocaleDateString(locale, { month: 'long', year: 'numeric' })} : ${money(m.total)}`}
+                      className="cd-hit"
                       onMouseMove={() => setHover(i)} onFocus={() => setHover(i)} onBlur={() => setHover(null)}
+                      onClick={() => openList(m.date.toLocaleDateString(locale, { month: 'long', year: 'numeric' }), m.items)}
+                      onKeyDown={(e) => e.key === 'Enter' && openList(m.date.toLocaleDateString(locale, { month: 'long', year: 'numeric' }), m.items)}
                     />
                   </g>
                 );
@@ -236,7 +248,7 @@ export function CustomerDashboard({ card, creditLimit, balance }: Props) {
               <thead><tr><th>{t('Mois', 'Month')}</th><th className="num">{t('Factures', 'Invoices')}</th><th className="num">{t('Ventes', 'Sales')}</th></tr></thead>
               <tbody>
                 {d.months.map((m) => (
-                  <tr key={m.key}><td>{m.date.toLocaleDateString(locale, { month: 'long', year: 'numeric' })}</td><td className="num">{m.count}</td><td className="num">{money(m.total)}</td></tr>
+                  <tr key={m.key} className="cd-row-click" onClick={() => openList(m.date.toLocaleDateString(locale, { month: 'long', year: 'numeric' }), m.items)}><td>{m.date.toLocaleDateString(locale, { month: 'long', year: 'numeric' })}</td><td className="num">{m.count}</td><td className="num">{money(m.total)}</td></tr>
                 ))}
               </tbody>
             </table>
@@ -272,10 +284,12 @@ export function CustomerDashboard({ card, creditLimit, balance }: Props) {
                 {([['quotes', t('Soumissions', 'Quotes')], ['orders', t('Commandes', 'Orders')], ['invoices', t('Factures', 'Invoices')], ['creditMemos', t('Notes de crédit', 'Credit memos')], ['shipments', t('Expéditions', 'Shipments')]] as const).map(([k, label]) => {
                   const max = Math.max(1, ...Object.values(hist));
                   return (
-                    <li key={k} title={`${label} : ${hist[k]}`}>
-                      <span className="cd-hl">{label}</span>
-                      <span className="cd-track"><span style={{ width: `${(hist[k] / max) * 100}%`, minWidth: hist[k] > 0 ? 3 : 0 }} /></span>
-                      <span className="cd-hv">{hist[k] >= 500 ? '500+' : hist[k]}</span>
+                    <li key={k}>
+                      <button type="button" className="cd-hbtn" title={`${label} : ${hist[k]}`} onClick={() => setTarget({ kind: 'list', title: label, type: k as DocType })}>
+                        <span className="cd-hl">{label}</span>
+                        <span className="cd-track"><span style={{ width: `${(hist[k] / max) * 100}%`, minWidth: hist[k] > 0 ? 3 : 0 }} /></span>
+                        <span className="cd-hv">{hist[k] >= 500 ? '500+' : hist[k]}</span>
+                      </button>
                     </li>
                   );
                 })}
@@ -293,10 +307,12 @@ export function CustomerDashboard({ card, creditLimit, balance }: Props) {
           ) : (
             <ul className="cd-hbars cd-aging">
               {d.buckets.map((b) => (
-                <li key={b.id} title={`${t(b.fr, b.en)} : ${money(b.amount)}`}>
-                  <span className="cd-hl">{t(b.fr, b.en)}</span>
-                  <span className="cd-track"><span className={`a-${b.id}`} style={{ width: `${(b.amount / d.receivable) * 100}%`, minWidth: b.amount > 0 ? 3 : 0 }} /></span>
-                  <span className="cd-hv">{money(b.amount)}</span>
+                <li key={b.id}>
+                  <button type="button" className="cd-hbtn" title={`${t(b.fr, b.en)} : ${money(b.amount)} · ${b.n} ${t('facture(s)', 'invoice(s)')}`} onClick={() => openList(`${t('Âge des comptes', 'Aging')} · ${t(b.fr, b.en)}`, b.items)}>
+                    <span className="cd-hl">{t(b.fr, b.en)}</span>
+                    <span className="cd-track"><span className={`a-${b.id}`} style={{ width: `${(b.amount / d.receivable) * 100}%`, minWidth: b.amount > 0 ? 3 : 0 }} /></span>
+                    <span className="cd-hv">{money(b.amount)}</span>
+                  </button>
                 </li>
               ))}
             </ul>
@@ -304,18 +320,21 @@ export function CustomerDashboard({ card, creditLimit, balance }: Props) {
         </div>
 
         <div className="card card-pad cd-card cd-span-7">
-          <h3>{t('Dernières factures', 'Latest invoices')}</h3>
+          <div className="cd-head">
+            <h3>{t('Dernières factures', 'Latest invoices')}</h3>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setTarget({ kind: 'list', title: t('Toutes les factures', 'All invoices'), type: 'invoices' })}>{t('Toutes', 'All')}</button>
+          </div>
           {d.latest.length === 0 ? (
             <p className="small muted" style={{ margin: 0 }}>—</p>
           ) : (
             <div className="table-wrap">
-              <table className="table">
+              <table className="table cu-click">
                 <thead><tr><th>{t('Facture', 'Invoice')}</th><th>{t('Date', 'Date')}</th><th>{t('Échéance', 'Due')}</th><th className="num">{t('Montant', 'Amount')}</th><th className="num">{t('Solde', 'Balance')}</th><th>{t('Statut', 'Status')}</th></tr></thead>
                 <tbody>
                   {d.latest.map((i) => {
                     const late = i.remaining > 0.005 && daysBetween(parse(i.dueDate), d.today) > 0;
                     return (
-                      <tr key={i.number}>
+                      <tr key={i.number} tabIndex={0} onClick={() => setTarget({ kind: 'doc', type: 'invoices', number: i.number })} onKeyDown={(e) => e.key === 'Enter' && setTarget({ kind: 'doc', type: 'invoices', number: i.number })}>
                         <td className="mono">{i.number}</td>
                         <td>{i.invoiceDate.slice(0, 10)}</td>
                         <td>{i.dueDate.slice(0, 10)}</td>
@@ -335,6 +354,7 @@ export function CustomerDashboard({ card, creditLimit, balance }: Props) {
           )}
         </div>
       </div>
+      {target && <CustomerDocs no={no} target={target} onClose={() => setTarget(null)} />}
     </section>
   );
 }

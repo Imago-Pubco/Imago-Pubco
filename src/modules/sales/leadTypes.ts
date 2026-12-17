@@ -34,6 +34,8 @@ export interface Lead {
 
 export interface LeadsStatus {
   enabled: boolean;
+  /** Automatic sync every N hours on the server (0 = by the button only). */
+  syncHours?: number;
   lastImport: { at: string; count: number; companies: number } | null;
   count: number;
 }

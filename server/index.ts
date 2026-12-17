@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { apiRouter } from './api.ts';
 import { startSalesMailboxTimer } from './sales.ts';
+import { startHubspotTimer } from './hubspot.ts';
 import { loadSession, purgeExpiredSessions } from './auth.ts';
 import { syncBc } from './pipeline.ts';
 import { runAutomation } from './automation.ts';
@@ -126,6 +127,7 @@ async function start() {
   }
 
   startSalesMailboxTimer();
+  startHubspotTimer();
   startPunch();
 
   const server = app.listen(config.port, () => {
@@ -133,6 +135,7 @@ async function start() {
     console.log(
       `[imago] Business Central: ${config.bc.enabled ? config.bc.environment + ' (' + config.bc.postMode + ')' : 'not configured'}` +
         ` · Mailbox: ${config.graph.enabled ? config.graph.mailbox : 'not configured'}` +
+        ` · HubSpot: ${config.hubspot.enabled ? (config.hubspot.syncHours > 0 ? `sync every ${config.hubspot.syncHours} h` : 'button only') : 'not configured'}` +
         ` · AI extraction: ${config.ai.enabled ? config.ai.model : 'off'}` +
         ` · E-mail: ${config.smtp.enabled ? config.smtp.host : 'not configured'}`,
     );

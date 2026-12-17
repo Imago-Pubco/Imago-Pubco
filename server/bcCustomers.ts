@@ -16,7 +16,7 @@
  */
 import { config } from './config.ts';
 import { HttpError, msFetch, type MsAuth } from './ms.ts';
-import type { CustomerCard, CustomerRow, InvoiceLite, ProbeLine, ProbeResult, Rec, Section, SectionState } from '../src/modules/sales/customerTypes.ts';
+import { DOC_HAS_PDF, DOC_TYPES, type CustomerCard, type CustomerRow, type DocDetail, type DocRow, type DocType, type InvoiceLite, type ProbeLine, type ProbeResult, type Rec, type Section, type SectionState } from '../src/modules/sales/customerTypes.ts';
 
 const SCOPE = 'https://api.businesscentral.dynamics.com/.default';
 
@@ -255,4 +255,59 @@ export async function probe(): Promise<ProbeResult> {
     add('OData · contacts', card.contactsOData);
   }
   return { environment: config.bc.environment, dedicatedApp: usesDedicatedApp(), customer: `${first.data.number} — ${first.data.displayName}`, lines };
+}
+
+/* ---------- documents of one customer (the card's click-through lists), GET only ---------- */
+
+const DOC_ENTITY: Record<DocType, { set: string; lines: string; date: string }> = {
+  quotes: { set: 'salesQuotes', lines: 'salesQuoteLines', date: 'documentDate' },
+  orders: { set: 'salesOrders', lines: 'salesOrderLines', date: 'orderDate' },
+  invoices: { set: 'salesInvoices', lines: 'salesInvoiceLines', date: 'invoiceDate' },
+  creditMemos: { set: 'salesCreditMemos', lines: 'salesCreditMemoLines', date: 'creditMemoDate' },
+  shipments: { set: 'salesShipments', lines: 'salesShipmentLines', date: 'postingDate' },
+};
+export const isDocType = (t: string): t is DocType => (DOC_TYPES as string[]).includes(t);
+
+const ofCustomer = (no: string) => `customerNumber eq ${lit(no.trim())}`;
+
+/** The customer's documents of one kind, newest first (up to 500). */
+export async function listDocuments(no: string, type: DocType): Promise<DocRow[]> {
+  assertCustomers();
+  const e = DOC_ENTITY[type];
+  const r = await bcGet<{ value: Rec[] }>(`${apiRoot()}/${e.set}?$orderby=${e.date} desc&$top=500&$filter=${encodeURIComponent(ofCustomer(no))}`);
+  const n = (v: unknown) => (typeof v === 'number' ? v : 0);
+  const s = (v: unknown) => (typeof v === 'string' ? v : '');
+  return r.value.map((d) => ({
+    id: s(d.id),
+    number: s(d.number),
+    date: s(d[e.date]) || s(d.documentDate) || s(d.postingDate),
+    dueDate: s(d.dueDate),
+    total: n(d.totalAmountExcludingTax),
+    totalIncl: n(d.totalAmountIncludingTax),
+    remaining: typeof d.remainingAmount === 'number' ? d.remainingAmount : null,
+    status: s(d.status),
+    currency: s(d.currencyCode) || config.bc.localCurrency,
+    externalNo: s(d.externalDocumentNumber),
+  }));
+}
+
+/** One document of this customer with its lines. The customer filter makes sure nobody reads another customer's document through this card. */
+export async function getDocument(no: string, type: DocType, docNo: string): Promise<DocDetail | null> {
+  assertCustomers();
+  const e = DOC_ENTITY[type];
+  const f = encodeURIComponent(`number eq ${lit(docNo.trim())} and ${ofCustomer(no)}`);
+  const r = await bcGet<{ value: Rec[] }>(`${apiRoot()}/${e.set}?$filter=${f}&$expand=${e.lines}`);
+  const d = r.value[0];
+  if (!d) return null;
+  const { [e.lines]: lines, ...header } = d;
+  return { type, id: String(d.id), number: String(d.number), header, lines: Array.isArray(lines) ? (lines as Rec[]) : [], hasPdf: DOC_HAS_PDF[type] };
+}
+
+/** The PDF Business Central produces for the document (quotes, invoices, credit memos). */
+export async function getDocumentPdf(no: string, type: DocType, docNo: string): Promise<Buffer> {
+  if (!DOC_HAS_PDF[type]) throw new HttpError(404, 'Business Central has no PDF for this kind of document.');
+  const doc = await getDocument(no, type, docNo);
+  if (!doc) throw new HttpError(404, 'Document not found for this customer.');
+  const res = await msFetch(SCOPE, `${apiRoot()}/${DOC_ENTITY[type].set}(${doc.id})/pdfDocument/pdfDocumentContent`, { method: 'GET', headers: { Accept: 'application/pdf' } }, auth());
+  return Buffer.from(await res.arrayBuffer());
 }

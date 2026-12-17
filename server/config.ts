@@ -134,6 +134,8 @@ export const config = {
     token: str('HUBSPOT_TOKEN'),
     portalId: str('HUBSPOT_PORTAL_ID'),
     enabled: !!str('HUBSPOT_TOKEN'),
+    /** Automatic copy of the HubSpot contacts into Imago every N hours (0 = only by the button). */
+    syncHours: Number.isFinite(Number(str('HUBSPOT_SYNC_HOURS', '6'))) ? Math.max(0, Number(str('HUBSPOT_SYNC_HOURS', '6'))) : 6,
   },
 
   ai: {

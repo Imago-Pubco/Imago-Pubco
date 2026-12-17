@@ -1,10 +1,12 @@
-import { Lock } from 'lucide-react';
 import { useI18n } from '@/i18n';
 import { Page } from '@/components/Page';
 import { PageHeader } from '@/components/ui';
 import { BcCustomersList } from '../components/BcCustomersList';
 
-/** Ventes → Clients: the Business Central customers, to look at only. Search by number or name, click a row for the card. */
+/**
+ * Ventes → Clients: the Business Central customers. Search by number or name, click a row for the card; on the card,
+ * people with the bc.push right can edit the customer and push the change to BC after a before/after preview.
+ */
 export function Customers() {
   const { t } = useI18n();
   return (
@@ -12,12 +14,7 @@ export function Customers() {
       <PageHeader
         eyebrow={t('Ventes', 'Sales')}
         title={t('Clients', 'Customers')}
-        subtitle={t('Clients de Business Central — consultation seulement', 'Business Central customers — view only')}
-        actions={
-          <span className="badge" title={t('Imago ne peut rien modifier dans Business Central', 'Imago cannot change anything in Business Central')}>
-            <Lock size={12} aria-hidden="true" /> {t('Lecture seule', 'Read only')}
-          </span>
-        }
+        subtitle={t('Clients de Business Central — ouvrez une fiche pour la consulter ou la modifier', 'Business Central customers — open a card to view or edit it')}
       />
       <BcCustomersList autoFocus />
     </Page>

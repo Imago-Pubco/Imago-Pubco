@@ -109,6 +109,8 @@ const RULES: Record<string, Rule> = {
   'pur.orders': { read: any('purchasing.access'), write: any('purchasing.order') },
 
   // Sales. Stage, links and history change only through the server routes (SERVER_OWNED below).
+  // Contacts kept in Imago for a BC customer (Ventes → Clients → fiche → Contacts): imported from HubSpot, a file or typed in.
+  'sales.customerContacts': { read: any('sales.customers'), write: any('sales.customers.contacts') },
   'sales.requests': { read: any('sales.access', 'estimating.access', 'workorders.access'), write: any('sales.edit', 'sales.studio', 'estimating.edit') },
   'sales.quotes': { read: any('sales.access'), write: () => false },
   'wo.orders': { read: any('workorders.access', 'sales.access'), write: any('workorders.manage', 'workorders.work') },
@@ -1029,6 +1031,14 @@ export function apiRouter() {
     if (req.body?.confirm !== true) return res.status(400).json({ error: 'confirmation required' });
     res.json(await bcPush.apply(pushKind(req), pushIds(req), a.user.id));
   }));
+  // One BC customer edited on its card (Ventes → Clients): preview reads BC, apply writes only the changed fields.
+  r.post('/bc/customers/:no/push/preview', wrap(async (req, res) => (me(req).can('bc.push') ? res.json(await bcPush.previewCustomerEdit(String(req.params.no), req.body?.fields)) : forbid(res))));
+  r.post('/bc/customers/:no/push/apply', wrap(async (req, res) => {
+    const a = me(req);
+    if (!a.can('bc.push')) return forbid(res);
+    if (req.body?.confirm !== true) return res.status(400).json({ error: 'confirmation required' });
+    res.json(await bcPush.applyCustomerEdit(String(req.params.no), req.body?.fields, a.user.id));
+  }));
   r.post('/bc/test', wrap(async (req, res) => {
     if (!me(req).canAny('admin.system', 'accounting.settings')) return forbid(res);
     bc.assertBc();
@@ -1065,6 +1075,36 @@ export function apiRouter() {
     const card = await bcCustomers.getCustomer(String(req.params.no));
     if (!card) return res.status(404).json({ error: 'customer not found' });
     res.json(card);
+  }));
+  // The card's click-through: a customer's documents of one kind, one document with its lines, and BC's PDF of it. GET only.
+  const docType = (req: Request) => {
+    const t = String(req.params.type);
+    if (!bcCustomers.isDocType(t)) throw new HttpError(404, 'unknown document type');
+    return t;
+  };
+  r.get('/bc/customers/:no/documents/:type', wrap(async (req, res) => {
+    if (!customersRead(me(req))) return forbid(res);
+    res.json(await bcCustomers.listDocuments(String(req.params.no), docType(req)));
+  }));
+  r.get('/bc/customers/:no/documents/:type/:docNo', wrap(async (req, res) => {
+    if (!customersRead(me(req))) return forbid(res);
+    const doc = await bcCustomers.getDocument(String(req.params.no), docType(req), String(req.params.docNo));
+    if (!doc) return res.status(404).json({ error: 'document not found' });
+    res.json(doc);
+  }));
+  r.get('/bc/customers/:no/documents/:type/:docNo/pdf', wrap(async (req, res) => {
+    if (!customersRead(me(req))) return forbid(res);
+    const pdf = await bcCustomers.getDocumentPdf(String(req.params.no), docType(req), String(req.params.docNo));
+    const name = `${String(req.params.docNo).replace(/[^\w.-]/g, '_')}.pdf`;
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `${req.query.download ? 'attachment' : 'inline'}; filename="${name}"`);
+    res.send(pdf);
+  }));
+  // Contacts proposed for a customer from Imago's copy of HubSpot (Ventes → Leads → Importer), by e-mail domain or company name.
+  r.get('/bc/customers/:no/contacts/hubspot', wrap(async (req, res) => {
+    const a = me(req);
+    if (!customersRead(a) || !a.can('sales.leads')) return forbid(res);
+    res.json(await hubspot.contactsFor(String(req.query.domain ?? ''), String(req.query.company ?? '')));
   }));
 
   /* ---------- Platform-wide search (the assistant): only collections this person may already read ---------- */

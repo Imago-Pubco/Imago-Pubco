@@ -1,11 +1,13 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { AlertTriangle, ArrowLeft, Lock } from 'lucide-react';
+import { AlertTriangle, ArrowLeft } from 'lucide-react';
 import { useAuth } from '@/auth/AuthContext';
 import { useI18n } from '@/i18n';
 import { Page } from '@/components/Page';
 import { Empty, PageHeader } from '@/components/ui';
 import { CustomerDashboard } from '../components/CustomerDashboard';
+import { CustomerEditButton } from '../components/CustomerEditor';
+import { CustomerContacts } from '../components/CustomerContacts';
 import { IS_DEMO, getCustomer, probeCustomers } from '../customers';
 import type { CustomerCard as Card, ProbeResult, Rec, Section, SectionState } from '../customerTypes';
 
@@ -87,14 +89,15 @@ export function CustomerCard() {
   const [err, setErr] = useState('');
   const [probe, setProbe] = useState<ProbeResult | null>(null);
   const [probing, setProbing] = useState(false);
+  const [reload, setReload] = useState(0);
 
   useEffect(() => {
     let live = true;
-    setCard(undefined);
+    if (!reload) setCard(undefined);
     setErr('');
     getCustomer(no).then((c) => live && setCard(c), (e) => live && setErr(e instanceof Error ? e.message : String(e)));
     return () => { live = false; };
-  }, [no]);
+  }, [no, reload]);
 
   const back = (
     <Link to="/sales/customers" className="btn btn-ghost btn-sm">
@@ -132,11 +135,11 @@ export function CustomerCard() {
       <PageHeader
         eyebrow={`${t('Clients', 'Customers')} · ${card.environment}`}
         title={`${no} — ${name}`}
-        subtitle={t('Fiche Business Central, lecture seule', 'Business Central card, read only')}
+        subtitle={t('Fiche Business Central', 'Business Central card')}
         actions={
           <>
             {blocked && <span className="badge badge-warn">{t('Bloqué', 'Blocked')} : {blocked}</span>}
-            <span className="badge"><Lock size={12} aria-hidden="true" /> {t('Lecture seule', 'Read only')}</span>
+            {card.standard.state === 'ok' && <CustomerEditButton no={no} data={std} onSaved={() => setReload((n) => n + 1)} />}
             {back}
           </>
         }
@@ -153,6 +156,7 @@ export function CustomerCard() {
       )}
 
       <CustomerDashboard
+        no={no}
         card={card}
         creditLimit={typeof std.creditLimit === 'number' ? std.creditLimit : typeof card.financial.data?.creditLimit === 'number' ? card.financial.data.creditLimit : null}
         balance={typeof std.balanceDue === 'number' ? std.balanceDue : typeof card.financial.data?.balance === 'number' ? card.financial.data.balance : null}
@@ -172,9 +176,7 @@ export function CustomerCard() {
         </Block>
       </div>
 
-      <Block title={`${t('Contacts', 'Contacts')} (${contacts.length})`}>
-        {card.contacts.state === 'ok' || card.contactsOData.state === 'ok' ? <RecTable rows={contacts} /> : <p className="small muted" style={{ margin: 0 }}>{t('Non accessible : voir « Sections non accessibles » ci-dessous.', 'Not accessible: see “Sections not accessible” below.')}</p>}
-      </Block>
+      <CustomerContacts no={no} customerName={name} std={std} bcContacts={contacts} bcReadable={card.contacts.state === 'ok' || card.contactsOData.state === 'ok'} />
 
       <Block title={`${t('Adresses de livraison', 'Ship-to addresses')}${card.shipTo.data ? ` (${card.shipTo.data.length})` : ''}`}>
         {card.shipTo.state === 'ok' ? <RecTable rows={card.shipTo.data ?? []} /> : <p className="small muted" style={{ margin: 0 }}>{t('Non accessible : voir « Sections non accessibles » ci-dessous.', 'Not accessible: see “Sections not accessible” below.')}</p>}

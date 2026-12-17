@@ -10,6 +10,7 @@
  */
 import { config } from './config.ts';
 import * as db from './db.ts';
+import { broadcast } from './events.ts';
 import { HttpError } from './ms.ts';
 import type { Lead, LeadsImportResult, LeadsStatus } from '../src/modules/sales/leadTypes.ts';
 
@@ -90,6 +91,7 @@ export function assertHubspot() {
 export async function status(): Promise<LeadsStatus> {
   return {
     enabled: config.hubspot.enabled,
+    syncHours: config.hubspot.enabled ? config.hubspot.syncHours : 0,
     lastImport: (await db.getMeta<LeadsStatus['lastImport']>(META_LAST)) ?? null,
     count: await db.countDocs(COLLECTION),
   };
@@ -98,8 +100,33 @@ export async function status(): Promise<LeadsStatus> {
 const s = (v: string | null | undefined) => (v ?? '').trim();
 const n = (v: string | null | undefined) => (v == null || v === '' ? null : Number(v));
 
-/** Copies all HubSpot contacts into Imago's leads (replacing the previous copy). Reads HubSpot only. */
-export async function importAll(): Promise<LeadsImportResult> {
+let running: Promise<LeadsImportResult> | null = null;
+
+/** Copies all HubSpot contacts into Imago's leads (replacing the previous copy). Reads HubSpot only. A click during an automatic run shares that run. */
+export function importAll(): Promise<LeadsImportResult> {
+  if (!running) running = runImport().finally(() => { running = null; });
+  return running;
+}
+
+/**
+ * The automatic sync (HUBSPOT_SYNC_HOURS, 6 by default; 0 turns it off): a first copy two minutes after the server starts
+ * when there has never been one or the last one is older than the interval, then every N hours.
+ */
+export function startHubspotTimer() {
+  if (!config.hubspot.enabled || config.hubspot.syncHours <= 0) return;
+  const every = config.hubspot.syncHours * 3600_000;
+  const run = (why: string) =>
+    importAll()
+      .then((r) => { console.log(`[hubspot] ${why}: ${r.count} contacts, ${r.companies} companies in ${r.seconds}s`); broadcast(COLLECTION); })
+      .catch((e: Error) => console.error(`[hubspot] ${why} failed:`, e.message));
+  setTimeout(async () => {
+    const last = await db.getMeta<LeadsStatus['lastImport']>(META_LAST).catch(() => null);
+    if (!last || Date.now() - new Date(last.at).getTime() > every) void run('first sync');
+  }, 120_000).unref();
+  setInterval(() => void run('scheduled sync'), every).unref();
+}
+
+async function runImport(): Promise<LeadsImportResult> {
   assertHubspot();
   const started = Date.now();
   const q = (after: string) => (after ? `&after=${encodeURIComponent(after)}` : '');
@@ -171,4 +198,20 @@ export async function list(query: string, skip: number, top: number): Promise<{ 
   };
   const rows = (words.length ? all.filter(hit) : all).sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''));
   return { rows: rows.slice(skip, skip + top), total: rows.length, hasMore: skip + top < rows.length };
+}
+
+/**
+ * Imported HubSpot contacts that belong to a customer: e-mail on the domain (anything ending with "@mint.ca"), company
+ * domain equal to it, or, without a domain, company name containing the given name. Reads Imago's copy only.
+ */
+export async function contactsFor(domain: string, company: string): Promise<{ imported: boolean; rows: Lead[] }> {
+  const all = await db.listDocs<Lead>(COLLECTION);
+  const d = domain.trim().toLowerCase().replace(/^@/, '');
+  const c = company.trim().toLowerCase();
+  const rows = all.filter((l) => {
+    const email = (l.email || '').toLowerCase();
+    if (d) return email.endsWith('@' + d) || email.endsWith('.' + d) || (l.companyDomain || '').toLowerCase() === d;
+    return !!c && (l.company || '').toLowerCase().includes(c);
+  });
+  return { imported: all.length > 0, rows: rows.sort((a, b) => a.name.localeCompare(b.name)).slice(0, 2000) };
 }

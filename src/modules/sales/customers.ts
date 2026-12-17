@@ -3,7 +3,8 @@
  * With the server (API mode) the data comes live from Business Central; with `npm run dev` it is fictional demo data.
  */
 import { API_MODE, api } from '@/data/db';
-import type { CustomerCard, CustomerRow, InvoiceLite, ProbeResult, Rec, Section } from './customerTypes';
+import type { CustomerCard, CustomerRow, DocDetail, DocRow, DocType, InvoiceLite, ProbeResult, Rec, Section } from './customerTypes';
+import type { Lead } from './leadTypes';
 
 const PAGE = 50;
 
@@ -202,3 +203,25 @@ export async function probeCustomers(): Promise<ProbeResult> {
 export let IS_DEMO = !API_MODE;
 /** The Business Central environment the dev server reads from, once it is connected (empty otherwise). */
 export let BC_LIVE_ENV = '';
+
+/* ---------- click-through from the card: documents, PDF, HubSpot contacts (server only) ---------- */
+
+const needServer = () => new Error('Disponible avec le serveur Imago (Business Central). / Available with the Imago server (Business Central).');
+const cu = (no: string) => `/bc/customers/${encodeURIComponent(no)}`;
+
+export async function listDocuments(no: string, type: DocType): Promise<DocRow[]> {
+  if (!API_MODE) throw needServer();
+  return api<DocRow[]>(`${cu(no)}/documents/${type}`);
+}
+export async function getDocument(no: string, type: DocType, docNo: string): Promise<DocDetail> {
+  if (!API_MODE) throw needServer();
+  return api<DocDetail>(`${cu(no)}/documents/${type}/${encodeURIComponent(docNo)}`);
+}
+/** URL of BC's PDF for the document, shown in the page or downloaded. */
+export const documentPdfUrl = (no: string, type: DocType, docNo: string, download = false) =>
+  `/api${cu(no)}/documents/${type}/${encodeURIComponent(docNo)}/pdf${download ? '?download=1' : ''}`;
+
+export async function hubspotContactsFor(no: string, domain: string, company: string): Promise<{ imported: boolean; rows: Lead[] }> {
+  if (!API_MODE) throw needServer();
+  return api(`${cu(no)}/contacts/hubspot?domain=${encodeURIComponent(domain)}&company=${encodeURIComponent(company)}`);
+}

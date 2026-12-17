@@ -84,3 +84,54 @@ export interface ProbeResult {
   customer?: string;
   lines: ProbeLine[];
 }
+
+/* ---------- customer documents (click-through from the card) ---------- */
+
+export type DocType = 'quotes' | 'orders' | 'invoices' | 'creditMemos' | 'shipments';
+export const DOC_TYPES: DocType[] = ['quotes', 'orders', 'invoices', 'creditMemos', 'shipments'];
+/** BC can produce a PDF for these (API v2.0 pdfDocument). */
+export const DOC_HAS_PDF: Record<DocType, boolean> = { quotes: true, orders: false, invoices: true, creditMemos: true, shipments: false };
+
+/** One sales document of the customer, as listed. */
+export interface DocRow {
+  id: string;
+  number: string;
+  /** yyyy-mm-dd: document, order, invoice, credit memo or posting date. */
+  date: string;
+  dueDate: string;
+  total: number;
+  totalIncl: number;
+  remaining: number | null;
+  status: string;
+  currency: string;
+  externalNo: string;
+}
+
+/** A document with its lines; header and lines are BC's fields as returned. */
+export interface DocDetail {
+  type: DocType;
+  id: string;
+  number: string;
+  header: Rec;
+  lines: Rec[];
+  hasPdf: boolean;
+}
+
+/** A contact kept in Imago for a BC customer (imported from HubSpot, a file or typed in). */
+export interface CustomerContact {
+  id: string;
+  customerNo: string;
+  name: string;
+  email: string;
+  phone: string;
+  jobTitle: string;
+  company: string;
+  /** hubspot | file | manual */
+  source: string;
+  hubspotUrl?: string;
+  importedAt: string;
+  importedBy: string;
+}
+
+/** A contact proposed for import, before it is kept. */
+export type ContactCandidate = Omit<CustomerContact, 'id' | 'customerNo' | 'importedAt' | 'importedBy'>;

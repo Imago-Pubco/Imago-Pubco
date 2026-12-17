@@ -18,6 +18,7 @@ import * as db from './db.ts';
 import { broadcast } from './events.ts';
 import { HttpError, msFetchWrite } from './ms.ts';
 import { diffFields, type Change } from './bcDiff.ts';
+import { CUSTOMER_EDIT_FIELDS, CustomerEditSchema, type CustomerEdit, type CustomerFieldChange, type CustomerPushPreview, type CustomerPushResult } from '../src/modules/sales/customerEdit.ts';
 
 export { diffFields, type Change };
 
@@ -376,4 +377,61 @@ export async function apply(kind: PushKind, ids: string[], userId: string): Prom
   }
   broadcast(kind === 'materials' ? 'est.materials' : kind === 'products' ? 'est.products' : kind === 'customers' ? 'est.clients' : 'acc');
   return results;
+}
+
+/* ---------- one Business Central customer, edited on its card (Ventes → Clients → Modifier) ---------- */
+
+/**
+ * The customer card's "Push to BC": only the fields of CUSTOMER_EDIT_FIELDS, validated by CustomerEditSchema. The plan is
+ * recomputed from BC each time (preview and apply), and the write carries the ETag read just before, so a change made in
+ * BC in the meantime makes BC refuse the write instead of being overwritten.
+ */
+async function planCustomerEdit(no: string, raw: unknown): Promise<{ preview: CustomerPushPreview; cur?: Raw; wish: CustomerEdit }> {
+  assertBc();
+  const parsed = CustomerEditSchema.safeParse(raw);
+  if (!parsed.success) throw new HttpError(400, `Invalid customer fields: ${parsed.error.issues.map((i) => `${i.path.join('.')} ${i.message}`).join('; ')}`);
+  const wish = parsed.data as CustomerEdit;
+  if (typeof wish.country === 'string' && wish.country) wish.country = wish.country.trim().toUpperCase();
+  const cur = await bcFind('customers', 'number', no);
+  if (!cur) throw new HttpError(404, `Customer ${no} not found in Business Central.`);
+  const show = (v: unknown) => (v === null || v === undefined ? '' : String(v));
+  const changes: CustomerFieldChange[] = [];
+  for (const f of CUSTOMER_EDIT_FIELDS) {
+    if (!(f.key in wish)) continue;
+    const to = wish[f.key];
+    const from = cur[f.key];
+    const same = typeof to === 'number' ? Number(from ?? 0) === to : show(from).trim() === show(to).trim();
+    if (!same) changes.push({ key: f.key, from: show(from), to: show(to) });
+  }
+  return {
+    preview: { number: no, name: show(cur.displayName), environment: config.bc.environment, changes, writeEnabled: config.bc.writeEnabled },
+    cur,
+    wish,
+  };
+}
+
+/** What the push would change on this customer. Reads BC only. */
+export async function previewCustomerEdit(no: string, raw: unknown): Promise<CustomerPushPreview> {
+  return (await planCustomerEdit(no, raw)).preview;
+}
+
+/** Writes the changed fields of one customer to BC (needs bc.push and BC_WRITE_ENABLED=true), and logs it. */
+export async function applyCustomerEdit(no: string, raw: unknown, userId: string): Promise<CustomerPushResult> {
+  assertPush();
+  const { preview, cur, wish } = await planCustomerEdit(no, raw); // recomputed now, from BC
+  if (!preview.changes.length) return { ...preview, ok: true };
+  const body = Object.fromEntries(preview.changes.map((c) => [c.key, wish[c.key]]));
+  const etag = typeof cur?.['@odata.etag'] === 'string' ? (cur['@odata.etag'] as string) : '*';
+  const summary = preview.changes.map((c) => `${c.key}: "${c.from}" -> "${c.to}"`).join('; ');
+  try {
+    const res = await msFetchWrite(SCOPE, `${bcCompany()}/customers(${String(cur!.id)})`, { method: 'PATCH', body: JSON.stringify(body), headers: { 'If-Match': etag } });
+    await res.text();
+    await audit(userId, 'customers', `update BC customer ${no} ${preview.name} (${config.bc.environment}): ${summary}`);
+    return { ...preview, ok: true };
+  } catch (e) {
+    const conflict = e instanceof HttpError && (e.status === 409 || e.status === 412);
+    const error = conflict ? 'This customer was changed in Business Central in the meantime: reload the card and try again.' : e instanceof Error ? e.message : String(e);
+    await audit(userId, 'customers', `FAILED update BC customer ${no} ${preview.name}: ${error}`);
+    return { ...preview, ok: false, error };
+  }
 }
