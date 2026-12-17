@@ -2,12 +2,11 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { CircleHelp, Eye, X } from 'lucide-react';
+import { CircleHelp, X } from 'lucide-react';
 import { useI18n } from '@/i18n';
 import { HOME_ACCENT, moduleForPath } from '@/modules/registry';
 import { AssistantChat } from './AssistantChat';
 import { usePageHelp } from './helpTopics';
-import { useHelperHidden } from './helperState';
 import './assistant.css';
 
 const FOCUSABLE = 'a[href],button:not([disabled]),textarea:not([disabled]),input:not([disabled]),select:not([disabled]),summary,[tabindex]:not([tabindex="-1"])';
@@ -40,7 +39,6 @@ function HelpDrawer({ onClose }: { onClose: () => void }) {
   const { t, lang } = useI18n();
   const { pathname } = useLocation();
   const { pageTopic, appTopics, chatTopics } = usePageHelp();
-  const [hidden, setHidden] = useHelperHidden();
   const reduce = useReducedMotion();
   const ref = useRef<HTMLElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -149,12 +147,6 @@ function HelpDrawer({ onClose }: { onClose: () => void }) {
                 </details>
               ))}
             </section>
-          )}
-
-          {hidden && (
-            <button type="button" className="btn btn-sm" onClick={() => setHidden(false)} style={{ alignSelf: 'flex-start' }}>
-              <Eye size={15} /> {t('Réafficher l’assistant', 'Show the assistant')}
-            </button>
           )}
 
           <section>

@@ -1,12 +1,11 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { useLocation } from 'react-router-dom';
-import { EllipsisVertical, EyeOff, Minimize2 } from 'lucide-react';
-import { BrandLogo } from '@/branding/BrandLogo';
+import { Minimize2 } from 'lucide-react';
+import { PubcoLogo } from '@/branding/BrandLogo';
 import { useI18n } from '@/i18n';
 import { AssistantChat } from './AssistantChat';
 import { HelperRobot } from './HelperRobot';
 import { usePageHelp } from './helpTopics';
-import { useHelperHidden } from './helperState';
 import './assistant.css';
 
 const POS_KEY = 'imago:helper:pos';
@@ -71,16 +70,14 @@ function toPos(px: Px, vw: number, vh: number): Pos {
   return { x: pct(px.left, b.minLeft, b.maxLeft), y: pct(px.top, b.minTop, b.maxTop) };
 }
 
-/** The assistant's robot, draggable on the page; opens the assistant popup. */
+/** The assistant's robot: always on the page (it cannot be hidden), draggable; opens the assistant popup. */
 export function FloatingHelper() {
   const { t, lang } = useI18n();
   const { pathname } = useLocation();
   const { pageTopic, chatTopics } = usePageHelp();
-  const [hidden, setHidden] = useHelperHidden();
   const [pos, setPos] = useState<Pos>(readPos);
   const [vp, setVp] = useState(() => ({ w: window.innerWidth, h: window.innerHeight }));
   const [open, setOpen] = useState(false);
-  const [menu, setMenu] = useState(false);
   const [dragging, setDragging] = useState(false);
   const fabRef = useRef<HTMLButtonElement>(null);
   const popRef = useRef<HTMLDivElement>(null);
@@ -99,8 +96,6 @@ export function FloatingHelper() {
     if (open) popRef.current?.focus();
   }, [open]);
 
-  if (hidden) return null;
-
   const px = toPx(pos, vp.w, vp.h);
 
   // Popup: beside the icon, above it when there is room, kept inside the viewport.
@@ -112,7 +107,6 @@ export function FloatingHelper() {
 
   const close = (refocus = true) => {
     setOpen(false);
-    setMenu(false);
     if (refocus) fabRef.current?.focus();
   };
 
@@ -176,8 +170,7 @@ export function FloatingHelper() {
   const onPopKey = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key !== 'Escape') return;
     e.stopPropagation();
-    if (menu) setMenu(false);
-    else close();
+    close();
   };
 
   const label = t('Assistant Imago', 'Imago assistant');
@@ -214,35 +207,11 @@ export function FloatingHelper() {
           onKeyDown={onPopKey}
         >
           <div className="helper-pop-head">
-            <BrandLogo size={22} />
+            <PubcoLogo height={16} />
             <strong className="helper-pop-title">{label}</strong>
             <button type="button" className="btn btn-ghost btn-icon btn-sm" onClick={() => close()} aria-label={t('Réduire', 'Minimize')} title={t('Réduire', 'Minimize')}>
               <Minimize2 size={16} />
             </button>
-            <button
-              type="button"
-              className="btn btn-ghost btn-icon btn-sm"
-              onClick={() => setMenu((m) => !m)}
-              aria-haspopup="menu"
-              aria-expanded={menu}
-              aria-label={t('Plus d’options', 'More options')}
-            >
-              <EllipsisVertical size={16} />
-            </button>
-            {menu && (
-              <div className="helper-menu" role="menu">
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setHidden(true);
-                    close(false);
-                  }}
-                >
-                  <EyeOff size={15} /> {t('Masquer l’assistant', 'Hide the assistant')}
-                </button>
-              </div>
-            )}
           </div>
           <div className="helper-pop-body">
             <AssistantChat scope="app" page={{ path: pathname, title: pageTopic?.title[lang] }} topics={chatTopics} storageKey="app" />

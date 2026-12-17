@@ -1,8 +1,11 @@
 /** The organisation's logo (Administration → Image de marque), or the Pubco butterfly when none is set. */
 import { Butterfly } from '@/components/Butterfly';
 import { useBranding } from './BrandingContext';
-import { DEFAULT_BRANDING, LOGO_FILTER } from './brandingSchema';
+import { LOGO_FILTER } from './brandingSchema';
 import pubcoLogoWhite from './pubco-logo-white.png';
+import pubcoLogoBlack from './pubco-logo-black.png';
+import pubcoIconWhite from './pubco-icon-white.png';
+import { useI18n } from '@/i18n';
 
 export function BrandLogo({ size = 32, flutter }: { size?: number; flutter?: boolean }) {
   const { branding } = useBranding();
@@ -12,31 +15,41 @@ export function BrandLogo({ size = 32, flutter }: { size?: number; flutter?: boo
   return <Butterfly size={size} flutter={flutter} />;
 }
 
-/** The former default tagline: a branding saved with it gets the current default instead. */
-const LEGACY_TAGLINE = 'Imago · Hub 2.0';
+/** The sidebar's brand line, fixed in both languages. */
+const BRAND_LINE = { fr: 'Créons de la valeur pour votre marque', en: 'Creating Value for Your Brand' };
 
-/** Logo + name + tagline (the sidebar's top). */
+/**
+ * The sidebar's top: Pubco's white logo and brand line. Locked: it does not follow Administration → Image de marque
+ * (uploaded logo, app name or tagline), so it always shows the real Pubco logo. Collapsed, the white butterfly alone.
+ */
 export function BrandWordmark({ compact }: { compact?: boolean }) {
-  const { branding } = useBranding();
-  const tagline = branding.tagline === LEGACY_TAGLINE ? DEFAULT_BRANDING.tagline : branding.tagline;
-  // Pubco's own white logo (butterfly + PUBCO), unless an administrator uploaded another logo or renamed the app.
-  if (!compact && !branding.logo && branding.appName.trim().toUpperCase() === 'PUBCO') {
+  const { lang } = useI18n();
+  if (compact) {
     return (
-      <div className="wordmark wordmark-pubco">
-        <img src={pubcoLogoWhite} alt={branding.appName} className="wordmark-logo" />
-        {tagline && <span className="wordmark-tagline">{tagline}</span>}
+      <div className="wordmark wordmark-pubco wordmark-compact">
+        <img src={pubcoIconWhite} alt="PUBCO" className="wordmark-icon" />
       </div>
     );
   }
   return (
-    <div className="wordmark">
-      <BrandLogo size={compact ? 32 : 38} flutter />
-      {!compact && (
-        <div className="wordmark-text">
-          <strong>{branding.appName}</strong>
-          {tagline && <span>{tagline}</span>}
-        </div>
-      )}
+    <div className="wordmark wordmark-pubco">
+      <img src={pubcoLogoWhite} alt="PUBCO" className="wordmark-logo" />
+      <span className="wordmark-tagline">{BRAND_LINE[lang]}</span>
     </div>
+  );
+}
+
+/**
+ * Pubco's real horizontal logo (butterfly + PUBCO) for light surfaces: black in the light theme, white in the dark
+ * theme. Falls back to the organisation's own logo when an administrator uploaded one or renamed the app.
+ */
+export function PubcoLogo({ height = 18 }: { height?: number }) {
+  const { branding } = useBranding();
+  if (branding.logo || branding.appName.trim().toUpperCase() !== 'PUBCO') return <BrandLogo size={height + 4} />;
+  return (
+    <span className="pubco-logo" style={{ height }} role="img" aria-label={branding.appName}>
+      <img src={pubcoLogoBlack} alt="" className="pubco-logo-light" />
+      <img src={pubcoLogoWhite} alt="" className="pubco-logo-dark" />
+    </span>
   );
 }

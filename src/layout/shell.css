@@ -832,6 +832,16 @@
   color: #a3a3a3;
   white-space: nowrap;
 }
+/* Collapsed sidebar: the white butterfly alone, centred. */
+.wordmark-compact {
+  align-items: center;
+  width: 100%;
+}
+.wordmark-icon {
+  display: block;
+  width: 32px;
+  height: auto;
+}
 
 /* ---------- Help button in the top bar ("Comment ça marche") ---------- */
 .help-btn {
@@ -851,4 +861,25 @@
   .help-btn-text {
     display: none;
   }
+}
+
+/* Pubco's real logo on light surfaces (PubcoLogo): black version in the light theme, white in the dark theme. */
+.pubco-logo {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+}
+.pubco-logo img {
+  height: 100%;
+  width: auto;
+  display: block;
+}
+.pubco-logo-dark {
+  display: none !important;
+}
+:root[data-theme='dark'] .pubco-logo-light {
+  display: none !important;
+}
+:root[data-theme='dark'] .pubco-logo-dark {
+  display: block !important;
 }
