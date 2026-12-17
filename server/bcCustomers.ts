@@ -71,13 +71,26 @@ const toRow = (c: RawCustomer): CustomerRow => ({
 });
 
 /** Search by number (starts with) or name (contains). */
+/**
+ * Business Central's OData filters match letter case exactly, so "royal" would miss "Royal Canadian Mint". The search
+ * sends the text as typed, in lower case, in upper case and with each word capitalised.
+ */
+function caseVariants(s: string): string[] {
+  const title = s.toLowerCase().replace(/(^|[\s\-'’.(])(\p{L})/gu, (_, sep: string, ch: string) => sep + ch.toUpperCase());
+  return [...new Set([s, s.toLowerCase(), s.toUpperCase(), title])];
+}
+const anyCase = (s: string, field: string, numberField: string) =>
+  caseVariants(s)
+    .flatMap((v) => [`startswith(${numberField},${lit(v)})`, `contains(${field},${lit(v)})`])
+    .join(' or ');
+
 export async function listCustomers(q: string, skip: number, top: number): Promise<{ rows: CustomerRow[]; hasMore: boolean }> {
   assertCustomers();
   const svc = config.bc.customers.odataList;
   if (svc) {
     // Same columns as the Customer List page in BC.
     const s = q.trim();
-    const f = s ? `&$filter=${encodeURIComponent(`startswith(No,${lit(s)}) or contains(Name,${lit(s)})`)}` : '';
+    const f = s ? `&$filter=${encodeURIComponent(anyCase(s, 'Name', 'No'))}` : '';
     const r = await bcGet<{ value: Rec[] }>(`${await odataRoot()}/${encodeURIComponent(svc)}?$orderby=No&$top=${top + 1}&$skip=${skip}${f}`);
     const num = (v: unknown) => (typeof v === 'number' ? v : null);
     const text = (v: unknown) => (typeof v === 'string' ? v : '');
@@ -91,7 +104,7 @@ export async function listCustomers(q: string, skip: number, top: number): Promi
   }
   const params = [`$orderby=number`,`$top=${top + 1}`, `$skip=${skip}`];
   const s = q.trim();
-  if (s) params.push(`$filter=${encodeURIComponent(`startswith(number,${lit(s)}) or contains(displayName,${lit(s)})`)}`);
+  if (s) params.push(`$filter=${encodeURIComponent(anyCase(s, 'displayName', 'number'))}`);
   const r = await bcGet<{ value: RawCustomer[] }>(`${apiRoot()}/customers?${params.join('&')}`);
   return { rows: r.value.slice(0, top).map(toRow), hasMore: r.value.length > top };
 }
