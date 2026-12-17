@@ -4,12 +4,14 @@ import { EllipsisVertical, EyeOff, Minimize2 } from 'lucide-react';
 import { BrandLogo } from '@/branding/BrandLogo';
 import { useI18n } from '@/i18n';
 import { AssistantChat } from './AssistantChat';
+import { HelperRobot } from './HelperRobot';
 import { usePageHelp } from './helpTopics';
 import { useHelperHidden } from './helperState';
 import './assistant.css';
 
 const POS_KEY = 'imago:helper:pos';
-const SIZE = 48;
+/* The robot's box (it is a little taller than wide, drawn inside this square). */
+const SIZE = 72;
 const MARGIN = 16;
 const GAP = 12;
 const DRAG_THRESHOLD = 5;
@@ -69,7 +71,7 @@ function toPos(px: Px, vw: number, vh: number): Pos {
   return { x: pct(px.left, b.minLeft, b.maxLeft), y: pct(px.top, b.minTop, b.maxTop) };
 }
 
-/** Round button with the organisation's logo, draggable on the page; opens the assistant popup. */
+/** The assistant's robot, draggable on the page; opens the assistant popup. */
 export function FloatingHelper() {
   const { t, lang } = useI18n();
   const { pathname } = useLocation();
@@ -198,7 +200,7 @@ export function FloatingHelper() {
         aria-expanded={open}
         title={`${label} (${t('glisser pour déplacer', 'drag to move')})`}
       >
-        <BrandLogo size={26} />
+        <HelperRobot />
       </button>
 
       {open && (
