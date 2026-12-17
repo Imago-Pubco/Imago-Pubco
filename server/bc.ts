@@ -319,3 +319,95 @@ export async function getCustomerEmails(no: string): Promise<string[]> {
   const r = await get<{ value: { email?: string }[] }>(`${company()}/customers?$filter=${encodeURIComponent(`number eq ${lit(no)}`)}&$select=email`);
   return (r.value[0]?.email ?? '').split(/[;,]/).map((e) => e.trim().toLowerCase()).filter(Boolean);
 }
+
+/* ---------- generic read-only listings (Estimation → Business Central) ---------- */
+
+export type BcKind = 'items' | 'customers' | 'vendors' | 'purchaseOrders' | 'salesOrders' | 'salesQuotes' | 'salesInvoices' | 'purchaseInvoices';
+export const BC_KINDS: BcKind[] = ['items', 'customers', 'vendors', 'purchaseOrders', 'salesOrders', 'salesQuotes', 'salesInvoices', 'purchaseInvoices'];
+
+/** One line of any BC list, in a shape the screens share. Only what the BC API returns: nothing is invented. */
+export interface BcRow {
+  id: string;
+  no: string;
+  name: string;
+  /** Customer or vendor of a document; e-mail of a card. */
+  party: string;
+  date: string;
+  status: string;
+  total?: number;
+  currency: string;
+  /** Items only. */
+  unitCost?: number;
+  unitPrice?: number;
+  unit?: string;
+  category?: string;
+  blocked?: boolean;
+  inventory?: number;
+  modifiedAt: string;
+}
+
+type Raw = Record<string, unknown>;
+const s = (v: unknown) => (typeof v === 'string' ? v : v == null ? '' : String(v));
+const n = (v: unknown) => (typeof v === 'number' ? v : undefined);
+
+const SOURCES: Record<BcKind, { path: string; order?: string; map: (r: Raw) => BcRow }> = {
+  items: {
+    path: 'items',
+    order: 'number',
+    map: (r) => ({
+      id: s(r.id), no: s(r.number), name: s(r.displayName), party: '', date: '', status: r.blocked ? 'Blocked' : 'Active', currency: '',
+      unitCost: n(r.unitCost), unitPrice: n(r.unitPrice), unit: s(r.baseUnitOfMeasureCode ?? r.baseUnitOfMeasure), category: s(r.itemCategoryCode),
+      blocked: !!r.blocked, inventory: n(r.inventory), modifiedAt: s(r.lastModifiedDateTime),
+    }),
+  },
+  customers: {
+    path: 'customers',
+    order: 'number',
+    map: (r) => ({ id: s(r.id), no: s(r.number), name: s(r.displayName), party: s(r.email), date: '', status: r.blocked ? 'Blocked' : 'Active', currency: s(r.currencyCode), modifiedAt: s(r.lastModifiedDateTime) }),
+  },
+  vendors: {
+    path: 'vendors',
+    order: 'number',
+    map: (r) => ({ id: s(r.id), no: s(r.number), name: s(r.displayName), party: s(r.email), date: '', status: r.blocked ? 'Blocked' : 'Active', currency: s(r.currencyCode), modifiedAt: s(r.lastModifiedDateTime) }),
+  },
+  purchaseOrders: {
+    path: 'purchaseOrders',
+    order: 'orderDate desc',
+    map: (r) => ({ id: s(r.id), no: s(r.number), name: s(r.vendorOrderNumber), party: s(r.vendorName), date: s(r.orderDate), status: s(r.status), total: n(r.totalAmountIncludingTax), currency: s(r.currencyCode), modifiedAt: s(r.lastModifiedDateTime) }),
+  },
+  salesOrders: {
+    path: 'salesOrders',
+    order: 'orderDate desc',
+    map: (r) => ({ id: s(r.id), no: s(r.number), name: s(r.externalDocumentNumber), party: s(r.customerName), date: s(r.orderDate), status: s(r.status), total: n(r.totalAmountIncludingTax), currency: s(r.currencyCode), modifiedAt: s(r.lastModifiedDateTime) }),
+  },
+  salesQuotes: {
+    path: 'salesQuotes',
+    map: (r) => ({ id: s(r.id), no: s(r.number), name: s(r.externalDocumentNumber), party: s(r.customerName), date: s(r.documentDate ?? r.quoteDate), status: s(r.status), total: n(r.totalAmountIncludingTax), currency: s(r.currencyCode), modifiedAt: s(r.lastModifiedDateTime) }),
+  },
+  salesInvoices: {
+    path: 'salesInvoices',
+    order: 'invoiceDate desc',
+    map: (r) => ({ id: s(r.id), no: s(r.number), name: s(r.externalDocumentNumber), party: s(r.customerName), date: s(r.invoiceDate), status: s(r.status), total: n(r.totalAmountIncludingTax), currency: s(r.currencyCode), modifiedAt: s(r.lastModifiedDateTime) }),
+  },
+  purchaseInvoices: {
+    path: 'purchaseInvoices',
+    order: 'invoiceDate desc',
+    map: (r) => ({ id: s(r.id), no: s(r.number), name: s(r.vendorInvoiceNumber), party: s(r.vendorName), date: s(r.invoiceDate), status: s(r.status), total: n(r.totalAmountIncludingTax), currency: s(r.currencyCode), modifiedAt: s(r.lastModifiedDateTime) }),
+  },
+};
+
+/** Reads one BC list (GET only). `category` filters items by item category code. */
+export async function listBcData(kind: BcKind, opts: { category?: string; max?: number } = {}): Promise<BcRow[]> {
+  assertBc();
+  const src = SOURCES[kind];
+  const filter = kind === 'items' && opts.category ? `&$filter=${encodeURIComponent(`itemCategoryCode eq ${lit(opts.category)}`)}` : '';
+  const order = src.order ? `&$orderby=${encodeURIComponent(src.order)}` : '';
+  const rows = await getAll<Raw>(`${company()}/${src.path}?$top=500${order}${filter}`, opts.max ?? 5000);
+  return rows.map((r) => ({ ...src.map(r), currency: currency(s(r.currencyCode)) }));
+}
+
+export async function listItemCategories(): Promise<{ code: string; name: string }[]> {
+  assertBc();
+  const rows = await getAll<Raw>(`${company()}/itemCategories?$orderby=code`, 1000);
+  return rows.map((r) => ({ code: s(r.code), name: s(r.displayName) }));
+}

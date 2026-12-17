@@ -989,6 +989,16 @@ export function apiRouter() {
     if (!me(req).can('accounting.invoices.post')) return forbid(res);
     bc.refuseBcWrite();
   }));
+  // Read-only BC lists for Estimation (items, customers, vendors, orders, quotes, invoices).
+  const bcData: Check = any('accounting.access', 'estimating.access');
+  r.get('/bc/data/:kind', wrap(async (req, res) => {
+    if (!bcData(me(req))) return forbid(res);
+    const kind = String(req.params.kind) as bc.BcKind;
+    if (!bc.BC_KINDS.includes(kind)) return res.status(404).json({ error: 'unknown list' });
+    const category = req.query.category ? String(req.query.category) : undefined;
+    res.json({ rows: await bc.listBcData(kind, { category }), at: new Date().toISOString(), environment: config.bc.environment });
+  }));
+  r.get('/bc/item-categories', wrap(async (req, res) => (bcData(me(req)) ? res.json(await bc.listItemCategories()) : forbid(res))));
   r.post('/bc/test', wrap(async (req, res) => {
     if (!me(req).canAny('admin.system', 'accounting.settings')) return forbid(res);
     bc.assertBc();

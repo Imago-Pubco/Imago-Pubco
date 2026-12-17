@@ -1,12 +1,13 @@
-import { useState } from 'react';
-import { Plus, Pencil, Trash2, Layers } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Plus, Pencil, Trash2, Layers, CloudDownload, RotateCcw } from 'lucide-react';
 import { useAuth } from '@/auth/AuthContext';
-import { uid, useCollection } from '@/data/db';
+import { API_MODE, api, uid, useCollection } from '@/data/db';
 import { useI18n } from '@/i18n';
 import { Page } from '@/components/Page';
 import { Empty, Modal, PageHeader, useToast } from '@/components/ui';
 import { materials } from '../stores';
 import type { Material } from '../types';
+import { costPerM2From, materialSource, mergeBcItems, restoreFromBc, type BcItemLite, type MaterialSource } from '../bcMaterials';
 
 const CATEGORIES: { key: Material['category']; fr: string; en: string }[] = [
   { key: 'carton', fr: 'Carton plat', en: 'Paperboard' },
@@ -23,6 +24,14 @@ export function Materials() {
   const { rows } = useCollection(materials);
   const [edit, setEdit] = useState<Material | null>(null);
   const manage = can('estimating.catalog');
+  const [importing, setImporting] = useState(false);
+  const stamp = rows.map((r) => r.bc?.syncedAt ?? '').sort().pop();
+
+  const SOURCE: Record<MaterialSource, { cls: string; fr: string; en: string }> = {
+    bc: { cls: 'badge-ok', fr: 'BC', en: 'BC' },
+    modified: { cls: 'badge-warn', fr: 'Portail (modifié)', en: 'Portal (modified)' },
+    portal: { cls: '', fr: 'Portail', en: 'Portal' },
+  };
 
   const save = async () => {
     if (!edit) return;
@@ -37,12 +46,19 @@ export function Materials() {
       <PageHeader
         eyebrow={t('Estimation', 'Estimating')}
         title={t('Matériaux et tarifs', 'Materials & rates')}
-        subtitle={t('Coûts indicatifs par m², utilisés pour le chiffrage.', 'Indicative cost per m², used for costing.')}
+        subtitle={t('Coûts indicatifs par m², utilisés pour le chiffrage. La colonne Source indique si la ligne vient de Business Central (lecture seule) ou si elle a été modifiée dans le portail.', 'Indicative cost per m², used for costing. The Source column shows whether a row comes from Business Central (read-only) or was changed in the portal.')}
         actions={
           manage && (
-            <button className="btn btn-primary" onClick={() => setEdit({ id: uid('mat_'), code: '', name: '', category: 'carton', caliper: '', costPerM2: 0 })}>
-              <Plus size={16} /> {t('Matériau', 'Material')}
-            </button>
+            <>
+              {API_MODE && (
+                <button className="btn" onClick={() => setImporting(true)}>
+                  <CloudDownload size={16} /> {t('Importer de Business Central', 'Import from Business Central')}
+                </button>
+              )}
+              <button className="btn btn-primary" onClick={() => setEdit({ id: uid('mat_'), code: '', name: '', category: 'carton', caliper: '', costPerM2: 0 })}>
+                <Plus size={16} /> {t('Matériau', 'Material')}
+              </button>
+            </>
           )
         }
       />
@@ -65,6 +81,7 @@ export function Materials() {
                     <th className="num">{t('Coût / m²', 'Cost / m²')}</th>
                     <th>{t('Feuille (mm)', 'Sheet (mm)')}</th>
                     <th>{t('Fournisseur', 'Supplier')}</th>
+                    <th>Source</th>
                     <th></th>
                   </tr>
                 </thead>
@@ -82,9 +99,30 @@ export function Materials() {
                         {m.supplier ?? '—'}
                         {m.leadTimeDays ? <span className="faint"> · {m.leadTimeDays} {t('j', 'd')}</span> : null}
                       </td>
+                      <td>
+                        {(() => {
+                          const src = materialSource(m);
+                          const s = SOURCE[src];
+                          return (
+                            <span className={`badge ${s.cls}`} title={m.bc ? `BC ${m.bcNo} · ${m.bc.syncedAt.slice(0, 10)}` : undefined}>
+                              {t(s.fr, s.en)}
+                            </span>
+                          );
+                        })()}
+                      </td>
                       <td className="num">
                         {manage && (
                           <div className="row" style={{ justifyContent: 'flex-end', gap: 4 }}>
+                            {materialSource(m) === 'modified' && (
+                              <button
+                                className="btn btn-ghost btn-icon btn-sm"
+                                title={t('Remettre les valeurs de Business Central', 'Restore the Business Central values')}
+                                onClick={() => materials.update(m.id, restoreFromBc(m))}
+                                aria-label="Restore"
+                              >
+                                <RotateCcw size={14} />
+                              </button>
+                            )}
                             <button className="btn btn-ghost btn-icon btn-sm" onClick={() => setEdit(m)} aria-label="Edit">
                               <Pencil size={14} />
                             </button>
@@ -139,6 +177,21 @@ export function Materials() {
               <span>{t('Épaisseur / cannelure', 'Caliper / flute')}</span>
               <input className="input" value={edit.caliper} onChange={(e) => setEdit({ ...edit, caliper: e.target.value })} />
             </label>
+            {edit.bcNo && (
+              <label className="field">
+                <span>{t('Coût BC par feuille ($)', 'BC cost per sheet ($)')}</span>
+                <input
+                  className="input num"
+                  type="number"
+                  step="0.0001"
+                  value={edit.bcUnitCost ?? 0}
+                  onChange={(e) => {
+                    const bcUnitCost = +e.target.value;
+                    setEdit({ ...edit, bcUnitCost, costPerM2: costPerM2From(bcUnitCost, edit) ?? edit.costPerM2 });
+                  }}
+                />
+              </label>
+            )}
             <label className="field">
               <span>{t('Coût / m² ($)', 'Cost / m² ($)')}</span>
               <input className="input num" type="number" step="0.01" value={edit.costPerM2} onChange={(e) => setEdit({ ...edit, costPerM2: +e.target.value })} />
@@ -150,7 +203,7 @@ export function Materials() {
                 type="number"
                 placeholder={t('Réglage par défaut', 'Default setting')}
                 value={edit.sheetWidthMm ?? ''}
-                onChange={(e) => setEdit({ ...edit, sheetWidthMm: e.target.value === '' ? undefined : +e.target.value })}
+                onChange={(e) => { const next = { ...edit, sheetWidthMm: e.target.value === '' ? undefined : +e.target.value }; setEdit(edit.bcNo ? { ...next, costPerM2: costPerM2From(edit.bcUnitCost ?? 0, next) ?? next.costPerM2 } : next); }}
               />
             </label>
             <label className="field">
@@ -160,7 +213,7 @@ export function Materials() {
                 type="number"
                 placeholder={t('Réglage par défaut', 'Default setting')}
                 value={edit.sheetHeightMm ?? ''}
-                onChange={(e) => setEdit({ ...edit, sheetHeightMm: e.target.value === '' ? undefined : +e.target.value })}
+                onChange={(e) => { const next = { ...edit, sheetHeightMm: e.target.value === '' ? undefined : +e.target.value }; setEdit(edit.bcNo ? { ...next, costPerM2: costPerM2From(edit.bcUnitCost ?? 0, next) ?? next.costPerM2 } : next); }}
               />
             </label>
             <label className="field">
@@ -188,6 +241,74 @@ export function Materials() {
           </div>
         )}
       </Modal>
+      {importing && <ImportModal existing={rows} onClose={() => setImporting(false)} />}
+      {stamp && <p className="faint small" style={{ marginTop: 8 }}>{t('Dernière importation de Business Central :', 'Last Business Central import:')} {stamp.slice(0, 16).replace('T', ' ')}</p>}
     </Page>
+  );
+}
+
+/** Imports BC items (read-only: only GET requests reach BC) into the materials, tracking what came from BC. */
+function ImportModal({ existing, onClose }: { existing: Material[]; onClose: () => void }) {
+  const { t } = useI18n();
+  const toast = useToast();
+  const [cats, setCats] = useState<{ code: string; name: string }[] | null>(null);
+  const [category, setCategory] = useState('');
+  const [kind, setKind] = useState<Material['category']>('carton');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    api<{ code: string; name: string }[]>('/bc/item-categories').then(setCats).catch((e: Error) => setError(e.message));
+  }, []);
+
+  const run = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      const r = await api<{ rows: { no: string; name: string; unitCost?: number; blocked?: boolean }[] }>(`/bc/data/items?category=${encodeURIComponent(category)}`);
+      const items: BcItemLite[] = r.rows.map((x) => ({ no: x.no, name: x.name, unitCost: x.unitCost ?? 0, blocked: x.blocked }));
+      const res = mergeBcItems(existing, items, { category: kind, caliper: '' }, new Date().toISOString(), () => uid('mat_'));
+      await materials.replaceAll(res.materials);
+      toast(t(`Importé : ${res.added} ajouté(s), ${res.updated} mis à jour, ${res.keptEdits} modification(s) du portail conservée(s)`, `Imported: ${res.added} added, ${res.updated} updated, ${res.keptEdits} portal edit(s) kept`));
+      onClose();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={t('Importer de Business Central', 'Import from Business Central')}
+      footer={
+        <>
+          <button className="btn" onClick={onClose}>{t('Annuler', 'Cancel')}</button>
+          <button className="btn btn-primary" onClick={run} disabled={busy || !cats}>{busy ? t('Importation…', 'Importing…') : t('Importer', 'Import')}</button>
+        </>
+      }
+    >
+      <p className="muted small" style={{ marginTop: 0 }}>
+        {t('Lecture seule : rien n’est écrit dans Business Central. Les lignes déjà importées et non modifiées suivent BC; celles que vous avez modifiées gardent vos valeurs.', 'Read-only: nothing is written to Business Central. Imported rows you did not edit follow BC; rows you edited keep your values.')}
+      </p>
+      <div className="form-grid">
+        <label className="field span-2">
+          <span>{t('Catégorie d’articles BC', 'BC item category')}</span>
+          <select className="select" value={category} onChange={(e) => setCategory(e.target.value)} disabled={!cats}>
+            <option value="">{t('Toutes les catégories', 'All categories')}</option>
+            {(cats ?? []).map((c) => <option key={c.code} value={c.code}>{c.code}{c.name ? ` — ${c.name}` : ''}</option>)}
+          </select>
+        </label>
+        <label className="field span-2">
+          <span>{t('Catégorie de matériau pour les nouvelles lignes', 'Material category for new rows')}</span>
+          <select className="select" value={kind} onChange={(e) => setKind(e.target.value as Material['category'])}>
+            {CATEGORIES.map((c) => <option key={c.key} value={c.key}>{t(c.fr, c.en)}</option>)}
+          </select>
+        </label>
+      </div>
+      {error && <p style={{ color: 'var(--err, #c0392b)' }}>{error}</p>}
+    </Modal>
   );
 }

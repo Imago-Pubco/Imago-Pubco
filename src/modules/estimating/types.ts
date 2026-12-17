@@ -479,6 +479,12 @@ export interface Material {
   supplier?: string;
   leadTimeDays?: number;
   minOrder?: number;
+  /** Business Central item number, when this material was imported from BC. */
+  bcNo?: string;
+  /** BC unit cost (per sheet); Cost / m² is derived from it and the sheet size. */
+  bcUnitCost?: number;
+  /** What BC said at the last import: lets the portal tell unchanged BC data from portal edits. */
+  bc?: { name: string; unitCost: number; syncedAt: string };
 }
 
 export type PressType = 'offset' | 'flexo' | 'digital';
