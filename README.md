@@ -183,4 +183,4 @@ The front end picks its backend at build time (`API_MODE` in [`src/data/db.ts`](
 docker compose exec db pg_dump -U imago imago > imago-$(date +%F).sql
 ```
 
-**Business Central is read-only:** Imago only reads from BC (customers, vendors, orders, invoices). It has no code that creates, changes or posts anything in BC, and the HTTP layer refuses any non-GET call to BC. Approving a customer PO or posting a vendor invoice from Imago is therefore refused.
+**Business Central:** Imago reads from BC and only writes from the "Envoyer vers BC" (Push to BC) buttons: you tick the records, read a before/after preview and confirm. Writing needs BC_WRITE_ENABLED=true on the server and the bc.push right; every record written is audited, and invoices are created as drafts (posting stays in BC). Nothing syncs automatically.

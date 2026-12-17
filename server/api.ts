@@ -35,6 +35,7 @@ import {
 import * as bc from './bc.ts';
 import * as bcCustomers from './bcCustomers.ts';
 import * as bcItems from './bcItems.ts';
+import * as bcPush from './bcPush.ts';
 import * as o365 from './o365.ts';
 import * as signatures from './signatures.ts';
 import { PROFILE_KEYS, type O365Tenant } from '../src/modules/o365/types.ts';
@@ -1000,6 +1001,22 @@ export function apiRouter() {
     res.json({ rows: await bc.listBcData(kind, { category }), at: new Date().toISOString(), environment: config.bc.environment });
   }));
   r.get('/bc/item-categories', wrap(async (req, res) => (bcData(me(req)) ? res.json(await bc.listItemCategories()) : forbid(res))));
+  // Push to BC: the only way Imago writes to Business Central. Needs the bc.push right; preview reads BC, apply writes the ticked records.
+  const pushKind = (req: Request) => {
+    const k = String(req.params.kind) as bcPush.PushKind;
+    if (!bcPush.PUSH_KINDS.includes(k)) throw new HttpError(404, 'unknown push kind');
+    return k;
+  };
+  const pushIds = (req: Request) => (Array.isArray(req.body?.ids) ? (req.body.ids as unknown[]).map(String).slice(0, 200) : []);
+  r.get('/bc/push/status', wrap(async (req, res) => res.json({ ...bcPush.pushStatus(), canPush: me(req).can('bc.push') })));
+  r.get('/bc/push/:kind/candidates', wrap(async (req, res) => (me(req).can('bc.push') ? res.json(await bcPush.candidates(pushKind(req))) : forbid(res))));
+  r.post('/bc/push/:kind/preview', wrap(async (req, res) => (me(req).can('bc.push') ? res.json(await bcPush.preview(pushKind(req), pushIds(req))) : forbid(res))));
+  r.post('/bc/push/:kind/apply', wrap(async (req, res) => {
+    const a = me(req);
+    if (!a.can('bc.push')) return forbid(res);
+    if (req.body?.confirm !== true) return res.status(400).json({ error: 'confirmation required' });
+    res.json(await bcPush.apply(pushKind(req), pushIds(req), a.user.id));
+  }));
   r.post('/bc/test', wrap(async (req, res) => {
     if (!me(req).canAny('admin.system', 'accounting.settings')) return forbid(res);
     bc.assertBc();

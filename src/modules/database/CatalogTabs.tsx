@@ -3,10 +3,11 @@ import { CloudDownload, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { useAuth } from '@/auth/AuthContext';
 import { uid, useCollection, type Collection } from '@/data/db';
 import { useI18n } from '@/i18n';
-import { API_MODE, api } from '@/data/db';
+import { API_MODE } from '@/data/db';
 import { Empty, Modal, useToast } from '@/components/ui';
 import { SourceTag, RowSource } from '../estimating/SourceTag';
-import { BcProductsSyncButton, fetchBcItems } from '../estimating/BcSync';
+import { BcImportModal, BcProductsSyncButton } from '../estimating/BcSync';
+import { BcPushButton } from '../estimating/BcPush';
 import { mergeBcProducts, productSource, restoreProduct } from '../estimating/bcProducts';
 import { estDestinations, estOperations, estPresses, estProducts } from '../estimating/stores';
 import { ensureCatalogs } from '../estimating/items';
@@ -333,6 +334,7 @@ export function ProductsTab() {
       headExtra={API_MODE && (
         <>
           <BcProductsSyncButton onFirst={() => setImporting(true)} />
+          <BcPushButton kinds={['products']} />
           <button className="btn" onClick={() => setImporting(true)}><CloudDownload size={16} /> {t('Importer de Business Central', 'Import from Business Central')}</button>
         </>
       )}
@@ -366,43 +368,20 @@ export function ProductsTab() {
   );
 }
 
-/** Imports BC items as packaging products (GET only). */
+/** Imports the ticked BC items as packaging products (GET only). */
 function ProductImport({ onClose }: { onClose: () => void }) {
   const { t } = useI18n();
-  const toast = useToast();
   const { rows } = useCollection(estProducts);
-  const [cats, setCats] = useState<{ code: string; name: string }[] | null>(null);
-  const [category, setCategory] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  useEffect(() => {
-    api<{ code: string; name: string }[]>('/bc/item-categories').then(setCats).catch((e: Error) => setError(e.message));
-  }, []);
-  const run = async () => {
-    setBusy(true);
-    setError('');
-    try {
-      const res = mergeBcProducts(rows, await fetchBcItems([category]), new Date().toISOString(), () => uid('prod_'));
-      await estProducts.replaceAll(res.products);
-      toast(t(`Importé : ${res.added} ajouté(s), ${res.updated} mis à jour, ${res.keptEdits} override(s) Imago conservé(s)`, `Imported: ${res.added} added, ${res.updated} updated, ${res.keptEdits} Imago override(s) kept`));
-      onClose();
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
   return (
-    <Modal open onClose={onClose} title={t('Importer des produits de Business Central', 'Import products from Business Central')} footer={<><button className="btn" onClick={onClose}>{t('Annuler', 'Cancel')}</button><button className="btn btn-primary" onClick={run} disabled={busy || !cats}>{busy ? t('Importation…', 'Importing…') : t('Importer', 'Import')}</button></>}>
-      <p className="muted small" style={{ marginTop: 0 }}>{t('Lecture seule : rien n’est écrit dans Business Central. Les produits non modifiés suivent BC; ceux que vous avez modifiés gardent vos valeurs.', 'Read-only: nothing is written to Business Central. Unedited products follow BC; products you edited keep your values.')}</p>
-      <label className="field"><span>{t('Catégorie d’articles BC', 'BC item category')}</span>
-        <select className="select" value={category} onChange={(e) => setCategory(e.target.value)} disabled={!cats}>
-          <option value="">{t('Toutes les catégories', 'All categories')}</option>
-          {(cats ?? []).map((c) => <option key={c.code} value={c.code}>{c.code}{c.name ? ` — ${c.name}` : ''}</option>)}
-        </select>
-      </label>
-      {error && <p style={{ color: 'var(--err, #c0392b)' }}>{error}</p>}
-    </Modal>
+    <BcImportModal
+      title={t('Importer des produits de Business Central', 'Import products from Business Central')}
+      onClose={onClose}
+      onImport={async (items) => {
+        const res = mergeBcProducts(rows, items, new Date().toISOString(), () => uid('prod_'));
+        await estProducts.replaceAll(res.products);
+        return t(`Importé : ${res.added} ajouté(s), ${res.updated} mis à jour, ${res.keptEdits} override(s) Imago conservé(s)`, `Imported: ${res.added} added, ${res.updated} updated, ${res.keptEdits} Imago override(s) kept`);
+      }}
+    />
   );
 }
 

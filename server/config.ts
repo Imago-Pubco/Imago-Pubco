@@ -67,8 +67,9 @@ export const config = {
   bc: {
     enabled: !!(msTenant && msClientId && msClientSecret && str('BC_COMPANY_ID')),
     environment: str('BC_ENVIRONMENT', 'Production'),
-    /** Always true: Imago only reads from BC. There is no setting to change this and no code that writes. */
-    readOnly: true as const,
+    /** Writes to BC are off unless BC_WRITE_ENABLED=true; even then they only happen from the "Push to BC" buttons (see bcPush.ts). */
+    writeEnabled: str('BC_WRITE_ENABLED', 'false').toLowerCase() === 'true',
+    readOnly: str('BC_WRITE_ENABLED', 'false').toLowerCase() !== 'true',
     companyId: str('BC_COMPANY_ID'),
     /** `draft` creates the purchase invoice in BC for review; `post` also posts it. */
     postMode: str('BC_POST_MODE', 'draft') === 'post' ? ('post' as const) : ('draft' as const),

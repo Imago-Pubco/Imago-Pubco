@@ -5,6 +5,7 @@ import { useI18n } from '@/i18n';
 import { Page } from '@/components/Page';
 import { Empty, PageHeader } from '@/components/ui';
 import { SourceTag } from '../SourceTag';
+import { BcPushButton } from '../BcPush';
 
 interface Row {
   id: string;
@@ -75,9 +76,12 @@ export function BcData() {
         title="Business Central"
         subtitle={t('Données lues dans Business Central. Lecture seule : rien n’est jamais écrit dans BC.', 'Data read from Business Central. Read-only: nothing is ever written to BC.')}
         actions={API_MODE && (
-          <button className="btn" onClick={() => setTick((n) => n + 1)} disabled={loading}>
-            <RefreshCw size={16} /> {loading ? t('Synchronisation…', 'Syncing…') : t('Synchroniser avec BC', 'Sync with BC')}
-          </button>
+          <>
+            <button className="btn" onClick={() => setTick((n) => n + 1)} disabled={loading}>
+              <RefreshCw size={16} /> {loading ? t('Synchronisation…', 'Syncing…') : t('Synchroniser avec BC', 'Sync with BC')}
+            </button>
+            <BcPushButton kinds={['materials', 'products', 'customers']} />
+          </>
         )}
       />
       {!API_MODE ? (

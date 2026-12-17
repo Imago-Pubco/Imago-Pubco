@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { API_MODE, api, uid, useCollection } from '@/data/db';
 import { useI18n } from '@/i18n';
-import { useToast } from '@/components/ui';
+import { Modal, useToast } from '@/components/ui';
 import { materials } from './stores';
 import { mergeBcItems, syncCategories, type BcItemLite } from './bcMaterials';
 import { estProducts } from './stores';
@@ -90,5 +90,115 @@ export function BcProductsSyncButton({ onFirst }: { onFirst?: () => void }) {
         <RefreshCw size={16} /> {busy ? t('Synchronisation…', 'Syncing…') : t('Synchroniser avec BC', 'Sync with BC')}
       </button>
     </span>
+  );
+}
+
+/**
+ * "Importer de Business Central", row by row: pick a BC item category, load the list (a read), tick the items to bring into Imago,
+ * import only those. `extra` holds the fields the caller needs for new rows.
+ */
+export function BcImportModal({ title, onClose, onImport, extra }: { title: string; onClose: () => void; onImport: (items: BcItemLite[]) => Promise<string>; extra?: ReactNode }) {
+  const { t } = useI18n();
+  const toast = useToast();
+  const [cats, setCats] = useState<{ code: string; name: string }[] | null>(null);
+  const [category, setCategory] = useState('');
+  const [items, setItems] = useState<BcItemLite[] | null>(null);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [q, setQ] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    api<{ code: string; name: string }[]>('/bc/item-categories').then(setCats).catch((e: Error) => setError(e.message));
+  }, []);
+  useEffect(() => {
+    setItems(null);
+    setPicked(new Set());
+  }, [category]);
+
+  const shown = useMemo(() => (items ?? []).filter((i) => `${i.no} ${i.name}`.toLowerCase().includes(q.toLowerCase())), [items, q]);
+  const load = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      const list = (await fetchBcItems([category])).filter((i) => !i.blocked);
+      setItems(list);
+      setPicked(new Set(list.map((i) => i.no)));
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const run = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      toast(await onImport((items ?? []).filter((i) => picked.has(i.no))));
+      onClose();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const toggle = (no: string) => setPicked((s) => { const n = new Set(s); if (n.has(no)) n.delete(no); else n.add(no); return n; });
+
+  return (
+    <Modal
+      open
+      wide
+      onClose={onClose}
+      title={title}
+      footer={
+        <>
+          <button className="btn" onClick={onClose}>{t('Annuler', 'Cancel')}</button>
+          {items ? (
+            <button className="btn btn-primary" onClick={run} disabled={busy || !picked.size}>{busy ? t('Importation…', 'Importing…') : t(`Importer ${picked.size} article(s)`, `Import ${picked.size} item(s)`)}</button>
+          ) : (
+            <button className="btn btn-primary" onClick={load} disabled={busy || !cats}>{busy ? t('Lecture de BC…', 'Reading BC…') : t('Charger la liste de BC', 'Load the BC list')}</button>
+          )}
+        </>
+      }
+    >
+      <p className="muted small" style={{ marginTop: 0 }}>
+        {t('Lecture seule : rien n’est écrit dans Business Central. Cochez les articles à importer. Les lignes déjà importées et non modifiées suivent BC; celles marquées Imago-override gardent vos valeurs.', 'Read-only: nothing is written to Business Central. Tick the items to import. Rows already imported and unedited follow BC; rows marked Imago-override keep your values.')}
+      </p>
+      <div className="form-grid">
+        <label className="field span-2">
+          <span>{t('Catégorie d’articles BC', 'BC item category')}</span>
+          <select className="select" value={category} onChange={(e) => setCategory(e.target.value)} disabled={!cats}>
+            <option value="">{t('Toutes les catégories', 'All categories')}</option>
+            {(cats ?? []).map((c) => <option key={c.code} value={c.code}>{c.code}{c.name ? ` — ${c.name}` : ''}</option>)}
+          </select>
+        </label>
+        {extra}
+      </div>
+      {items && (
+        <>
+          <div className="row" style={{ gap: 8, margin: '12px 0 8px' }}>
+            <input className="input" style={{ maxWidth: 260 }} placeholder={t('Rechercher…', 'Search…')} value={q} onChange={(e) => setQ(e.target.value)} />
+            <button className="btn btn-sm" onClick={() => setPicked(new Set([...picked, ...shown.map((i) => i.no)]))}>{t('Tout cocher', 'Tick all')}</button>
+            <button className="btn btn-sm" onClick={() => setPicked(new Set([...picked].filter((n) => !shown.some((i) => i.no === n))))}>{t('Décocher', 'Untick')}</button>
+            <span className="faint small">{picked.size} / {items.length}</span>
+          </div>
+          <div className="table-wrap" style={{ maxHeight: 320, overflow: 'auto' }}>
+            <table className="table">
+              <tbody>
+                {shown.slice(0, 500).map((i) => (
+                  <tr key={i.no} className="clickable" onClick={() => toggle(i.no)}>
+                    <td style={{ width: 28 }}><input type="checkbox" checked={picked.has(i.no)} onChange={() => toggle(i.no)} onClick={(e) => e.stopPropagation()} /></td>
+                    <td className="mono">{i.no}</td>
+                    <td>{i.name}</td>
+                    <td className="num">{i.unitCost ? i.unitCost.toFixed(2) : ''}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+      {error && <p style={{ color: 'var(--err, #c0392b)' }}>{error}</p>}
+    </Modal>
   );
 }

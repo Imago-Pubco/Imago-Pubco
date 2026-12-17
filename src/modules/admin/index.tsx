@@ -107,6 +107,7 @@ export const adminModule: ModuleDef = {
     { key: 'admin.access', label: { fr: 'Accéder au portail', en: 'Access portal' } },
     { key: 'admin.users.manage', label: { fr: 'Gérer les utilisateurs', en: 'Manage users' } },
     { key: 'admin.groups.manage', label: { fr: 'Gérer les groupes et permissions', en: 'Manage groups & permissions' } },
+    { key: 'bc.push', label: { fr: 'Envoyer des données vers Business Central (écriture)', en: 'Push data to Business Central (write)' } },
     { key: 'admin.audit.view', label: { fr: 'Consulter le journal d’audit', en: 'View audit log' } },
     { key: 'admin.impersonate', label: { fr: 'Voir le portail comme un autre utilisateur (lecture seule)', en: 'View the portal as another user (read-only)' } },
     { key: 'admin.mail', label: { fr: 'Courriels : serveur d’envoi et modèles', en: 'E-mail: sending server and templates' } },

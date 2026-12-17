@@ -1,3 +1,4 @@
+import { BcPushButton } from '../../estimating/BcPush';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ClipboardList, RefreshCw } from 'lucide-react';
@@ -48,6 +49,7 @@ export function BcSyncButton({ onDone }: { onDone?: () => void }) {
           <RefreshCw size={16} className={busy ? 'spin' : ''} /> {t('Synchroniser BC', 'Sync BC')}
         </button>
       </Can>
+      <BcPushButton kinds={['purchaseInvoices', 'salesInvoices']} />
     </div>
   );
 }

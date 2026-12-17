@@ -1,15 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Plus, Pencil, Trash2, Layers, CloudDownload, RotateCcw } from 'lucide-react';
 import { useAuth } from '@/auth/AuthContext';
-import { API_MODE, api, uid, useCollection } from '@/data/db';
+import { API_MODE, uid, useCollection } from '@/data/db';
 import { useI18n } from '@/i18n';
 import { Page } from '@/components/Page';
 import { Empty, Modal, PageHeader, useToast } from '@/components/ui';
 import { materials } from '../stores';
 import type { Material } from '../types';
 import { SourceTag } from '../SourceTag';
-import { BcSyncButton } from '../BcSync';
-import { costPerM2From, materialSource, mergeBcItems, restoreFromBc, type BcItemLite, type MaterialSource } from '../bcMaterials';
+import { BcImportModal, BcSyncButton } from '../BcSync';
+import { BcPushButton } from '../BcPush';
+import { costPerM2From, materialSource, mergeBcItems, restoreFromBc, type MaterialSource } from '../bcMaterials';
 
 const CATEGORIES: { key: Material['category']; fr: string; en: string }[] = [
   { key: 'carton', fr: 'Carton plat', en: 'Paperboard' },
@@ -55,6 +56,7 @@ export function Materials() {
               {API_MODE && (
                 <>
                   <BcSyncButton onFirst={() => setImporting(true)} />
+                  <BcPushButton kinds={['materials']} />
                   <button className="btn" onClick={() => setImporting(true)}>
                     <CloudDownload size={16} /> {t('Importer de Business Central', 'Import from Business Central')}
                   </button>
@@ -255,68 +257,27 @@ export function Materials() {
   );
 }
 
-/** Imports BC items (read-only: only GET requests reach BC) into the materials, tracking what came from BC. */
+/** Imports the ticked BC items (read-only: only GET requests reach BC) into the materials, tracking what came from BC. */
 function ImportModal({ existing, onClose }: { existing: Material[]; onClose: () => void }) {
   const { t } = useI18n();
-  const toast = useToast();
-  const [cats, setCats] = useState<{ code: string; name: string }[] | null>(null);
-  const [category, setCategory] = useState('');
   const [kind, setKind] = useState<Material['category']>('carton');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    api<{ code: string; name: string }[]>('/bc/item-categories').then(setCats).catch((e: Error) => setError(e.message));
-  }, []);
-
-  const run = async () => {
-    setBusy(true);
-    setError('');
-    try {
-      const r = await api<{ rows: { no: string; name: string; unitCost?: number; blocked?: boolean; category?: string }[] }>(`/bc/data/items?category=${encodeURIComponent(category)}`);
-      const items: BcItemLite[] = r.rows.map((x) => ({ no: x.no, name: x.name, unitCost: x.unitCost ?? 0, blocked: x.blocked, category: x.category ?? '' }));
-      const res = mergeBcItems(existing, items, { category: kind, caliper: '' }, new Date().toISOString(), () => uid('mat_'));
-      await materials.replaceAll(res.materials);
-      toast(t(`Importé : ${res.added} ajouté(s), ${res.updated} mis à jour, ${res.keptEdits} override(s) Imago conservé(s)`, `Imported: ${res.added} added, ${res.updated} updated, ${res.keptEdits} Imago override(s) kept`));
-      onClose();
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
-
   return (
-    <Modal
-      open
-      onClose={onClose}
+    <BcImportModal
       title={t('Importer de Business Central', 'Import from Business Central')}
-      footer={
-        <>
-          <button className="btn" onClick={onClose}>{t('Annuler', 'Cancel')}</button>
-          <button className="btn btn-primary" onClick={run} disabled={busy || !cats}>{busy ? t('Importation…', 'Importing…') : t('Importer', 'Import')}</button>
-        </>
-      }
-    >
-      <p className="muted small" style={{ marginTop: 0 }}>
-        {t('Lecture seule : rien n’est écrit dans Business Central. Les lignes déjà importées et non modifiées suivent BC; celles que vous avez modifiées gardent vos valeurs.', 'Read-only: nothing is written to Business Central. Imported rows you did not edit follow BC; rows you edited keep your values.')}
-      </p>
-      <div className="form-grid">
-        <label className="field span-2">
-          <span>{t('Catégorie d’articles BC', 'BC item category')}</span>
-          <select className="select" value={category} onChange={(e) => setCategory(e.target.value)} disabled={!cats}>
-            <option value="">{t('Toutes les catégories', 'All categories')}</option>
-            {(cats ?? []).map((c) => <option key={c.code} value={c.code}>{c.code}{c.name ? ` — ${c.name}` : ''}</option>)}
-          </select>
-        </label>
+      onClose={onClose}
+      extra={
         <label className="field span-2">
           <span>{t('Catégorie de matériau pour les nouvelles lignes', 'Material category for new rows')}</span>
           <select className="select" value={kind} onChange={(e) => setKind(e.target.value as Material['category'])}>
             {CATEGORIES.map((c) => <option key={c.key} value={c.key}>{t(c.fr, c.en)}</option>)}
           </select>
         </label>
-      </div>
-      {error && <p style={{ color: 'var(--err, #c0392b)' }}>{error}</p>}
-    </Modal>
+      }
+      onImport={async (items) => {
+        const res = mergeBcItems(existing, items, { category: kind, caliper: '' }, new Date().toISOString(), () => uid('mat_'));
+        await materials.replaceAll(res.materials);
+        return t(`Importé : ${res.added} ajouté(s), ${res.updated} mis à jour, ${res.keptEdits} override(s) Imago conservé(s)`, `Imported: ${res.added} added, ${res.updated} updated, ${res.keptEdits} Imago override(s) kept`);
+      }}
+    />
   );
 }

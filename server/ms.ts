@@ -3,7 +3,7 @@ import { config } from './config.ts';
 
 const cache = new Map<string, { token: string; expiresAt: number }>();
 
-export const BC_READ_ONLY_MESSAGE = 'Business Central is connected read-only: Imago never creates, changes or posts anything in BC.';
+export const BC_READ_ONLY_MESSAGE = 'Imago only writes to Business Central from the "Push to BC" buttons (needs the bc.push right and BC_WRITE_ENABLED=true on the server).';
 
 export class HttpError extends Error {
   status: number;
@@ -47,11 +47,21 @@ export async function msToken(scope: string, auth: MsAuth = config.ms): Promise<
   return json.access_token;
 }
 
-/** fetch() with a bearer token; throws HttpError with the response body on failure. */
-export async function msFetch(scope: string, url: string, init: RequestInit = {}, auth?: MsAuth): Promise<Response> {
-  // Every Business Central call goes through here, so a write can never reach BC, whatever code sends it. Not configurable.
+/** fetch() with a bearer token; throws HttpError with the response body on failure. Cannot write to Business Central. */
+export function msFetch(scope: string, url: string, init: RequestInit = {}, auth?: MsAuth): Promise<Response> {
+  return send(scope, url, init, auth, false);
+}
+
+/** The ONLY way to send a write to Business Central (used by bcPush.ts alone). Refused unless BC_WRITE_ENABLED=true. */
+export function msFetchWrite(scope: string, url: string, init: RequestInit = {}, auth?: MsAuth): Promise<Response> {
+  if (!config.bc.writeEnabled) throw new HttpError(403, BC_READ_ONLY_MESSAGE);
+  return send(scope, url, init, auth, true);
+}
+
+async function send(scope: string, url: string, init: RequestInit, auth: MsAuth | undefined, allowBcWrite: boolean): Promise<Response> {
+  // Every Business Central call goes through here: a write is refused unless it came through msFetchWrite.
   const method = (init.method ?? 'GET').toUpperCase();
-  if (method !== 'GET' && method !== 'HEAD' && /(^|\.)dynamics\.com$/i.test(new URL(url).hostname)) {
+  if (!allowBcWrite && method !== 'GET' && method !== 'HEAD' && /(^|\.)dynamics\.com$/i.test(new URL(url).hostname)) {
     throw new HttpError(403, BC_READ_ONLY_MESSAGE);
   }
   const token = await msToken(scope, auth);

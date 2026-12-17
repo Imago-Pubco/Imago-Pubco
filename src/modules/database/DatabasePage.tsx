@@ -14,6 +14,7 @@ import { BcCustomersList } from '../sales/components/BcCustomersList';
 import { PACKAGING_TYPES } from '../estimating/catalog';
 import { SourceTag, RowSource } from '../estimating/SourceTag';
 import { BcSyncButton } from '../estimating/BcSync';
+import { BcPushButton } from '../estimating/BcPush';
 import { materialSource } from '../estimating/bcMaterials';
 import { DestinationsTab, OperationsTab, PressesTab, ProductsTab } from './CatalogTabs';
 import { WorkCentresTab } from './WorkCentres';
@@ -129,6 +130,8 @@ function ImagoClients() {
       <div className="card-head">
         <input className="input" style={{ maxWidth: 280 }} placeholder={t('Rechercher un client…', 'Search a client…')} value={q} onChange={(e) => setQ(e.target.value)} />
         <SourceTag kind="portal" />
+        <span className="spacer" />
+        <BcPushButton kinds={['customers']} />
         {manage && (
           <button className="btn btn-primary" onClick={() => setEdit(blankClient())}>
             <Plus size={16} /> {t('Nouveau client', 'New client')}
@@ -360,6 +363,7 @@ function MaterialsTab() {
         <SourceTag kind="mixed" bc={n('bc')} modified={n('modified')} portal={n('portal')} />
         <span className="spacer" />
         {API_MODE && <BcSyncButton onFirst={() => nav('/estimating/materials')} />}
+        <BcPushButton kinds={['materials']} />
         <Link className="btn btn-sm" to="/estimating/materials">{t('Gérer', 'Manage')}</Link>
       </div>
       <div className="table-wrap">

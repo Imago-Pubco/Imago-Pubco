@@ -1,7 +1,7 @@
 /**
  * Business Central connector (API v2.0), mapped to the shapes the front end already uses.
- * READ ONLY: this file only issues GET requests. There is no function here that creates, changes or posts anything in BC,
- * and msFetch refuses any non-GET call to BC as a second barrier.
+ * READ ONLY: this file only issues GET requests. Writes to BC live in bcPush.ts alone (manual "Push to BC" buttons), and msFetch
+ * refuses any non-GET call to BC that does not come through the push gateway in ms.ts.
  */
 import type { BcInvoiceRow, BcSalesOrder } from '../src/modules/accounting/orders.ts';
 import type { BcPurchaseOrder, BcVendor } from '../src/modules/accounting/types.ts';
@@ -19,6 +19,10 @@ function company() {
 }
 /** OData string literal. */
 const lit = (s: string) => `'${s.replace(/'/g, "''")}'`;
+/** For bcPush.ts: the company URL, an OData literal and a GET. */
+export const bcCompany = () => company();
+export const bcLit = lit;
+export const bcGet = <T>(url: string): Promise<T> => get<T>(url);
 
 async function get<T>(url: string): Promise<T> {
   return (await msFetch(SCOPE, url)).json() as Promise<T>;

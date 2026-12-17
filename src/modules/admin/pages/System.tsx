@@ -118,10 +118,8 @@ function ServerSystem() {
               <div className="faint small">
                 {i.businessCentral.environment} ·{' '}
                 {i.businessCentral.readOnly
-                  ? t('lecture seule — rien n’est créé ni comptabilisé dans BC', 'read-only — nothing is created or posted in BC')
-                  : i.businessCentral.postMode === 'post'
-                  ? t('les factures sont comptabilisées', 'invoices are posted')
-                  : t('les factures sont créées en brouillon', 'invoices are created as drafts')}
+                  ? t('lecture seule — l’écriture est désactivée (BC_WRITE_ENABLED)', 'read-only — writing is switched off (BC_WRITE_ENABLED)')
+                  : t('lecture et écriture — l’écriture ne se fait que par les boutons « Envoyer vers BC » (brouillons, jamais comptabilisé)', 'read and write — writing only happens from the “Push to BC” buttons (drafts, never posted)')}
               </div>
             )}
             <div className="row row-wrap">
