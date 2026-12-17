@@ -16,7 +16,8 @@
  */
 import { config } from './config.ts';
 import { HttpError, msFetch, type MsAuth } from './ms.ts';
-import { blockedValue, DOC_HAS_PDF, DOC_TYPES, type CustomerCard, type CustomerRow, type DocDetail, type DocRow, type DocType, type InvoiceLite, type ProbeLine, type ProbeResult, type Rec, type Section, type SectionState } from '../src/modules/sales/customerTypes.ts';
+import type { OrderDetail, OrderLine, OrderRow } from '../src/modules/sales/orderTypes.ts';
+import { blockedValue, DOC_TYPES, type CustomerCard, type CustomerRow, type DocDetail, type DocRow, type DocType, type InvoiceLite, type ProbeLine, type ProbeResult, type Rec, type Section, type SectionState } from '../src/modules/sales/customerTypes.ts';
 
 const SCOPE = 'https://api.businesscentral.dynamics.com/.default';
 
@@ -313,14 +314,77 @@ export async function getDocument(no: string, type: DocType, docNo: string): Pro
   const d = r.value[0];
   if (!d) return null;
   const { [e.lines]: lines, ...header } = d;
-  return { type, id: String(d.id), number: String(d.number), header, lines: Array.isArray(lines) ? (lines as Rec[]) : [], hasPdf: DOC_HAS_PDF[type] };
+  return { type, id: String(d.id), number: String(d.number), header, lines: Array.isArray(lines) ? (lines as Rec[]) : [] };
 }
 
-/** The PDF Business Central produces for the document (quotes, invoices, credit memos). */
-export async function getDocumentPdf(no: string, type: DocType, docNo: string): Promise<Buffer> {
-  if (!DOC_HAS_PDF[type]) throw new HttpError(404, 'Business Central has no PDF for this kind of document.');
-  const doc = await getDocument(no, type, docNo);
-  if (!doc) throw new HttpError(404, 'Document not found for this customer.');
-  const res = await msFetch(SCOPE, `${apiRoot()}/${DOC_ENTITY[type].set}(${doc.id})/pdfDocument/pdfDocumentContent`, { method: 'GET', headers: { Accept: 'application/pdf' } }, auth());
-  return Buffer.from(await res.arrayBuffer());
+/* ---------- sales orders (Ventes → Commandes), GET only ---------- */
+
+const n0 = (v: unknown) => (typeof v === 'number' ? v : 0);
+const t0 = (v: unknown) => (typeof v === 'string' ? v : '');
+const toOrderRow = (o: Rec): OrderRow => ({
+  number: t0(o.number),
+  orderDate: t0(o.orderDate),
+  requestedDeliveryDate: t0(o.requestedDeliveryDate).replace(/^0001-01-01$/, ''),
+  customerNumber: t0(o.customerNumber),
+  customerName: t0(o.customerName),
+  externalDocumentNumber: t0(o.externalDocumentNumber),
+  salesperson: t0(o.salesperson),
+  status: t0(o.status),
+  fullyShipped: o.fullyShipped === true,
+  total: n0(o.totalAmountExcludingTax),
+  totalIncl: n0(o.totalAmountIncludingTax),
+  currency: t0(o.currencyCode) || config.bc.localCurrency,
+});
+
+/**
+ * Sales orders, newest first. Search: order number or customer PO (starts with), customer name (contains) or customer
+ * number (starts with), each letter-case variant its own request (BC refuses "or" across fields), merged.
+ */
+export async function listOrders(q: string, openOnly: boolean, skip: number, top: number): Promise<{ rows: OrderRow[]; hasMore: boolean }> {
+  assertCustomers();
+  const open = openOnly ? 'fullyShipped eq false' : '';
+  const url = (filter: string, n: number, sk = 0) =>
+    `${apiRoot()}/salesOrders?$orderby=orderDate desc,number desc&$top=${n}${sk ? `&$skip=${sk}` : ''}${filter ? `&$filter=${encodeURIComponent(filter)}` : ''}`;
+  const s = q.trim();
+  if (!s) {
+    const v = (await bcGet<{ value: Rec[] }>(url(open, top + 1, skip))).value;
+    return { rows: v.slice(0, top).map(toOrderRow), hasMore: v.length > top };
+  }
+  const clauses = caseVariants(s).flatMap((v) => [`startswith(number,${lit(v)})`, `startswith(externalDocumentNumber,${lit(v)})`, `contains(customerName,${lit(v)})`, `startswith(customerNumber,${lit(v)})`]);
+  const want = Math.min(skip + top + 1, 1000);
+  const lists = await Promise.all([...new Set(clauses)].map(async (c) => (await bcGet<{ value: Rec[] }>(url(open ? `${c} and ${open}` : c, want))).value));
+  const byNo = new Map<string, OrderRow>();
+  for (const o of lists.flat()) if (!byNo.has(t0(o.number))) byNo.set(t0(o.number), toOrderRow(o));
+  const all = [...byNo.values()].sort((a, b) => b.orderDate.localeCompare(a.orderDate) || b.number.localeCompare(a.number, undefined, { numeric: true }));
+  return { rows: all.slice(skip, skip + top), hasMore: all.length > skip + top };
+}
+
+/** One order with its lines, shipments and invoices. Each related read may fail on its own without hiding the order. */
+export async function getOrder(no: string): Promise<OrderDetail | null> {
+  assertCustomers();
+  const r = await bcGet<{ value: Rec[] }>(`${apiRoot()}/salesOrders?$filter=${encodeURIComponent(`number eq ${lit(no.trim())}`)}&$expand=salesOrderLines`);
+  const o = r.value[0];
+  if (!o) return null;
+  const { salesOrderLines, ...header } = o;
+  const lines = (Array.isArray(salesOrderLines) ? (salesOrderLines as Rec[]) : [])
+    .sort((a, b) => n0(a.sequence) - n0(b.sequence))
+    .map((l): OrderLine => ({
+      sequence: n0(l.sequence), lineType: t0(l.lineType), itemNo: t0(l.lineObjectNumber), description: t0(l.description), description2: t0(l.description2),
+      quantity: n0(l.quantity), uom: t0(l.unitOfMeasureCode), unitPrice: n0(l.unitPrice), discountPercent: n0(l.discountPercent),
+      amount: n0(l.amountExcludingTax) || n0(l.netAmount), shipped: n0(l.shippedQuantity), invoiced: n0(l.invoicedQuantity),
+      shipmentDate: t0(l.shipmentDate).replace(/^0001-01-01$/, ''), location: t0(l.locationCode),
+    }));
+  const warnings: string[] = [];
+  const tryRead = async <T>(what: string, fn: () => Promise<T>, fallback: T): Promise<T> => {
+    try { return await fn(); } catch (e) { warnings.push(`${what}: ${e instanceof Error ? e.message : String(e)}`); return fallback; }
+  };
+  const byOrder = encodeURIComponent(`orderNumber eq ${lit(no.trim())}`);
+  const guid = (v: unknown) => (typeof v === 'string' && v && v !== '00000000-0000-0000-0000-000000000000' ? v : '');
+  const [shipments, invoices, terms, method] = await Promise.all([
+    tryRead('Livraisons / Shipments', async () => (await bcGet<{ value: Rec[] }>(`${apiRoot()}/salesShipments?$filter=${byOrder}&$orderby=postingDate desc`)).value, [] as Rec[]),
+    tryRead('Factures / Invoices', async () => (await bcGet<{ value: Rec[] }>(`${apiRoot()}/salesInvoices?$filter=${byOrder}&$orderby=invoiceDate desc`)).value, [] as Rec[]),
+    guid(o.paymentTermsId) ? tryRead('Conditions de paiement', async () => t0((await bcGet<Rec>(`${apiRoot()}/paymentTerms(${guid(o.paymentTermsId)})`)).displayName), '') : Promise.resolve(''),
+    guid(o.shipmentMethodId) ? tryRead('Mode d’expédition', async () => t0((await bcGet<Rec>(`${apiRoot()}/shipmentMethods(${guid(o.shipmentMethodId)})`)).displayName), '') : Promise.resolve(''),
+  ]);
+  return { row: toOrderRow(o), header, lines, shipments, invoices, paymentTerms: terms, shipmentMethod: method, environment: config.bc.environment, warnings };
 }

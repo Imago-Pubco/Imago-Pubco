@@ -945,9 +945,7 @@
 .cd-hit { cursor: pointer; }
 .cd-row-click, .cu-click tbody tr { cursor: pointer; }
 .cd-row-click:hover, .cu-click tbody tr:hover, .cu-click tbody tr:focus-visible { background: var(--bg-sunken); outline: none; }
-.cu-docview { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 20px; align-items: start; }
-.cu-pdf iframe { width: 100%; height: calc(100vh - 150px); min-height: 480px; border: 1px solid var(--border); border-radius: 8px; background: #fff; }
-.cu-pdf p { margin: 6px 0 0; }
-@media (max-width: 1000px) { .cu-docview { grid-template-columns: 1fr; } }
 .cu-contacts-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
 .cu-src { font-size: 11px; }
+
+.nowrap { white-space: nowrap; }

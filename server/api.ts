@@ -1076,7 +1076,7 @@ export function apiRouter() {
     if (!card) return res.status(404).json({ error: 'customer not found' });
     res.json(card);
   }));
-  // The card's click-through: a customer's documents of one kind, one document with its lines, and BC's PDF of it. GET only.
+  // The card's click-through: a customer's documents of one kind, and one document with its lines. GET only.
   const docType = (req: Request) => {
     const t = String(req.params.type);
     if (!bcCustomers.isDocType(t)) throw new HttpError(404, 'unknown document type');
@@ -1092,13 +1092,19 @@ export function apiRouter() {
     if (!doc) return res.status(404).json({ error: 'document not found' });
     res.json(doc);
   }));
-  r.get('/bc/customers/:no/documents/:type/:docNo/pdf', wrap(async (req, res) => {
-    if (!customersRead(me(req))) return forbid(res);
-    const pdf = await bcCustomers.getDocumentPdf(String(req.params.no), docType(req), String(req.params.docNo));
-    const name = `${String(req.params.docNo).replace(/[^\w.-]/g, '_')}.pdf`;
-    res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader('Content-Disposition', `${req.query.download ? 'attachment' : 'inline'}; filename="${name}"`);
-    res.send(pdf);
+  // Ventes → Commandes: Business Central sales orders with their lines, shipments and invoices. GET only.
+  const ordersRead: Check = any('sales.orders', 'dev.bctest');
+  r.get('/bc/sales-orders', wrap(async (req, res) => {
+    if (!ordersRead(me(req))) return forbid(res);
+    const top = Math.min(Math.max(Number(req.query.top) || 50, 1), 200);
+    const skip = Math.max(Number(req.query.skip) || 0, 0);
+    res.json(await bcCustomers.listOrders(String(req.query.q ?? ''), req.query.open === '1', skip, top));
+  }));
+  r.get('/bc/sales-orders/:no', wrap(async (req, res) => {
+    if (!ordersRead(me(req))) return forbid(res);
+    const order = await bcCustomers.getOrder(String(req.params.no));
+    if (!order) return res.status(404).json({ error: 'order not found' });
+    res.json(order);
   }));
   // Contacts proposed for a customer from Imago's copy of HubSpot (Ventes → Leads → Importer), by e-mail domain or company name.
   r.get('/bc/customers/:no/contacts/hubspot', wrap(async (req, res) => {

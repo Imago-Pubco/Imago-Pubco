@@ -1,13 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Download, FileText } from 'lucide-react';
 import { useI18n } from '@/i18n';
 import { Modal } from '@/components/ui';
-import { documentPdfUrl, getDocument, listDocuments } from '../customers';
+import { getDocument, listDocuments } from '../customers';
 import type { DocDetail, DocRow, DocType, InvoiceLite, Rec } from '../customerTypes';
 
 /**
  * The customer card's click-through (READ ONLY): a list of documents (computed on the card, or read from BC for one kind),
- * then one document with its lines and the PDF Business Central produces for it.
+ * then one document with its header and lines.
  */
 
 export const DOC_LABEL: Record<DocType, { fr: string; en: string; one: { fr: string; en: string } }> = {
@@ -61,7 +60,7 @@ function DocList({ no, title, type, given, onClose, onOpen }: { no: string; titl
       {rows && rows.length > 0 && (
         <>
           <p className="small muted" style={{ marginTop: 0 }}>
-            {t('Cliquez une ligne pour voir le document et son PDF.', 'Click a row to see the document and its PDF.')}
+            {t('Cliquez une ligne pour voir le détail du document.', 'Click a row to see the document’s detail.')}
             {showRemaining && ` ${t('Solde total', 'Total balance')} : ${fmtMoney(sum, rows[0].currency)}`}
           </p>
           <div className="table-wrap">
@@ -121,22 +120,6 @@ function DocView({ no, type, number, onClose }: { no: string; type: DocType; num
   const [doc, setDoc] = useState<DocDetail | null>(null);
   const [err, setErr] = useState('');
   useEffect(() => { getDocument(no, type, number).then(setDoc, (e: Error) => setErr(e.message)); }, [no, type, number]);
-  // The PDF is fetched first, so a BC refusal shows as a sentence instead of raw JSON in the frame.
-  const [pdfSrc, setPdfSrc] = useState<string | null>(null);
-  const [pdfErr, setPdfErr] = useState('');
-  useEffect(() => {
-    if (!doc?.hasPdf) return;
-    let url = '';
-    let live = true;
-    fetch(documentPdfUrl(no, type, number), { credentials: 'same-origin', headers: { 'X-Imago': '1' } })
-      .then(async (r) => {
-        if (!r.ok) throw new Error(((await r.json().catch(() => null)) as { error?: string } | null)?.error ?? `HTTP ${r.status}`);
-        url = URL.createObjectURL(await r.blob());
-        if (live) setPdfSrc(url);
-      })
-      .catch((e: Error) => live && setPdfErr(e.message));
-    return () => { live = false; if (url) URL.revokeObjectURL(url); };
-  }, [doc, no, type, number]);
   const cur = String(doc?.header.currencyCode || '') || undefined;
   const val = (k: string, v: unknown) => {
     if (typeof v === 'number') return MONEY.test(k) ? fmtMoney(v, cur) : fmtNum(v, 2);
@@ -153,15 +136,11 @@ function DocView({ no, type, number, onClose }: { no: string; type: DocType; num
       backLabel={t('Retour', 'Back')}
       onClose={onClose}
       title={`${t(DOC_LABEL[type].one)} ${number}`}
-      headerActions={pdfSrc ? (
-        // The PDF already loaded in the page is saved as is: no second request to BC.
-        <a className="btn btn-sm" href={pdfSrc} download={`${number.replace(/[^\w.-]/g, '_')}.pdf`}><Download size={14} aria-hidden="true" /> {t('Télécharger le PDF', 'Download the PDF')}</a>
-      ) : undefined}
     >
       {err && <p className="small cu-warn" role="alert">{err}</p>}
       {!doc && !err && <p className="muted">{t('Chargement…', 'Loading…')}</p>}
       {doc && (
-        <div className={doc.hasPdf ? 'cu-docview' : ''}>
+        <div>
           <div>
             <dl className="cu-kv">
               {HEAD_FIELDS.filter(([k]) => k in doc.header && doc.header[k] !== '' && doc.header[k] !== null && doc.header[k] !== '0001-01-01').map(([k, label]) => (
@@ -187,14 +166,6 @@ function DocView({ no, type, number, onClose }: { no: string; type: DocType; num
               </table>
             </div>
           </div>
-          {doc.hasPdf && (
-            <div className="cu-pdf">
-              {pdfSrc ? <iframe title={`PDF ${number}`} src={pdfSrc} /> : pdfErr ? (
-                <p className="small cu-warn" role="alert">{t('Business Central n’a pas fourni le PDF', 'Business Central did not provide the PDF')} : {pdfErr}</p>
-              ) : <p className="muted">{t('Chargement du PDF…', 'Loading the PDF…')}</p>}
-              <p className="small muted"><FileText size={12} aria-hidden="true" /> {t('PDF produit par Business Central.', 'PDF produced by Business Central.')}</p>
-            </div>
-          )}
         </div>
       )}
     </Modal>

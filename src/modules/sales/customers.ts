@@ -204,7 +204,7 @@ export let IS_DEMO = !API_MODE;
 /** The Business Central environment the dev server reads from, once it is connected (empty otherwise). */
 export let BC_LIVE_ENV = '';
 
-/* ---------- click-through from the card: documents, PDF, HubSpot contacts (server only) ---------- */
+/* ---------- click-through from the card: documents, HubSpot contacts (server only) ---------- */
 
 const needServer = () => new Error('Disponible avec le serveur Imago (Business Central). / Available with the Imago server (Business Central).');
 const cu = (no: string) => `/bc/customers/${encodeURIComponent(no)}`;
@@ -217,9 +217,6 @@ export async function getDocument(no: string, type: DocType, docNo: string): Pro
   if (!API_MODE) throw needServer();
   return api<DocDetail>(`${cu(no)}/documents/${type}/${encodeURIComponent(docNo)}`);
 }
-/** URL of BC's PDF for the document, shown in the page or downloaded. */
-export const documentPdfUrl = (no: string, type: DocType, docNo: string, download = false) =>
-  `/api${cu(no)}/documents/${type}/${encodeURIComponent(docNo)}/pdf${download ? '?download=1' : ''}`;
 
 export async function hubspotContactsFor(no: string, domain: string, company: string): Promise<{ imported: boolean; rows: Lead[] }> {
   if (!API_MODE) throw needServer();

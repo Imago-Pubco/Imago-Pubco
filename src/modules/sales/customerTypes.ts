@@ -98,8 +98,6 @@ export interface ProbeResult {
 
 export type DocType = 'quotes' | 'orders' | 'invoices' | 'creditMemos' | 'shipments';
 export const DOC_TYPES: DocType[] = ['quotes', 'orders', 'invoices', 'creditMemos', 'shipments'];
-/** BC can produce a PDF for these (API v2.0 pdfDocument). */
-export const DOC_HAS_PDF: Record<DocType, boolean> = { quotes: true, orders: false, invoices: true, creditMemos: true, shipments: false };
 
 /** One sales document of the customer, as listed. */
 export interface DocRow {
@@ -123,7 +121,6 @@ export interface DocDetail {
   number: string;
   header: Rec;
   lines: Rec[];
-  hasPdf: boolean;
 }
 
 /** A contact kept in Imago for a BC customer (imported from HubSpot, a file or typed in). */
