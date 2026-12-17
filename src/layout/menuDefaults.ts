@@ -9,7 +9,8 @@ import type { L } from '@/i18n';
 export const DEFAULT_SECTIONS: { id: string; label: L | null; moduleIds: string[] }[] = [
   { id: 'admin', label: { fr: 'Administratif', en: 'Administrative' }, moduleIds: ['align', 'o365', 'rh'] },
   { id: 'accounting', label: { fr: 'Comptabilité', en: 'Accounting' }, moduleIds: ['accounting'] },
-  { id: 'production', label: { fr: 'Production', en: 'Production' }, moduleIds: ['sales', 'estimating', 'purchasing', 'workorders', 'shipping'] },
+  { id: 'sales', label: { fr: 'Ventes', en: 'Sales' }, moduleIds: ['sales'] },
+  { id: 'production', label: { fr: 'Production', en: 'Production' }, moduleIds: ['estimating', 'purchasing', 'workorders', 'shipping'] },
   { id: 'database', label: { fr: 'Base de données (temporaire)', en: 'Database (temporary)' }, moduleIds: ['database'] },
   { id: 'studio', label: { fr: 'Studio', en: 'Studio' }, moduleIds: ['tools.pm'] },
   { id: 'dev', label: { fr: 'Développement', en: 'Development' }, moduleIds: ['punchcard', 'bctest'] },
