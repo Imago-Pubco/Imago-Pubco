@@ -234,7 +234,7 @@ export function BcData() {
                 <SourceTag kind="bc" at={state.at} /> {state.environment} · {state.rows.length} {t('lignes', 'rows')}{matched.length < state.rows.length ? ` · ${matched.length} ${t('correspondent', 'match')}` : ''}{rows.length < matched.length ? ` · ${t('affichage', 'showing')} ${rows.length}` : ''} · {state.at.slice(0, 16).replace('T', ' ')} · {t('cliquez une ligne pour voir son contenu', 'click a row to see what is inside')}
               </p>
               {(state.notes ?? []).map((n) => <p key={n} className="bc-note">{n}</p>)}
-              <div className="table-wrap">
+              <div className="table-wrap bc-scroll">
                 <table className="table cm-tbl">
                   <thead>
                     <tr>

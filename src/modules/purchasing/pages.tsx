@@ -374,7 +374,7 @@ function BcOrders() {
       </div>
       <div className="card">
         {shown.length ? (
-          <div className="table-wrap">
+          <div className="table-wrap bc-scroll">
             <table className="table">
               <thead>
                 <tr>

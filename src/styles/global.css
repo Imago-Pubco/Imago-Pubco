@@ -262,6 +262,19 @@ textarea {
 .table-wrap {
   overflow-x: auto;
 }
+/* A long table scrolls inside its own frame: the horizontal scrollbar stays at the bottom of the screen, and the header stays on top. */
+.bc-scroll {
+  overflow: auto;
+  max-height: calc(100vh - 420px);
+  min-height: 260px;
+}
+.bc-scroll > .table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--bg-elev, var(--bg, #fff));
+  box-shadow: 0 1px 0 var(--border);
+}
 .table {
   width: 100%;
   border-collapse: collapse;

@@ -142,7 +142,7 @@ export function BcItemsTab() {
             <p className="small muted" style={{ margin: '6px 0 0' }}>{err}</p>
           </div>
         ) : rows.length ? (
-          <div className="table-wrap">
+          <div className="table-wrap bc-scroll">
             <table className="table sl-table">
               <thead>
                 <tr>

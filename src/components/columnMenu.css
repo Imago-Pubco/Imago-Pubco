@@ -22,3 +22,4 @@
 .cm-th.is-on, .cm-th.is-on svg { color: var(--accent); }
 .num .cm-th { justify-content: flex-end; text-align: right; }
 .cm-tbl th:not(:has(button)) { padding: 10px 12px; }
+.cm-tbl td { padding: 8px 10px; }
