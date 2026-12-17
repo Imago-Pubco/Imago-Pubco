@@ -6,14 +6,22 @@ import { useI18n } from '@/i18n';
 import { Page } from '@/components/Page';
 import { Empty, PageHeader } from '@/components/ui';
 import { CustomerDocs, type DocTarget } from '../components/CustomerDocs';
-import { getOverview } from '../orders';
-import type { OrdersOverview, OrderState, OverviewOrder } from '../orderTypes';
+import { getHistory, getOverview } from '../orders';
+import type { OrdersHistory, OrdersOverview, OrderState, OverviewOrder } from '../orderTypes';
 
 /**
  * Ventes → Commandes: the Business Central sales orders (READ ONLY). Tiles with the totals (in progress, shipped not
  * invoiced, shipped and invoiced this month) that open those orders; views; the invoices linked to each order; sorting by
  * column; right-click on a value to keep or leave out the orders that have it. Everything works on one read of BC.
+ * Period: the open orders (default), or every order of the last 1 to 5 years — the open ones placed in the period plus
+ * the ones already fully invoiced, rebuilt from their invoices.
  */
+
+/** 0 = the open orders; 1 to 5 = years. */
+type Period = 0 | 1 | 2 | 3 | 4 | 5;
+const PERIODS: Period[] = [0, 1, 2, 3, 4, 5];
+/** The date shown and sorted: the order date, or for an order BC no longer has, the date of its first invoice. */
+const dateOf = (o: OverviewOrder) => o.orderDate || o.invoices.map((i) => i.date).filter(Boolean).sort()[0] || '';
 
 type View = 'all' | 'inProgress' | 'toInvoice' | 'invoicedMonth';
 type SortKey = 'number' | 'orderDate' | 'customerName' | 'salesperson' | 'state' | 'total';
@@ -42,6 +50,10 @@ export function Orders() {
   const [limit, setLimit] = useState(200);
   const [menu, setMenu] = useState<{ x: number; y: number; field: FieldKey; value: string; label: string } | null>(null);
   const [doc, setDoc] = useState<DocTarget & { customer: string } | null>(null);
+  const [period, setPeriod] = useState<Period>(() => (Number(sessionStorage.getItem('imago:orders:period')) || 0) as Period);
+  const [hist, setHist] = useState<Partial<Record<Period, OrdersHistory>>>({});
+  const [histErr, setHistErr] = useState('');
+  const [histLoading, setHistLoading] = useState(false);
 
   const load = (fresh = false) => {
     setLoading(true);
@@ -49,7 +61,31 @@ export function Orders() {
     getOverview(fresh).then(setData, (e: Error) => setErr(e.message)).finally(() => setLoading(false));
   };
   useEffect(() => load(), []);
-  useEffect(() => setLimit(200), [view, q, rules, sort]);
+  const loadHistory = (p: Period, fresh = false) => {
+    if (!p) return;
+    setHistLoading(true);
+    setHistErr('');
+    getHistory(p, fresh).then((h) => setHist((x) => ({ ...x, [p]: h })), (e: Error) => setHistErr(e.message)).finally(() => setHistLoading(false));
+  };
+  useEffect(() => {
+    sessionStorage.setItem('imago:orders:period', String(period));
+    if (period && !hist[period]) loadHistory(period);
+  }, [period]);
+  const refresh = () => { load(true); if (period) { setHist({}); loadHistory(period, true); } };
+  const pLabel = (p: Period) => (p === 0 ? t('Ouvertes', 'Open') : p === 1 ? t('1 an', '1 year') : t(`${p} ans`, `${p} years`));
+
+  /** The orders of the period: open orders placed in it, plus the orders fully invoiced in it (BC no longer has them). */
+  const scope = useMemo(() => {
+    const h = period ? hist[period] : undefined;
+    if (!data || !h) return null;
+    const openIn = data.orders.filter((o) => !o.orderDate || o.orderDate >= h.since);
+    const openNums = new Set(data.orders.map((o) => o.number));
+    const closed = h.orders.filter((o) => !openNums.has(o.number));
+    const invoicedOpen = openIn.filter((o) => o.invoices.some((i) => i.date >= h.since));
+    return { since: h.since, truncated: h.truncated, openIn, closed, all: [...openIn, ...closed], invoiced: [...closed, ...invoicedOpen], invoicedAmount: closed.reduce((s, o) => s + o.total, 0) + invoicedOpen.reduce((s, o) => s + o.invoices.filter((i) => i.date >= h.since).reduce((a, i) => a + i.total, 0), 0) };
+  }, [data, hist, period]);
+  const waitingHistory = period > 0 && !scope;
+  useEffect(() => setLimit(200), [view, q, rules, sort, period]);
 
   const stateLabel = (o: OverviewOrder) =>
     o.state === 'invoiced' ? t('Facturée', 'Invoiced')
@@ -57,7 +93,7 @@ export function Orders() {
       : isLate(o) ? t('En retard', 'Late')
       : o.state === 'partial' ? t('Livrée en partie', 'Partly shipped')
       : t('À livrer', 'To ship');
-  const fieldValue = (o: OverviewOrder, f: FieldKey) => (f === 'state' ? stateLabel(o) : o[f] || '—');
+  const fieldValue = (o: OverviewOrder, f: FieldKey) => (f === 'state' ? stateLabel(o) : f === 'orderDate' ? dateOf(o) || '—' : o[f] || '—');
   const FIELD_LABEL: Record<FieldKey, string> = {
     customerName: t('Client', 'Customer'), salesperson: t('Représentant', 'Salesperson'), state: t('Livraison', 'Shipping'),
     orderDate: t('Date', 'Date'), requestedDeliveryDate: t('Livraison demandée', 'Requested delivery'), externalDocumentNumber: t('Bon de commande client', 'Customer PO'),
@@ -65,23 +101,25 @@ export function Orders() {
 
   // The tiles: counts and totals before tax.
   const tiles = useMemo(() => {
-    const orders = data?.orders ?? [];
+    const orders = scope ? scope.openIn : data?.orders ?? [];
     const prog = orders.filter(inProgress);
     const toInv = orders.filter(toInvoice);
-    const month = data?.invoicedThisMonth ?? [];
+    const month = scope ? scope.invoiced : data?.invoicedThisMonth ?? [];
+    const all = scope ? scope.all : orders;
     return {
       inProgress: { n: prog.length, amount: prog.reduce((s, o) => s + o.total, 0) },
       toInvoice: { n: toInv.length, amount: toInv.reduce((s, o) => s + o.shippedNotInvoiced, 0) },
-      invoicedMonth: { n: month.length, amount: month.reduce((s, o) => s + o.total, 0) },
-      all: { n: orders.length, amount: orders.reduce((s, o) => s + o.total, 0) },
+      invoicedMonth: { n: month.length, amount: scope ? scope.invoicedAmount : month.reduce((s, o) => s + o.total, 0) },
+      all: { n: all.length, amount: all.reduce((s, o) => s + o.total, 0) },
     };
-  }, [data]);
+  }, [data, scope]);
 
   const rows = useMemo(() => {
-    const base = !data ? [] : view === 'invoicedMonth' ? data.invoicedThisMonth
-      : view === 'inProgress' ? data.orders.filter(inProgress)
-      : view === 'toInvoice' ? data.orders.filter(toInvoice)
-      : data.orders;
+    const open = scope ? scope.openIn : data?.orders ?? [];
+    const base = !data || waitingHistory ? [] : view === 'invoicedMonth' ? (scope ? scope.invoiced : data.invoicedThisMonth)
+      : view === 'inProgress' ? open.filter(inProgress)
+      : view === 'toInvoice' ? open.filter(toInvoice)
+      : scope ? scope.all : data.orders;
     const words = norm(q).split(/\s+/).filter(Boolean);
     const out = base.filter((o) => {
       if (words.length) {
@@ -95,10 +133,11 @@ export function Orders() {
     const cmp = (a: OverviewOrder, b: OverviewOrder) => {
       if (sort.key === 'total') return a.total - b.total;
       if (sort.key === 'state') return rank(a) - rank(b) || (a.requestedDeliveryDate || '9999').localeCompare(b.requestedDeliveryDate || '9999');
+      if (sort.key === 'orderDate') return dateOf(a).localeCompare(dateOf(b));
       return (a[sort.key] || '').localeCompare(b[sort.key] || '', undefined, { numeric: true, sensitivity: 'base' });
     };
     return [...out].sort((a, b) => cmp(a, b) * sort.dir || b.number.localeCompare(a.number, undefined, { numeric: true }));
-  }, [data, view, q, rules, sort, t]);
+  }, [data, scope, waitingHistory, view, q, rules, sort, t]);
 
   const toggleSort = (key: SortKey) => setSort((s) => (s.key === key ? { key, dir: s.dir === 1 ? -1 : 1 } : { key, dir: key === 'orderDate' || key === 'total' ? -1 : 1 }));
   const th = (key: SortKey, label: string, num = false) => (
@@ -139,24 +178,41 @@ export function Orders() {
         title={t('Commandes', 'Orders')}
         subtitle={t('Commandes client de Business Central, avec leurs lignes, livraisons et factures', 'Business Central sales orders, with their lines, shipments and invoices')}
         actions={
-          <button className="btn btn-sm" disabled={loading} onClick={() => load(true)} title={t('Relire Business Central', 'Read Business Central again')}>
-            <RefreshCw size={14} aria-hidden="true" className={loading ? 'spin' : ''} /> {t('Actualiser', 'Refresh')}
+          <button className="btn btn-sm" disabled={loading || histLoading} onClick={refresh} title={t('Relire Business Central', 'Read Business Central again')}>
+            <RefreshCw size={14} aria-hidden="true" className={loading || histLoading ? 'spin' : ''} /> {t('Actualiser', 'Refresh')}
           </button>
         }
       />
 
-      {data && (
+      <div className="cd-filters or-period" role="group" aria-label={t('Période', 'Period')}>
+        <span className="small muted">{t('Période', 'Period')}</span>
+        <div className="cd-seg">
+          {PERIODS.map((p) => (
+            <button key={p} type="button" className={p === period ? 'on' : ''} aria-pressed={p === period} onClick={() => setPeriod(p)}>{pLabel(p)}</button>
+          ))}
+        </div>
+        <span className="small faint">
+          {period === 0 ? t('Les commandes encore ouvertes dans Business Central.', 'The orders still open in Business Central.')
+            : scope ? t(`Depuis le ${scope.since} : commandes ouvertes passées dans la période et commandes facturées au complet (refaites à partir de leurs factures).`, `Since ${scope.since}: open orders placed in the period and fully invoiced orders (rebuilt from their invoices).`)
+            : histErr ? '' : t('Lecture des factures dans Business Central…', 'Reading the invoices from Business Central…')}
+        </span>
+      </div>
+      {histErr && period > 0 && <p className="small cu-warn" role="alert">{t('Historique non lu dans Business Central', 'History not read from Business Central')} : {histErr}</p>}
+
+      {data && !waitingHistory && (
         <div className="cd-kpis or-kpis">
           {tile('inProgress', t('Commandes en cours', 'Orders in progress'), tiles.inProgress.n, tiles.inProgress.amount, t('valeur des commandes, avant taxes', 'order value, before tax'))}
           {tile('toInvoice', t('Livrées non facturées', 'Shipped, not invoiced'), tiles.toInvoice.n, tiles.toInvoice.amount, t('montant livré à facturer', 'shipped amount to invoice'), tiles.toInvoice.n ? 'cd-kpi-bad' : '')}
-          {tile('invoicedMonth', t('Livrées et facturées ce mois-ci', 'Shipped and invoiced this month'), tiles.invoicedMonth.n, tiles.invoicedMonth.amount, t('factures du mois, avant taxes', 'this month’s invoices, before tax'))}
-          {tile('all', t('Toutes les commandes ouvertes', 'All open orders'), tiles.all.n, tiles.all.amount, t('avant taxes', 'before tax'))}
+          {period
+            ? tile('invoicedMonth', `${t('Facturées', 'Invoiced')} · ${pLabel(period).toLowerCase()}`, tiles.invoicedMonth.n, tiles.invoicedMonth.amount, t('factures de la période, avant taxes', 'invoices of the period, before tax'))
+            : tile('invoicedMonth', t('Livrées et facturées ce mois-ci', 'Shipped and invoiced this month'), tiles.invoicedMonth.n, tiles.invoicedMonth.amount, t('factures du mois, avant taxes', 'this month’s invoices, before tax'))}
+          {tile('all', period ? `${t('Toutes les commandes', 'All orders')} · ${pLabel(period).toLowerCase()}` : t('Toutes les commandes ouvertes', 'All open orders'), tiles.all.n, tiles.all.amount, t('avant taxes', 'before tax'))}
         </div>
       )}
 
       <div className="sl-toolbar">
         <div className="cd-seg" role="group" aria-label={t('Vue', 'View')}>
-          {([['all', t('Toutes', 'All')], ['inProgress', t('En cours', 'In progress')], ['toInvoice', t('Livrées non facturées', 'Shipped, not invoiced')], ['invoicedMonth', t('Facturées ce mois-ci', 'Invoiced this month')]] as const).map(([v, label]) => (
+          {([['all', t('Toutes', 'All')], ['inProgress', t('En cours', 'In progress')], ['toInvoice', t('Livrées non facturées', 'Shipped, not invoiced')], ['invoicedMonth', period ? t('Facturées', 'Invoiced') : t('Facturées ce mois-ci', 'Invoiced this month')]] as const).map(([v, label]) => (
             <button key={v} type="button" className={view === v ? 'on' : ''} aria-pressed={view === v} onClick={() => setView(v)}>{label}</button>
           ))}
         </div>
@@ -188,11 +244,11 @@ export function Orders() {
             <strong>{t('Impossible de lire les commandes dans Business Central.', 'Could not read the orders from Business Central.')}</strong>
             <p className="small muted" style={{ margin: '6px 0 0' }}>{err}</p>
           </div>
-        ) : !data ? (
-          <div className="card-pad muted">{t('Chargement des commandes…', 'Loading the orders…')}</div>
+        ) : !data || (waitingHistory && !histErr) ? (
+          <div className="card-pad muted">{period ? t(`Chargement des commandes · ${pLabel(period).toLowerCase()}… (la première lecture peut prendre un moment)`, `Loading the orders · ${pLabel(period).toLowerCase()}… (the first read can take a moment)`) : t('Chargement des commandes…', 'Loading the orders…')}</div>
         ) : rows.length ? (
           <>
-            <p className="small muted or-hint">{t('Astuce : clic droit sur une valeur (client, représentant, livraison, date…) pour filtrer sur elle.', 'Tip: right-click a value (customer, salesperson, shipping, date…) to filter on it.')}{data.truncated ? ` ${t('Liste limitée aux 5 000 premières commandes.', 'List limited to the first 5,000 orders.')}` : ''}</p>
+            <p className="small muted or-hint">{t('Astuce : clic droit sur une valeur (client, représentant, livraison, date…) pour filtrer sur elle.', 'Tip: right-click a value (customer, salesperson, shipping, date…) to filter on it.')}{data.truncated ? ` ${t('Liste limitée aux 5 000 premières commandes.', 'List limited to the first 5,000 orders.')}` : ''}{scope?.truncated ? ` ${t('Historique limité aux 25 000 dernières factures.', 'History limited to the latest 25,000 invoices.')}` : ''}</p>
             <div className="table-wrap">
               <table className="table sl-table">
                 <thead>
@@ -216,7 +272,7 @@ export function Orders() {
                     return (
                       <tr key={`${o.state}-${o.number}`} className={clickable ? 'clickable' : ''} onClick={clickable ? () => nav(`/sales/orders/${encodeURIComponent(o.number)}`) : undefined}>
                         <td className="mono">{o.number}</td>
-                        <td className="nowrap" onContextMenu={ctx('orderDate', o)}>{o.orderDate || '—'}</td>
+                        <td className="nowrap" onContextMenu={ctx('orderDate', o)}>{o.orderDate || (dateOf(o) ? <span className="muted" title={t('Date de la première facture : la commande n’existe plus dans Business Central.', 'Date of the first invoice: the order no longer exists in Business Central.')}>{dateOf(o)}*</span> : '—')}</td>
                         <td onContextMenu={ctx('customerName', o)}>
                           <Link to={`/sales/customers/${encodeURIComponent(o.customerNumber)}`} onClick={(e) => e.stopPropagation()}>{o.customerName}</Link>
                           <div className="small muted mono">{o.customerNumber}</div>

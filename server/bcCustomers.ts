@@ -16,7 +16,7 @@
  */
 import { config } from './config.ts';
 import { HttpError, msFetch, type MsAuth } from './ms.ts';
-import type { InvoiceRef, OrderDetail, OrderLine, OrderRow, OrdersOverview, OverviewOrder } from '../src/modules/sales/orderTypes.ts';
+import type { InvoiceRef, OrderDetail, OrderLine, OrderRow, OrdersHistory, OrdersOverview, OverviewOrder } from '../src/modules/sales/orderTypes.ts';
 import { blockedValue, DOC_TYPES, INVOICE_MAX, INVOICE_YEARS, type CustomerCard, type CustomerRow, type DocDetail, type DocRow, type DocType, type InvoiceLite, type ProbeLine, type ProbeResult, type Rec, type Section, type SectionState } from '../src/modules/sales/customerTypes.ts';
 
 const SCOPE = 'https://api.businesscentral.dynamics.com/.default';
@@ -446,6 +446,52 @@ async function readOverview(): Promise<OrdersOverview> {
   }
 
   return { orders: open, invoicedThisMonth: [...month.values()], monthStart, loadedAt: new Date().toISOString(), environment: config.bc.environment, truncated: orders.truncated || invoices.truncated, warnings };
+}
+
+const HISTORY_MAX = 25_000;
+/** The widest history read so far (kept 10 minutes): a shorter period is cut from it without reading BC again. */
+let historyCache: { at: number; years: number; since: string; rows: Rec[]; truncated: boolean } | null = null;
+
+/** yyyy-mm-dd, the same day `years` years ago. */
+const yearsAgo = (years: number) => {
+  const d = new Date();
+  d.setFullYear(d.getFullYear() - years);
+  return d.toISOString().slice(0, 10);
+};
+
+/** Ventes → Commandes, period 1 to 5 years: every order invoiced in the period, one row per order, from its invoices. */
+export async function ordersHistory(years: number, fresh = false): Promise<OrdersHistory> {
+  assertCustomers();
+  const y = Math.min(5, Math.max(1, Math.round(years)));
+  const since = yearsAgo(y);
+  if (fresh || !historyCache || historyCache.years < y || Date.now() - historyCache.at > 600_000) {
+    const invSel = 'number,invoiceDate,orderNumber,customerNumber,customerName,salesperson,externalDocumentNumber,totalAmountExcludingTax,totalAmountIncludingTax,remainingAmount,status,currencyCode';
+    const r = await bcGetAll(`${apiRoot()}/salesInvoices?$select=${invSel}&$filter=${encodeURIComponent(`invoiceDate ge ${since} and orderNumber ne ''`)}&$orderby=invoiceDate desc`, HISTORY_MAX);
+    historyCache = { at: Date.now(), years: y, since, rows: r.rows, truncated: r.truncated };
+  }
+  const byOrder = new Map<string, OverviewOrder>();
+  // Oldest first, so the first invoice of each order gives its customer, PO and salesperson.
+  for (const i of [...historyCache.rows].reverse()) {
+    const date = t0(i.invoiceDate);
+    if (date < since) continue;
+    const k = t0(i.orderNumber);
+    const ref: InvoiceRef = { number: t0(i.number), date, total: n0(i.totalAmountExcludingTax), totalIncl: n0(i.totalAmountIncludingTax), remaining: n0(i.remainingAmount), status: t0(i.status) };
+    const cur = byOrder.get(k);
+    if (cur) {
+      cur.total += ref.total;
+      cur.totalIncl += ref.totalIncl;
+      cur.invoices.push(ref);
+      continue;
+    }
+    byOrder.set(k, {
+      number: k, orderDate: '', requestedDeliveryDate: '', customerNumber: t0(i.customerNumber), customerName: t0(i.customerName),
+      externalDocumentNumber: t0(i.externalDocumentNumber), salesperson: t0(i.salesperson), status: t0(i.status), fullyShipped: true,
+      total: ref.total, totalIncl: ref.totalIncl, currency: t0(i.currencyCode) || config.bc.localCurrency,
+      state: 'invoiced', shippedNotInvoiced: 0, toShipAmount: 0, invoices: [ref],
+    });
+  }
+  for (const o of byOrder.values()) { o.total = Math.round(o.total * 100) / 100; o.totalIncl = Math.round(o.totalIncl * 100) / 100; }
+  return { years: y, since, orders: [...byOrder.values()], loadedAt: new Date(historyCache.at).toISOString(), environment: config.bc.environment, truncated: historyCache.truncated };
 }
 
 /** One order with its lines, shipments and invoices. Each related read may fail on its own without hiding the order. */

@@ -78,6 +78,21 @@ export interface OverviewOrder extends OrderRow {
   invoices: InvoiceRef[];
 }
 
+/**
+ * Orders invoiced over the last 1 to 5 years, rebuilt from their invoices (BC deletes an order once it is fully shipped
+ * and invoiced, so the invoices are what is left of it). One row per order number, state 'invoiced'; orderDate is empty
+ * (the invoices do not carry it): the list shows the date of the first invoice instead.
+ */
+export interface OrdersHistory {
+  years: number;
+  /** yyyy-mm-dd: invoices from this day on. */
+  since: string;
+  orders: OverviewOrder[];
+  loadedAt: string;
+  environment: string;
+  truncated: boolean;
+}
+
 export interface OrdersOverview {
   /** Open sales orders (BC deletes an order once it is fully shipped and invoiced). */
   orders: OverviewOrder[];

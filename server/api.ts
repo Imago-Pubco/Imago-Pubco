@@ -1128,6 +1128,10 @@ export function apiRouter() {
     if (!ordersRead(me(req))) return forbid(res);
     res.json(await bcCustomers.ordersOverview(req.query.fresh === '1'));
   }));
+  r.get('/bc/sales-orders/history', wrap(async (req, res) => {
+    if (!ordersRead(me(req))) return forbid(res);
+    res.json(await bcCustomers.ordersHistory(Number(req.query.years) || 1, req.query.fresh === '1'));
+  }));
   r.get('/bc/sales-orders/:no', wrap(async (req, res) => {
     if (!ordersRead(me(req))) return forbid(res);
     const order = await bcCustomers.getOrder(String(req.params.no));
