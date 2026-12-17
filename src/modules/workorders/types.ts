@@ -114,7 +114,7 @@ export interface WorkOrder {
   /** Production docket (v2): the editable production file of this order; absent until it is first opened. */
   docket?: Docket;
   /** What people tick on the production file: operations printed / done and purchases ordered (keys come from the estimate). */
-  fileState?: { printed: string[]; done: string[]; ordered: string[]; /** Requisitions made from this file's purchases. */ requisitionIds?: string[] };
+  fileState?: { printed: string[]; done: string[]; ordered: string[]; /** The order people gave the operations (keys); empty = the estimate's order. */ opOrder?: string[]; /** Requisitions made from this file's purchases. */ requisitionIds?: string[] };
   /** Basic information of the production file: what people type next to what the estimate gives. */
   sheet?: FileSheet;
   /** Production notes, added one by one (the older single `notes` text stays as the first entry). */

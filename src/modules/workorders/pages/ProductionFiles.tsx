@@ -74,9 +74,9 @@ const GROUP_LABEL: Record<Exclude<GroupKey, ''>, [string, string]> = {
 };
 
 /** What the file shows for a project: the docket's own entries win over the order's. */
-const fileNo = (wo: WorkOrder) => wo.docket?.bcNo?.trim() || wo.no;
-const fileTitle = (wo: WorkOrder) => wo.docket?.title?.trim() || wo.project;
-const fileCustomer = (wo: WorkOrder) => wo.docket?.client?.trim() || wo.customer;
+export const fileNo = (wo: WorkOrder) => wo.docket?.bcNo?.trim() || wo.no;
+export const fileTitle = (wo: WorkOrder) => wo.docket?.title?.trim() || wo.project;
+export const fileCustomer = (wo: WorkOrder) => wo.docket?.client?.trim() || wo.customer;
 const orderDay = (wo: WorkOrder) => (wo.createdAt || '').slice(0, 10);
 
 export function loadFavs(userId: string): Set<string> {

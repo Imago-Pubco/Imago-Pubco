@@ -737,3 +737,87 @@
 .fl-reqlink:hover { text-decoration: underline; }
 .fl-reqadd { white-space: nowrap; }
 .fl-reqadd:disabled { opacity: .45; cursor: not-allowed; }
+
+/* ---------- Follow-up list (FollowUp.tsx) ---------- */
+.fu-bar { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.fu-left { display: grid; gap: 8px; }
+.fu-actions { display: flex; align-items: center; gap: 10px; }
+.fu-search { position: relative; display: flex; align-items: center; width: min(320px, 100%); }
+.fu-search > svg { position: absolute; left: 12px; color: var(--text-3); pointer-events: none; }
+.fu-search .input { width: 100%; padding-left: 34px; padding-right: 32px; border-radius: 999px; }
+.fu-clear { position: absolute; right: 8px; display: inline-grid; place-items: center; width: 22px; height: 22px; border: 0; border-radius: 50%; background: transparent; color: var(--text-3); cursor: pointer; }
+.fu-clear:hover { background: var(--accent-soft); color: var(--text); }
+.fu-filter-wrap { position: relative; }
+.fu-on { border-color: #3f6c9e; color: #3f6c9e; }
+.fu-panel { position: absolute; right: 0; top: calc(100% + 6px); z-index: 40; display: grid; gap: 12px; width: min(340px, 90vw); padding: 14px; background: var(--bg-elev); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow); }
+.fu-set { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; margin: 0; padding: 0; border: 0; }
+.fu-set legend { padding: 0; margin-bottom: 4px; font-size: 12px; font-weight: 600; color: var(--text-2); }
+.fu-dates { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.fu-panel-foot { display: flex; justify-content: space-between; gap: 8px; }
+.fu-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.fu-table th { text-align: left; padding: 10px 12px; font-size: 12px; font-weight: 600; color: var(--text-2); background: var(--bg-elev); border-bottom: 2px solid var(--border-strong, var(--border)); white-space: nowrap; }
+.fu-table td { padding: 9px 12px; border-bottom: 1px solid var(--border); border-right: 1px solid var(--border); vertical-align: middle; }
+.fu-table td:last-child { border-right: 0; }
+.fu-group td { padding: 9px 12px; font-weight: 700; background: rgba(63, 108, 158, .12); border-right: 0; color: var(--text); }
+.fu-no { font-weight: 700; color: #3f6c9e; text-decoration: none; }
+.fu-no:hover { text-decoration: underline; }
+.fu-late { color: #c0392b; font-variant-numeric: tabular-nums; }
+.fu-table td:nth-child(5) { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fu-edit { width: 44px; text-align: center; }
+.fu-edit .btn { color: #3f6c9e; }
+.fu-pager { display: flex; justify-content: flex-end; align-items: center; gap: 4px; margin-top: 14px; }
+.fu-pager button { display: inline-grid; place-items: center; min-width: 34px; height: 34px; padding: 0 8px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--text); font: inherit; cursor: pointer; }
+.fu-pager button:hover:not(:disabled) { background: var(--accent-soft); }
+.fu-pager button:disabled { opacity: .35; cursor: not-allowed; }
+.fu-pager .is-cur { background: #3f6c9e; color: #fff; border-color: #3f6c9e; }
+
+/* ---------- Steps window of the follow-up list (StepsPopover.tsx) ---------- */
+.sp-pop { position: fixed; z-index: 90; display: flex; flex-direction: column; background: var(--bg-elev); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 12px 36px rgba(0, 0, 0, .28); overflow: hidden; }
+.sp-head { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-bottom: 3px solid #3f6c9e; }
+.sp-head strong { color: #3f6c9e; font-size: 15px; }
+.sp-open { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: #3f6c9e; text-decoration: none; }
+.sp-open:hover { text-decoration: underline; }
+.sp-x { display: inline-grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 50%; background: transparent; color: #3f6c9e; cursor: pointer; }
+.sp-x:hover { background: var(--accent-soft); }
+.sp-table { display: flex; flex-direction: column; min-height: 0; padding: 0 14px; }
+.sp-row { display: grid; grid-template-columns: minmax(0, 1fr) 84px 76px 34px; align-items: center; gap: 0; border-bottom: 1px solid var(--border); }
+.sp-row > span { padding: 8px 10px; }
+.sp-row .n { text-align: center; font-variant-numeric: tabular-nums; border-left: 1px solid var(--border); }
+.sp-row .c { display: grid; place-items: center; }
+.sp-th { font-size: 12px; color: var(--text-2); border-bottom: 2px solid #3f6c9e; }
+.sp-th .n { border-left: 0; }
+.sp-body { overflow-y: auto; min-height: 0; }
+.sp-label { font-size: 13px; }
+.sp-row.is-done .sp-label { color: var(--text-2); }
+.sp-row.is-over { box-shadow: inset 0 2px 0 #3f6c9e; }
+.sp-grip { display: inline-grid; place-items: center; width: 26px; height: 26px; border: 0; border-radius: 6px; background: transparent; color: #3f6c9e; cursor: grab; }
+.sp-grip:hover, .sp-grip:focus-visible { background: var(--accent-soft); outline: none; }
+.sp-grip:active { cursor: grabbing; }
+.sp-totals { display: grid; justify-content: end; gap: 2px; padding: 12px 18px 14px; text-align: right; font-size: 14px; }
+.sp-empty { padding: 18px; margin: 0; }
+
+/* ---------- Progress bar (FileProgress.tsx) ---------- */
+.fp { display: grid; grid-template-columns: minmax(60px, 1fr) auto; align-items: center; gap: 2px 8px; min-width: 150px; }
+.fp-track { height: 8px; border-radius: 999px; background: rgba(63, 108, 158, .16); overflow: hidden; }
+.fp-fill { height: 100%; border-radius: 999px; background: #3f6c9e; transition: width .3s ease; }
+.fp.is-full .fp-fill { background: #2a7f55; }
+.fp.is-late .fp-fill { background: #c0392b; }
+.fp.is-late .fp-track { background: rgba(192, 57, 43, .16); }
+.fp-pct { font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; min-width: 38px; text-align: right; }
+.fp-label { grid-column: 1 / -1; font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.fu-progcell { min-width: 170px; }
+.sp-prog { padding: 10px 14px 4px; }
+
+/* ---------- Header filters of the follow-up list ---------- */
+.fu-table th { padding: 0; }
+.fu-th { display: inline-flex; align-items: center; gap: 6px; width: 100%; padding: 10px 12px; border: 0; background: transparent; color: inherit; font: inherit; font-weight: 600; text-align: left; cursor: pointer; white-space: nowrap; }
+.fu-th:hover { color: var(--text); background: var(--accent-soft); }
+.fu-th svg { color: var(--text-3); flex: none; }
+.fu-th.is-on { color: #3f6c9e; }
+.fu-th.is-on svg { color: #3f6c9e; }
+
+.fu-none { padding: 22px 12px; text-align: center; color: var(--text-2); }
+.fu-link { border: 0; background: transparent; color: #3f6c9e; font: inherit; text-decoration: underline; cursor: pointer; padding: 0; }
+
+.fu-table td:first-child { white-space: nowrap; }
+.fu-no { white-space: nowrap; }

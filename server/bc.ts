@@ -404,9 +404,12 @@ const SOURCES: Record<BcKind, { path: string; order?: string; map: (r: Raw) => B
 export async function listBcData(kind: BcKind, opts: { category?: string; max?: number } = {}): Promise<BcRow[]> {
   assertBc();
   const src = SOURCES[kind];
-  const filter = kind === 'items' && opts.category ? `&$filter=${encodeURIComponent(`itemCategoryCode eq ${lit(opts.category)}`)}` : '';
-  const order = src.order ? `&$orderby=${encodeURIComponent(src.order)}` : '';
-  const rows = await getAll<Raw>(`${company()}/${src.path}?$top=500${order}${filter}`, opts.max ?? 5000);
+  const query = [
+    src.order ? `$orderby=${encodeURIComponent(src.order)}` : '',
+    kind === 'items' && opts.category ? `$filter=${encodeURIComponent(`itemCategoryCode eq ${lit(opts.category)}`)}` : '',
+  ].filter(Boolean).join('&');
+  // No $top: with one, BC stops at that many rows and sends no next link, so a list longer than it would be cut. BC pages by itself and getAll follows the links.
+  const rows = await getAll<Raw>(`${company()}/${src.path}${query ? `?${query}` : ''}`, opts.max ?? 20000);
   return rows.map((r) => ({ ...src.map(r), currency: currency(s(r.currencyCode)) }));
 }
 

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { accentVars } from '@/components/accentVars';
 import { ChevronDown, Search, Warehouse } from 'lucide-react';
 import { useAuth } from '@/auth/AuthContext';
 import { uid, useCollection } from '@/data/db';
@@ -144,7 +145,7 @@ export function MaterialPicker({
 
       {open && pos &&
         createPortal(
-          <div ref={popRef} className="mp-pop" style={{ left: pos.left, top: pos.top, bottom: pos.bottom, width: pos.width, maxHeight: pos.maxHeight }} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); btnRef.current?.focus(); } }}>
+          <div ref={popRef} className="mp-pop" style={{ ...accentVars(btnRef.current), left: pos.left, top: pos.top, bottom: pos.bottom, width: pos.width, maxHeight: pos.maxHeight }} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); btnRef.current?.focus(); } }}>
             <div className="mp-search">
               <Search size={15} aria-hidden="true" />
               <input autoFocus className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('Rechercher un matériau ou un article BC…', 'Search a material or a BC item…')} aria-label={t('Rechercher', 'Search')} />

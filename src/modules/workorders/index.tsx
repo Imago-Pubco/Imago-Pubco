@@ -1,9 +1,10 @@
 import { Route, Routes } from 'react-router-dom';
-import { CalendarRange, ClipboardList, FolderOpen, Kanban, ListChecks } from 'lucide-react';
+import { CalendarRange, ClipboardList, ClipboardCheck, FolderOpen, Kanban, ListChecks } from 'lucide-react';
 import type { ModuleDef } from '../types';
 import { Board } from './pages/Board';
 import { WorkOrderList } from './pages/WorkOrderList';
 import { ProductionFiles } from './pages/ProductionFiles';
+import { FollowUp } from './pages/FollowUp';
 import { DocketPage } from './pages/DocketPage';
 import { FilePage } from './pages/FilePage';
 import { Planning } from './pages/Planning';
@@ -18,6 +19,7 @@ function WorkOrdersRoutes() {
       <Route path="dossier" element={<ProductionFiles />} />
       <Route path="dossier/:id" element={<FilePage />} />
       <Route path="dossier/:id/docket" element={<DocketPage />} />
+      <Route path="suivi" element={<FollowUp />} />
       <Route path="planning" element={<Planning />} />
       <Route path="list" element={<WorkOrderList />} />
       <Route path=":id" element={<WorkOrderDetail />} />
@@ -47,6 +49,7 @@ export const workOrdersModule: ModuleDef = {
   ],
   nav: [
     { path: 'dossier', label: { fr: 'Dossier de production', en: 'Production file' }, icon: FolderOpen },
+    { path: 'suivi', label: { fr: 'Liste de suivi', en: 'Follow-up list' }, icon: ClipboardCheck },
     { path: '', label: { fr: 'Tableau', en: 'Board' }, icon: Kanban },
     { path: 'planning', label: { fr: 'Planification', en: 'Planning' }, icon: CalendarRange },
     { path: 'list', label: { fr: 'Liste', en: 'List' }, icon: ListChecks },

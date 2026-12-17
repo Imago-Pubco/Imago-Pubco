@@ -11,7 +11,7 @@ import { nextReqNo, purchaseOrders, requisitions, type Requisition } from '@/mod
 import { useManagers, useUsers, WoStatusBadge } from '../ui';
 import { changeWorkOrder, changeWorkOrderEstimate, workOrders } from '../stores';
 import { newDocket } from '../docket';
-import { hhmm, itemOfOrder, type EstimateFile, type FileItem, type Party } from '../fromEstimate';
+import { hhmm, itemOfOrder, orderOps, type EstimateFile, type FileItem, type Party } from '../fromEstimate';
 import { useEstimateFile } from '../useEstimateFile';
 import { favKey, loadFavs } from './ProductionFiles';
 import type { FileSheet, WorkOrder } from '../types';
@@ -860,7 +860,7 @@ function DetailsTab({ file, item, setItemId, state, flip, canWork, wo, reqIds, c
             </div>
             <div className="fl-opsbody">
               {item.ops.length ? (
-                item.ops.map((o) => (
+                orderOps(item.ops, state.opOrder).map((o) => (
                   <div key={o.key} className="fl-oprow">
                     <div className="fl-opname">
                       <b>{o.group}</b>

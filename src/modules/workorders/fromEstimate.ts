@@ -81,6 +81,51 @@ export interface FileContext {
   clients: EstClient[];
 }
 
+/** The operations in the order people gave them (keys); the ones not in that list keep the estimate's order, after. */
+export function orderOps<T extends { key: string }>(ops: T[], order?: string[]): T[] {
+  if (!order?.length) return ops;
+  const at = new Map(order.map((k, i) => [k, i]));
+  return ops
+    .map((o, i) => ({ o, i }))
+    .sort((a, b) => (at.has(a.o.key) ? at.get(a.o.key)! : order.length + a.i) - (at.has(b.o.key) ? at.get(b.o.key)! : order.length + b.i))
+    .map((x) => x.o);
+}
+
+/** One step of a production file as the follow-up list shows it. */
+export interface FileStep {
+  key: string;
+  label: string;
+  /** Planned hours, when known. */
+  hours?: number;
+  done: boolean;
+}
+
+/**
+ * The steps of a file: the operations of its estimate, in the order people gave them; a file with no estimate shows its tasks.
+ * `fromEstimate` tells which, because ticking a step is saved in a different place for each.
+ */
+export function stepsOf(wo: WorkOrder, file: EstimateFile | null | undefined): { steps: FileStep[]; fromEstimate: boolean } {
+  const item = file ? itemOfOrder(file, wo) : undefined;
+  if (item) {
+    const done = wo.fileState?.done ?? [];
+    return {
+      fromEstimate: true,
+      steps: orderOps(item.ops, wo.fileState?.opOrder).map((o) => ({ key: o.key, label: o.group && o.group !== 'Globale' ? `${o.label} - ${o.group}` : o.label, hours: o.hours, done: done.includes(o.key) })),
+    };
+  }
+  return { fromEstimate: false, steps: wo.tasks.map((x) => ({ key: x.id, label: x.title, done: x.status === 'done' })) };
+}
+
+/** How far a file is: by planned time when the steps have times, else by the number of steps done. */
+export function progressOf(steps: FileStep[]): { pct: number; doneH: number; totalH: number; done: number; total: number; byTime: boolean } {
+  const totalH = steps.reduce((s, x) => s + (x.hours ?? 0), 0);
+  const doneH = steps.filter((x) => x.done).reduce((s, x) => s + (x.hours ?? 0), 0);
+  const done = steps.filter((x) => x.done).length;
+  const byTime = totalH > 0;
+  const pct = byTime ? Math.round((doneH / totalH) * 100) : steps.length ? Math.round((done / steps.length) * 100) : 0;
+  return { pct, doneH, totalH, done, total: steps.length, byTime };
+}
+
 /** h:mm from hours (0:30, 5:35). */
 export function hhmm(hours: number): string {
   const m = Math.round(fin(hours) * 60);
