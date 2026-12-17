@@ -70,19 +70,28 @@ const toRow = (c: RawCustomer): CustomerRow => ({
   blocked: c.blocked ?? '',
 });
 
-/** Search by number (starts with) or name (contains). */
 /**
- * Business Central's OData filters match letter case exactly, so "royal" would miss "Royal Canadian Mint". The search
- * sends the text as typed, in lower case, in upper case and with each word capitalised.
+ * Search by number (starts with) or name (contains). Business Central's filters match letter case exactly, so "royal"
+ * would miss "Royal Canadian Mint": the text is tried as typed, in lower case, in upper case and with each word
+ * capitalised. BC's page web services refuse "or" between two different fields ("The 'OR' operator is not supported on
+ * distinct fields"), so each clause is its own request, run in parallel, and the results are merged.
  */
 function caseVariants(s: string): string[] {
   const title = s.toLowerCase().replace(/(^|[\s\-'’.(])(\p{L})/gu, (_, sep: string, ch: string) => sep + ch.toUpperCase());
   return [...new Set([s, s.toLowerCase(), s.toUpperCase(), title])];
 }
-const anyCase = (s: string, field: string, numberField: string) =>
-  caseVariants(s)
-    .flatMap((v) => [`startswith(${numberField},${lit(v)})`, `contains(${field},${lit(v)})`])
-    .join(' or ');
+const searchClauses = (s: string, field: string, numberField: string) =>
+  caseVariants(s).flatMap((v) => [`startswith(${numberField},${lit(v)})`, `contains(${field},${lit(v)})`]);
+
+/** Runs one request per clause, then merges: no duplicates, ordered by number, then the page asked for. */
+async function searchMerged<T>(s: string, field: string, numberField: string, skip: number, top: number, get: (filter: string, top: number) => Promise<T[]>, key: (r: T) => string): Promise<{ rows: T[]; hasMore: boolean }> {
+  const want = Math.min(skip + top + 1, 1000);
+  const lists = await Promise.all(searchClauses(s, field, numberField).map((c) => get(c, want)));
+  const byKey = new Map<string, T>();
+  for (const r of lists.flat()) if (!byKey.has(key(r))) byKey.set(key(r), r);
+  const all = [...byKey.values()].sort((a, b) => key(a).localeCompare(key(b), undefined, { numeric: true }));
+  return { rows: all.slice(skip, skip + top), hasMore: all.length > skip + top };
+}
 
 export async function listCustomers(q: string, skip: number, top: number): Promise<{ rows: CustomerRow[]; hasMore: boolean }> {
   assertCustomers();
@@ -90,22 +99,26 @@ export async function listCustomers(q: string, skip: number, top: number): Promi
   if (svc) {
     // Same columns as the Customer List page in BC.
     const s = q.trim();
-    const f = s ? `&$filter=${encodeURIComponent(anyCase(s, 'Name', 'No'))}` : '';
-    const r = await bcGet<{ value: Rec[] }>(`${await odataRoot()}/${encodeURIComponent(svc)}?$orderby=No&$top=${top + 1}&$skip=${skip}${f}`);
+    const root = `${await odataRoot()}/${encodeURIComponent(svc)}`;
+    const page = s
+      ? await searchMerged<Rec>(s, 'Name', 'No', skip, top, async (filter, n) => (await bcGet<{ value: Rec[] }>(`${root}?$orderby=No&$top=${n}&$filter=${encodeURIComponent(filter)}`)).value, (c) => String(c.No ?? ''))
+      : await (async () => { const v = (await bcGet<{ value: Rec[] }>(`${root}?$orderby=No&$top=${top + 1}&$skip=${skip}`)).value; return { rows: v.slice(0, top), hasMore: v.length > top }; })();
     const num = (v: unknown) => (typeof v === 'number' ? v : null);
     const text = (v: unknown) => (typeof v === 'string' ? v : '');
-    const rows = r.value.slice(0, top).map((c): CustomerRow => ({
+    const rows = page.rows.map((c): CustomerRow => ({
       id: text(c.No), number: text(c.No), name: text(c.Name), city: text(c.City), province: text(c.County), country: text(c.Country_Region_Code),
       phone: text(c.Phone_No), email: text(c.E_Mail), currency: text(c.Currency_Code) || config.bc.localCurrency, blocked: text(c.Blocked).replace(/^_blank_$/, ''),
       balanceDue: num(c.Balance_LCY), responsibilityCenter: text(c.Responsibility_Center), locationCode: text(c.Location_Code), contact: text(c.Contact),
       overdue: num(c.Balance_Due_LCY), sales: num(c.Sales_LCY), payments: num(c.Payments_LCY),
     }));
-    return { rows, hasMore: r.value.length > top };
+    return { rows, hasMore: page.hasMore };
   }
-  const params = [`$orderby=number`,`$top=${top + 1}`, `$skip=${skip}`];
   const s = q.trim();
-  if (s) params.push(`$filter=${encodeURIComponent(anyCase(s, 'displayName', 'number'))}`);
-  const r = await bcGet<{ value: RawCustomer[] }>(`${apiRoot()}/customers?${params.join('&')}`);
+  if (s) {
+    const page = await searchMerged<RawCustomer>(s, 'displayName', 'number', skip, top, async (filter, n) => (await bcGet<{ value: RawCustomer[] }>(`${apiRoot()}/customers?$orderby=number&$top=${n}&$filter=${encodeURIComponent(filter)}`)).value, (c) => c.number);
+    return { rows: page.rows.map(toRow), hasMore: page.hasMore };
+  }
+  const r = await bcGet<{ value: RawCustomer[] }>(`${apiRoot()}/customers?$orderby=number&$top=${top + 1}&$skip=${skip}`);
   return { rows: r.value.slice(0, top).map(toRow), hasMore: r.value.length > top };
 }
 
