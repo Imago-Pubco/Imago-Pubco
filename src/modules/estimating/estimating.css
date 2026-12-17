@@ -1116,3 +1116,12 @@ textarea.qh-input { height: auto; padding: 8px 10px; resize: vertical; line-heig
 .pq-plus:disabled, .prod-card .qs2-add:disabled { opacity: .4; cursor: not-allowed; }
 
 .prod-note { margin-top: 6px; padding: 7px 10px; border-radius: 8px; background: var(--bg-hover, rgba(127,127,127,.08)); color: var(--text-3); font-size: 12px; line-height: 1.4; }
+
+/* ---- reorder operations / packaging by dragging ---- */
+.prod-grip { display: inline-grid; place-items: center; width: 20px; height: 28px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--text-3); cursor: grab; }
+.prod-grip:hover, .prod-grip:focus-visible { color: #da291c; background: rgba(218, 41, 28, .1); outline: none; }
+.prod-grip:active { cursor: grabbing; }
+.prod-row[draggable="true"] { cursor: default; }
+.prod-dragging { opacity: .4; }
+.prod-over-above { box-shadow: inset 0 3px 0 #da291c; }
+.prod-over-below { box-shadow: inset 0 -3px 0 #da291c; }

@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Box, Copy, FilePenLine, Handshake, Layers, Plus, SlidersHorizontal, Trash2, Truck, X } from 'lucide-react';
+import { Box, Copy, FilePenLine, GripVertical, Handshake, Layers, Plus, SlidersHorizontal, Trash2, Truck, X } from 'lucide-react';
 import { uid, useCollection } from '@/data/db';
 import { useI18n } from '@/i18n';
 import { Modal } from '@/components/ui';
@@ -56,6 +56,78 @@ const num = (v: string) => (v === '' ? 0 : +v);
 
 /* ---------------------------------------------------------------- editors */
 
+/** Reordering of a list by drag and drop, or with the arrow keys on the row's handle. `shownIds` is the order on screen (a filtered list moves inside the whole one). */
+function useReorder<T extends { id: string }>(value: T[], onChange: (v: T[]) => void, shownIds: string[], editable: boolean) {
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [overId, setOverId] = useState<string | null>(null);
+  const move = (id: string, targetId: string) => {
+    const from = value.findIndex((x) => x.id === id);
+    const to = value.findIndex((x) => x.id === targetId);
+    if (from < 0 || to < 0 || from === to) return;
+    const next = [...value];
+    const [m] = next.splice(from, 1);
+    next.splice(to, 0, m);
+    onChange(next);
+  };
+  const nudge = (id: string, dir: -1 | 1) => {
+    const i = shownIds.indexOf(id);
+    const target = shownIds[i + dir];
+    if (i >= 0 && target) move(id, target);
+  };
+  /** Props for a row: dragging, the drop line (above or below, by direction) and the handle. */
+  const row = (id: string) => {
+    const from = dragId ? value.findIndex((x) => x.id === dragId) : -1;
+    const to = value.findIndex((x) => x.id === id);
+    const marked = editable && dragId && overId === id && dragId !== id;
+    return {
+      className: `${dragId === id ? 'prod-dragging' : ''} ${marked ? (from < to ? 'prod-over-below' : 'prod-over-above') : ''}`,
+      draggable: editable,
+      onDragStart: (e: React.DragEvent) => {
+        setDragId(id);
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', id);
+      },
+      onDragOver: (e: React.DragEvent) => {
+        if (!dragId) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+        if (overId !== id) setOverId(id);
+      },
+      onDrop: (e: React.DragEvent) => {
+        e.preventDefault();
+        if (dragId) move(dragId, id);
+        setDragId(null);
+        setOverId(null);
+      },
+      onDragEnd: () => {
+        setDragId(null);
+        setOverId(null);
+      },
+    };
+  };
+  const grip = (id: string, label: string) =>
+    editable ? (
+      <button
+        type="button"
+        className="prod-grip"
+        aria-label={label}
+        title={label}
+        onClick={(e) => e.stopPropagation()}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+            e.preventDefault();
+            nudge(id, e.key === 'ArrowUp' ? -1 : 1);
+            const btn = e.currentTarget;
+            requestAnimationFrame(() => btn.isConnected && btn.focus());
+          }
+        }}
+      >
+        <GripVertical size={16} />
+      </button>
+    ) : null;
+  return { row, grip };
+}
+
 /** The operations of a component or of the whole item, each with how much of it is used (hours, times per piece…). */
 export function OperationsEditor({ value, onChange, qty, editable = true, pickRequest = 0, hideAdd = false, onlyKind, emptyText }: { value: ItemOperation[]; onChange: (v: ItemOperation[]) => void; qty: number; editable?: boolean; /** Goes up by one each time the card header's Add button is pressed. */ pickRequest?: number; hideAdd?: boolean; /** Lists, and offers, one kind of operation only. */ onlyKind?: OpKind; emptyText?: string }) {
   const { t, fmtMoney } = useI18n();
@@ -67,13 +139,15 @@ export function OperationsEditor({ value, onChange, qty, editable = true, pickRe
   const patch = (id: string, p: Partial<ItemOperation>) => onChange(value.map((o) => (o.id === id ? { ...o, ...p } : o)));
   const editing = value.find((o) => o.id === editId);
   const shown = onlyKind ? value.filter((o) => o.kind === onlyKind) : value;
+  const reorder = useReorder(value, onChange, shown.map((o) => o.id), editable);
   return (
     <div>
       {shown.length === 0 && <div className="prod-empty">{emptyText ?? t('Aucune opération.', 'No operation.')}</div>}
       {shown.map((o) => {
         const hours = opHours(o, qty);
         return (
-          <div key={o.id} className="prod-row prod-lined" style={{ gridTemplateColumns: 'minmax(0,1fr) auto auto auto' }}>
+          <div key={o.id} {...reorder.row(o.id)} className={`prod-row prod-lined ${reorder.row(o.id).className}`} style={{ gridTemplateColumns: editable ? '20px minmax(0,1fr) auto auto auto' : 'minmax(0,1fr) auto auto auto' }}>
+            {reorder.grip(o.id, t('Glisser pour changer l’ordre (ou flèches haut / bas)', 'Drag to reorder (or up / down arrows)'))}
             <div
               className={editable ? 'prod-open' : undefined}
               role={editable ? 'button' : undefined}
@@ -125,11 +199,13 @@ export function PackagingEditor({ value, onChange, qty, editable = true, pickReq
   const [editId, setEditId] = useState<string | null>(null);
   const patch = (id: string, p: Partial<ItemPackaging>) => onChange(value.map((o) => (o.id === id ? { ...o, ...p } : o)));
   const editing = value.find((o) => o.id === editId);
+  const reorder = useReorder(value, onChange, value.map((o) => o.id), editable);
   return (
     <div>
       {value.length === 0 && <div className="prod-empty">{t('Aucun emballage.', 'No packaging.')}</div>}
       {value.map((p) => (
-        <div key={p.id} className="prod-row prod-lined" style={{ gridTemplateColumns: 'minmax(0,1fr) auto auto' }}>
+        <div key={p.id} {...reorder.row(p.id)} className={`prod-row prod-lined ${reorder.row(p.id).className}`} style={{ gridTemplateColumns: editable ? '20px minmax(0,1fr) auto auto' : 'minmax(0,1fr) auto auto' }}>
+          {reorder.grip(p.id, t('Glisser pour changer l’ordre (ou flèches haut / bas)', 'Drag to reorder (or up / down arrows)'))}
           <div
             className={editable ? 'prod-open' : undefined}
             role={editable ? 'button' : undefined}
