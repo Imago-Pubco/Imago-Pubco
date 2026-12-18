@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { AlertTriangle, CheckCircle2, TrendingDown, TrendingUp } from 'lucide-react';
+import { AlertTriangle, CalendarClock, CheckCircle2, Clock, Repeat, TrendingDown, TrendingUp } from 'lucide-react';
 import { useI18n } from '@/i18n';
 import { INVOICE_MAX, type CustomerCard, type DocType, type InvoiceLite } from '../customerTypes';
 import { CustomerDocs, invoiceRow, type DocTarget } from './CustomerDocs';
@@ -36,6 +36,26 @@ const colPath = (x: number, y: number, w: number, h: number, r = 4) => {
   const rr = Math.min(r, w / 2, h);
   return `M${x},${y + h} L${x},${y + rr} Q${x},${y} ${x + rr},${y} L${x + w - rr},${y} Q${x + w},${y} ${x + w},${y + rr} L${x + w},${y + h} Z`;
 };
+
+/** Donut: arcs with a small gap, the total in the middle. Colours come from the .cd variables. */
+function Donut({ parts, total, label }: { parts: { id: string; value: number; cls: string; name: string }[]; total: number; label: string }) {
+  const R = 52, C = 2 * Math.PI * R, GAP = 3;
+  let acc = 0;
+  return (
+    <svg viewBox="0 0 140 140" className="cd-donut" role="img" aria-label={label}>
+      <circle cx="70" cy="70" r={R} className="cd-donut-bg" />
+      {total > 0 && parts.filter((p) => p.value > 0).map((p) => {
+        const len = (p.value / total) * C;
+        const dash = Math.max(0, len - (parts.filter((x) => x.value > 0).length > 1 ? GAP : 0));
+        const el = <circle key={p.id} cx="70" cy="70" r={R} className={`cd-donut-arc ${p.cls}`} strokeDasharray={`${dash} ${C - dash}`} strokeDashoffset={-acc} transform="rotate(-90 70 70)"><title>{p.name}</title></circle>;
+        acc += len;
+        return el;
+      })}
+      <text x="70" y="68" textAnchor="middle" className="cd-donut-n">{total}</text>
+      <text x="70" y="86" textAnchor="middle" className="cd-tick">{label.split(' · ')[0]}</text>
+    </svg>
+  );
+}
 
 interface Props {
   /** Customer number, to load documents from BC. */
@@ -124,7 +144,24 @@ export function CustomerDashboard({ no, card, creditLimit, balance }: Props) {
       if (c) { c.total += i.total; c.count += 1; c.items.push(i); }
     }
     const yearTotal = (y: number) => (cells[y] ?? []).reduce((sum, c) => sum + c.total, 0);
-    return { thisYear, years, cells, yearTotal, today, months, sales, count, prev, buckets, receivable, overdue, overdueN, latest, inPeriod, open, late };
+
+    // Invoices of the period by state (paid / open and not due / late), by tax-included amount.
+    const split = { paid: { n: 0, amount: 0 }, open: { n: 0, amount: 0 }, late: { n: 0, amount: 0 } };
+    for (const i of live) {
+      if (parse(i.invoiceDate) < months[0].date) continue;
+      const isOpen = i.remaining > 0.005;
+      const k = !isOpen ? 'paid' : daysBetween(parse(i.dueDate), today) > 0 ? 'late' : 'open';
+      split[k].n += 1;
+      split[k].amount += i.totalIncl;
+    }
+    // What to collect next: open invoices by due date (late ones first).
+    const upcoming = open.map((i) => ({ i, days: daysBetween(today, parse(i.dueDate)) })).sort((a, b) => a.days - b.days).slice(0, 6);
+    // Rhythm of the account.
+    const dates = live.map((i) => i.invoiceDate.slice(0, 10)).sort();
+    const lastDate = dates.length ? dates[dates.length - 1] : null;
+    const sinceLast = lastDate ? daysBetween(parse(lastDate), today) : null;
+    const interval = dates.length > 1 ? daysBetween(parse(dates[0]), parse(lastDate as string)) / (dates.length - 1) : null;
+    return { thisYear, years, cells, yearTotal, today, months, sales, count, prev, buckets, receivable, overdue, overdueN, latest, inPeriod, open, late, split, upcoming, lastDate, sinceLast, interval };
   }, [all, period]);
 
   const peak = d.months.reduce((p, m, i) => (m.total > d.months[p].total ? i : p), 0);
@@ -228,6 +265,33 @@ export function CustomerDashboard({ no, card, creditLimit, balance }: Props) {
           </span>
         </button>
       </div>
+
+      {invoicesOk && d.lastDate && (
+        <ul className="cd-insights" aria-label={t('Repères du compte', 'Account highlights')}>
+          <li className={d.sinceLast !== null && d.sinceLast > Math.max(60, (d.interval ?? 0) * 2) ? 'warn' : ''}>
+            <Clock size={15} aria-hidden="true" />
+            <span>
+              {t('Dernière facture', 'Last invoice')} <strong>{d.sinceLast === 0 ? t('aujourd’hui', 'today') : t(`il y a ${d.sinceLast} j`, `${d.sinceLast} d ago`)}</strong> <span className="faint">({d.lastDate})</span>
+              {d.sinceLast !== null && d.sinceLast > Math.max(60, (d.interval ?? 0) * 2) && <> · {t('client à relancer ?', 'worth a follow-up?')}</>}
+            </span>
+          </li>
+          {d.interval !== null && (
+            <li>
+              <Repeat size={15} aria-hidden="true" />
+              <span>{t('Une facture tous les', 'One invoice every')} <strong>{fmtNum(d.interval, 0)} {t('jours', 'days')}</strong> {t('en moyenne', 'on average')}</span>
+            </li>
+          )}
+          {d.upcoming[0] && (
+            <li className={d.upcoming[0].days < 0 ? 'bad' : ''}>
+              <CalendarClock size={15} aria-hidden="true" />
+              <span>
+                {d.upcoming[0].days < 0 ? t('Plus ancienne échéance dépassée', 'Oldest overdue') : t('Prochaine échéance', 'Next due')}{' '}
+                <strong>{d.upcoming[0].i.dueDate.slice(0, 10)}</strong> · {money(d.upcoming[0].i.remaining)}
+              </span>
+            </li>
+          )}
+        </ul>
+      )}
 
       <div className="cd-grid">
         <div className="card card-pad cd-card cd-span-8">
@@ -468,6 +532,59 @@ export function CustomerDashboard({ no, card, creditLimit, balance }: Props) {
                 </tbody>
               </table>
             </div>
+          )}
+        </div>
+
+        <div className="card card-pad cd-card cd-span-4">
+          <h3>{t(`Factures · ${period} mois`, `Invoices · ${period} months`)}</h3>
+          {d.split.paid.n + d.split.open.n + d.split.late.n === 0 ? (
+            <p className="small muted" style={{ margin: 0 }}>—</p>
+          ) : (
+            <div className="cd-donut-wrap">
+              <Donut
+                total={d.split.paid.n + d.split.open.n + d.split.late.n}
+                label={t('factures · répartition par état', 'invoices · split by state')}
+                parts={[
+                  { id: 'paid', value: d.split.paid.n, cls: 'p-paid', name: t('Payées', 'Paid') },
+                  { id: 'open', value: d.split.open.n, cls: 'p-open', name: t('Ouvertes', 'Open') },
+                  { id: 'late', value: d.split.late.n, cls: 'p-late', name: t('En retard', 'Late') },
+                ]}
+              />
+              <ul className="cd-donut-l">
+                {([['paid', t('Payées', 'Paid')], ['open', t('Ouvertes, à échoir', 'Open, not due')], ['late', t('En retard', 'Late')]] as const).map(([k, label]) => (
+                  <li key={k}>
+                    <i className={`cd-dot p-${k}`} aria-hidden="true" />
+                    <span>{label}</span>
+                    <strong>{d.split[k].n}</strong>
+                    <span className="small muted">{money(d.split[k].amount)}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+
+        <div className="card card-pad cd-card cd-span-8">
+          <h3>{t('À encaisser : prochaines échéances', 'To collect: next due dates')}</h3>
+          {d.upcoming.length === 0 ? (
+            <p className="small cd-up" style={{ margin: 0 }}><CheckCircle2 size={14} aria-hidden="true" /> {t('Aucune facture ouverte.', 'No open invoice.')}</p>
+          ) : (
+            <ul className="cd-due">
+              {d.upcoming.map(({ i, days }) => {
+                const max = Math.max(...d.upcoming.map((u) => u.i.remaining), 1);
+                return (
+                  <li key={i.number} className={days < 0 ? 'late' : ''}>
+                    <span className="mono">{i.number}</span>
+                    <span className="cd-due-when">
+                      {days < 0 ? <><AlertTriangle size={13} aria-hidden="true" /> {-days} {t('j de retard', 'd late')}</> : days === 0 ? t('Échéance aujourd’hui', 'Due today') : t(`Dans ${days} j`, `In ${days} d`)}
+                      <span className="faint"> · {i.dueDate.slice(0, 10)}</span>
+                    </span>
+                    <span className="cd-track"><span className={days < 0 ? 'a-b61' : ''} style={{ width: `${(i.remaining / max) * 100}%`, minWidth: 3 }} /></span>
+                    <span className="cd-hv">{money(i.remaining)}</span>
+                  </li>
+                );
+              })}
+            </ul>
           )}
         </div>
       </div>

@@ -1009,3 +1009,29 @@
 .cd-total td { font-weight: 600; border-top: 1px solid var(--border-strong); }
 @media (prefers-reduced-motion: reduce) { .cd-ybar { transition: none; } }
 .or-period { margin-bottom: 12px; }
+
+@media (prefers-reduced-motion: reduce) { .cd-bar { transition: none; } }
+/* ---- customer dashboard: highlights, donut, next due dates ---- */
+.cd-insights { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.cd-insights li { display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 99px; background: var(--bg-elev); font-size: 13px; color: var(--text-2); }
+.cd-insights li strong { color: var(--text); }
+.cd-insights li.warn { border-color: var(--cd-warn); color: var(--cd-warn-t); }
+.cd-insights li.bad { border-color: var(--cd-crit); color: var(--cd-crit-t); }
+.cd-donut-wrap { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.cd-donut { width: 140px; height: 140px; flex: none; }
+.cd-donut-bg { fill: none; stroke: var(--bg-sunken); stroke-width: 18; }
+.cd-donut-arc { fill: none; stroke-width: 18; }
+.cd-donut-arc.p-paid, .cd-dot.p-paid { stroke: var(--cd-good); background: var(--cd-good); }
+.cd-donut-arc.p-open, .cd-dot.p-open { stroke: var(--cd-s1); background: var(--cd-s1); }
+.cd-donut-arc.p-late, .cd-dot.p-late { stroke: var(--cd-crit); background: var(--cd-crit); }
+.cd-donut-n { font-size: 26px; font-weight: 700; fill: var(--text); font-family: inherit; }
+.cd-donut-l { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; flex: 1; min-width: 150px; }
+.cd-donut-l li { display: grid; grid-template-columns: 10px 1fr auto; gap: 4px 8px; align-items: center; font-size: 13px; color: var(--text-2); }
+.cd-donut-l li .small { grid-column: 2 / -1; margin-top: -4px; }
+.cd-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.cd-due { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.cd-due li { display: grid; grid-template-columns: 110px minmax(150px, 1.2fr) 2fr auto; gap: 10px; align-items: center; font-size: 13px; }
+.cd-due-when { color: var(--text-2); display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.cd-due li.late .cd-due-when { color: var(--cd-crit-t); font-weight: 600; }
+.cd-due .a-b61 { background: var(--cd-crit); }
+@media (max-width: 700px) { .cd-due li { grid-template-columns: 1fr auto; } .cd-due .cd-track { grid-column: 1 / -1; } }
