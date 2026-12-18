@@ -1,5 +1,5 @@
-import { useMemo, useRef, useState } from 'react';
-import { BookmarkPlus, Pencil, Search } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { BookmarkPlus, Pencil, RefreshCw, Search } from 'lucide-react';
 import { useCollection } from '@/data/db';
 import { users } from '@/data/stores';
 import { useI18n } from '@/i18n';
@@ -7,6 +7,8 @@ import { Modal, useToast } from '@/components/ui';
 import { estClients } from '../stores';
 import type { EstClient, Estimate } from '../types';
 import { ClientForm, blankClient } from './ClientForm';
+import { ClientPicker } from './ClientPicker';
+import { importBcClient } from '../bcClients';
 
 /** What the client gives us. */
 export const SUPPLIED_MATERIAL: { key: string; fr: string; en: string }[] = [
@@ -36,24 +38,18 @@ export function ClientSection({ est, onChange, editable }: { est: Estimate; onCh
   const toast = useToast();
   const { rows: clients } = useCollection(estClients);
   const { rows: allUsers } = useCollection(users);
-  const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<EstClient | null>(null);
-  const blurTimer = useRef<number | undefined>(undefined);
+  const [refreshing, setRefreshing] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
 
   const q = est.customer.trim().toLowerCase();
   const saved = est.clientId ? clients.find((c) => c.id === est.clientId) : undefined;
-  const matches = useMemo(
-    () => (q ? clients.filter((c) => c.name.toLowerCase().includes(q)) : clients).sort((a, b) => a.name.localeCompare(b.name)).slice(0, 8),
-    [clients, q],
-  );
   const exact = clients.some((c) => c.name.toLowerCase() === q);
   const isNewName = !!q && !exact && !saved;
 
   const pick = (c: EstClient) => {
     const first = c.contacts[0];
-    onChange({ customer: c.name, clientId: c.id, contact: first?.name ?? '', email: first?.email ?? '' });
-    setOpen(false);
+    onChange({ customer: c.name, clientId: c.id, contact: first?.name ?? '', email: first?.email ?? c.email ?? '' });
   };
 
   const saveDraft = async () => {
@@ -72,6 +68,23 @@ export function ClientSection({ est, onChange, editable }: { est: Estimate; onCh
     toast(c.syncDynamics === 'pending' ? t('Client enregistré — synchronisation Dynamics 365 demandée', 'Client saved — Dynamics 365 sync requested') : t('Client enregistré', 'Client saved'));
   };
 
+  const billed = est.billToClientId ? clients.find((c) => c.id === est.billToClientId) : undefined;
+  const billedAddress = billed ? [billed.street, [billed.city, billed.province, billed.postalCode].filter(Boolean).join(' '), billed.country].filter(Boolean) : [];
+  /** Reads the BC card again: address, contacts and terms follow Business Central. */
+  const refreshFromBc = async () => {
+    if (!saved?.dynamicsNo || refreshing) return;
+    setRefreshing(true);
+    try {
+      const c = await importBcClient({ number: saved.dynamicsNo, name: saved.name }, clients);
+      const keep = c.contacts.find((x) => x.name === est.contact);
+      onChange({ customer: c.name, ...(keep ? {} : { contact: c.contacts[0]?.name ?? est.contact, email: c.contacts[0]?.email ?? est.email }) });
+      toast(t('Fiche mise à jour depuis Business Central', 'Card refreshed from Business Central'));
+    } catch {
+      toast(t('Business Central ne répond pas.', 'Business Central is not answering.'), 'err');
+    } finally {
+      setRefreshing(false);
+    }
+  };
   const contactOptions = saved?.contacts ?? [];
   const billSame = est.billToSame !== false;
   const address = saved ? [saved.street, [saved.city, saved.province, saved.postalCode].filter(Boolean).join(' '), saved.country].filter(Boolean) : [];
@@ -103,63 +116,54 @@ export function ClientSection({ est, onChange, editable }: { est: Estimate; onCh
                 ) : est.customer.trim() ? (
                   <span className="badge">{t('Client ponctuel', 'One-time client')}</span>
                 ) : null}
-                <button type="button" className="qh-icon" aria-label={t('Chercher un client', 'Search a client')} title={t('Chercher un client', 'Search a client')} onClick={() => { nameRef.current?.focus(); setOpen(true); }}>
+                <button type="button" className="qh-icon" aria-label={t('Chercher un client', 'Search a client')} title={t('Chercher un client', 'Search a client')} onClick={() => { nameRef.current?.focus(); }}>
                   <Search size={17} />
                 </button>
               </span>
             </div>
-            <div className="client-combo" style={{ position: 'relative' }}>
-              <input
-                ref={nameRef}
-                className="qh-input qh-name"
-                value={est.customer}
-                placeholder={t('Tapez pour chercher ou entrer un nouveau client', 'Type to search or enter a new client')}
-                aria-label={t('Client', 'Client')}
-                onChange={(e) => {
-                  onChange({ customer: e.target.value, clientId: undefined });
-                  setOpen(true);
-                }}
-                onFocus={() => {
-                  window.clearTimeout(blurTimer.current);
-                  setOpen(true);
-                }}
-                onBlur={() => {
-                  blurTimer.current = window.setTimeout(() => setOpen(false), 150);
-                }}
-                autoComplete="off"
-                role="combobox"
-                aria-expanded={open}
-                aria-autocomplete="list"
-              />
-              {open && editable && (matches.length > 0 || isNewName) && (
-                <div className="client-menu" role="listbox">
-                  {matches.map((c) => (
-                    <button key={c.id} type="button" role="option" aria-selected={c.id === est.clientId} className="client-opt" onMouseDown={(e) => e.preventDefault()} onClick={() => pick(c)}>
-                      <strong>{c.name}</strong>
-                      <span className="faint small">{[c.dynamicsNo, [c.city, c.province].filter(Boolean).join(', ')].filter(Boolean).join(' · ') || t('Aucune adresse', 'No address')}</span>
-                    </button>
-                  ))}
-                  {isNewName && (
-                    <div className="client-new">
-                      <div className="small">
-                        {t('« ', '“')}{est.customer.trim()}{t(' » n’est pas dans la liste.', '” is not in the list.')}
-                      </div>
-                      <div className="row row-wrap" style={{ gap: 8, marginTop: 6 }}>
-                        <button type="button" className="btn btn-sm" onMouseDown={(e) => e.preventDefault()} onClick={() => setOpen(false)}>
-                          {t('Utiliser une seule fois', 'Use once')}
-                        </button>
-                        <button type="button" className="btn btn-sm btn-primary" onMouseDown={(e) => e.preventDefault()} onClick={() => { setDraft(blankClient(est.customer.trim())); setOpen(false); }}>
-                          <BookmarkPlus size={14} /> {t('Enregistrer ce client…', 'Save this client…')}
-                        </button>
-                      </div>
+            <ClientPicker
+              inputRef={nameRef}
+              value={est.customer}
+              selectedId={est.clientId}
+              editable={editable}
+              placeholder={t('Tapez pour chercher ou entrer un nouveau client', 'Type to search or enter a new client')}
+              ariaLabel={t('Client', 'Client')}
+              onText={(v) => onChange({ customer: v, clientId: undefined })}
+              onPick={pick}
+              footer={(close) =>
+                isNewName ? (
+                  <div className="client-new">
+                    <div className="small">
+                      {t('« ', '“')}{est.customer.trim()}{t(' » n’est pas dans la liste.', '” is not in the list.')}
                     </div>
-                  )}
-                </div>
-              )}
-            </div>
+                    <div className="row row-wrap" style={{ gap: 8, marginTop: 6 }}>
+                      <button type="button" className="btn btn-sm" onMouseDown={(e) => e.preventDefault()} onClick={close}>
+                        {t('Utiliser une seule fois', 'Use once')}
+                      </button>
+                      <button type="button" className="btn btn-sm btn-primary" onMouseDown={(e) => e.preventDefault()} onClick={() => { setDraft(blankClient(est.customer.trim())); close(); }}>
+                        <BookmarkPlus size={14} /> {t('Enregistrer ce client…', 'Save this client…')}
+                      </button>
+                    </div>
+                  </div>
+                ) : null
+              }
+            />
             <div className="qh-address">
               {address.length ? address.map((l, i) => <div key={i}>{l}</div>) : <span className="faint">{t('Adresse non enregistrée', 'No address saved')}</span>}
             </div>
+            {saved?.dynamicsNo && (
+              <div className="qh-bc" title={t('Copie de la fiche Business Central', 'Copy of the Business Central card')}>
+                <span className="qh-bc-tag">BC</span>
+                {[saved.paymentTerms, saved.currency, saved.salesperson && `${t('Représentant', 'Rep')} ${saved.salesperson}`, saved.phone].filter(Boolean).map((x) => (
+                  <span key={x} className="qh-bc-chip">{x}</span>
+                ))}
+                {editable && (
+                  <button type="button" className="qh-icon" disabled={refreshing} aria-label={t('Actualiser depuis Business Central', 'Refresh from Business Central')} title={t('Actualiser depuis Business Central', 'Refresh from Business Central')} onClick={() => void refreshFromBc()}>
+                    <RefreshCw size={14} className={refreshing ? 'spin' : ''} />
+                  </button>
+                )}
+              </div>
+            )}
             <div className="qh-label" style={{ marginTop: 10 }}>{t('Contact', 'Contact')}</div>
             <div className="qh-contact">
               {contactOptions.length > 0 ? (
@@ -202,8 +206,16 @@ export function ClientSection({ est, onChange, editable }: { est: Estimate; onCh
               </>
             ) : (
               <>
-                <input className="qh-input qh-name" value={est.billToCustomer ?? ''} placeholder={t('Nom du client à facturer', 'Client to bill')} aria-label={t('Facturé à', 'Billed to')} onChange={(e) => onChange({ billToCustomer: e.target.value })} />
-                <div className="qh-address" />
+                <ClientPicker
+                  value={est.billToCustomer ?? ''}
+                  selectedId={est.billToClientId}
+                  editable={editable}
+                  placeholder={t('Chercher le client à facturer', 'Search the client to bill')}
+                  ariaLabel={t('Facturé à', 'Billed to')}
+                  onText={(v) => onChange({ billToCustomer: v, billToClientId: undefined })}
+                  onPick={(c) => onChange({ billToCustomer: c.name, billToClientId: c.id, billToContact: c.contacts[0]?.name ?? '' })}
+                />
+                <div className="qh-address">{billedAddress.map((l, i) => <div key={i}>{l}</div>)}</div>
                 <div className="qh-label" style={{ marginTop: 10 }}>{t('Contact', 'Contact')}</div>
                 <input className="qh-input" value={est.billToContact ?? ''} aria-label={t('Contact', 'Contact')} onChange={(e) => onChange({ billToContact: e.target.value })} />
               </>

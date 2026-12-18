@@ -1,16 +1,21 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { Box, Copy, FilePenLine, GripVertical, Handshake, Layers, Plus, SlidersHorizontal, Trash2, Truck, X } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Box, Copy, FilePenLine, GripVertical, Handshake, Layers, Paperclip, Plus, SlidersHorizontal, Trash2, Truck, X } from 'lucide-react';
 import { uid, useCollection } from '@/data/db';
 import { useI18n } from '@/i18n';
-import { Modal } from '@/components/ui';
+import { Modal, useToast } from '@/components/ui';
+import { fileUrl } from '@/modules/sales/stores';
+import { uploadEstimateFile } from '../ai';
 import { estPresses, materials } from '../stores';
 import { ensureCatalogs } from '../items';
 import { opCost, opHours, opQtyFromDef, opTotalQty, packCost, packCount, packLabourCost, packMaterialCost, shipCost } from '../extras';
 import { SHIP_METHODS } from '../catalogSeeds';
+import { PROOF_TYPES, fmtHours, parseHours, prepressTotals, proofKind, proofSell } from '../prepress';
+import { componentPrint } from '../componentPrint';
+import { useEstSettings } from '../ui';
 import { Field } from './ClientForm';
 import { MaterialPicker } from './MaterialPicker';
 import { DestinationPicker, OperationPicker, ProductPicker, UNIT_LABEL } from './pickers';
-import type { EstimateItem, ItemComponent, ItemOperation, ItemPackaging, ItemShipment, OpKind, OperationDef, ProductDef } from '../types';
+import type { AttachedFile, EstimateItem, ItemComponent, ItemOperation, ItemPackaging, ItemShipment, OpKind, OperationDef, PrepressProof, ProductDef } from '../types';
 
 export const blankComponent = (name = ''): ItemComponent => ({
   id: uid('cmp_'),
@@ -130,7 +135,7 @@ function useReorder<T extends { id: string }>(value: T[], onChange: (v: T[]) => 
 }
 
 /** The operations of a component or of the whole item, each with how much of it is used (hours, times per piece…). */
-export function OperationsEditor({ value, onChange, qty, editable = true, pickRequest = 0, hideAdd = false, onlyKind, emptyText }: { value: ItemOperation[]; onChange: (v: ItemOperation[]) => void; qty: number; editable?: boolean; /** Goes up by one each time the card header's Add button is pressed. */ pickRequest?: number; hideAdd?: boolean; /** Lists, and offers, one kind of operation only. */ onlyKind?: OpKind; emptyText?: string }) {
+export function OperationsEditor({ value, onChange, qty, editable = true, pickRequest = 0, hideAdd = false, onlyKind, emptyText, compact }: { value: ItemOperation[]; onChange: (v: ItemOperation[]) => void; qty: number; editable?: boolean; /** Goes up by one each time the card header's Add button is pressed. */ pickRequest?: number; hideAdd?: boolean; /** Lists, and offers, one kind of operation only. */ onlyKind?: OpKind; emptyText?: string; /** Plain list: name, a hand icon for subcontracting, the cost. */ compact?: boolean }) {
   const { t, fmtMoney } = useI18n();
   const [picking, setPicking] = useState(false);
   useEffect(() => {
@@ -157,8 +162,9 @@ export function OperationsEditor({ value, onChange, qty, editable = true, pickRe
               onClick={editable ? () => setEditId(o.id) : undefined}
               onKeyDown={editable ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setEditId(o.id); } } : undefined}
             >
-              <strong>{o.name}</strong> <span className={`badge ${o.kind === 'external' ? 'badge-warn' : ''}`}>{o.kind === 'external' ? t('Externe', 'External') : t('Interne', 'Internal')}</span>
-              <div className="faint small">
+              {compact && <span className="op-sub" title={o.kind === 'external' ? t('Sous-traitance', 'Subcontracting') : undefined}>{o.kind === 'external' && <Handshake size={16} />}</span>}
+              <strong>{o.name}</strong>{!compact && <> <span className={`badge ${o.kind === 'external' ? 'badge-warn' : ''}`}>{o.kind === 'external' ? t('Externe', 'External') : t('Interne', 'Internal')}</span></>}
+              <div className="faint small" hidden={compact}>
                 {o.family}{o.supplier ? ` · ${o.supplier}` : ''} · {fmtMoney(o.rate)} / {t(UNIT_LABEL[o.unit])}{o.setup ? ` + ${fmtMoney(o.setup)}` : ''} ·{' '}
                 {hours !== null ? `${Math.round(hours * 100) / 100} ${t('h', 'h')}` : `${o.amount} ${o.unit === 'hour' ? t('h', 'h') : o.unit === 'flat' ? t('×', '×') : o.unit === 'thousand' ? t('/ 1 000', '/ 1,000') : t('/ pièce', '/ piece')}`}
               </div>
@@ -527,15 +533,130 @@ function PackagingModal({ pack, qty, onSave, onClose }: { pack: ItemPackaging; q
 
 type CTab = 'base' | 'prepress' | 'print' | 'ops';
 
-function Pair({ a, b, onA, onB, step = '0.001' }: { a: number; b: number; onA: (n: number) => void; onB: (n: number) => void; step?: string }) {
+/**
+ * "Joindre un fichier": uploads PDFs or images and lists them as links (each can be removed). Used on the proofs and the dieline
+ * of a component. Files over 8 MB are refused, like the other attach buttons of the estimate.
+ */
+function Attach({ files, onChange, editable, label, compact, listOnly }: { files: AttachedFile[]; onChange: (f: AttachedFile[]) => void; editable: boolean; label: string; compact?: boolean; listOnly?: boolean }) {
+  const { t } = useI18n();
+  const toast = useToast();
+  const ref = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const add = async (list: FileList | null) => {
+    if (!list?.length) return;
+    setBusy(true);
+    try {
+      const added: AttachedFile[] = [];
+      for (const f of Array.from(list)) {
+        if (f.size > 8 * 1024 * 1024) {
+          toast(t(`« ${f.name} » dépasse 8 Mo.`, `"${f.name}" is over 8 MB.`), 'err');
+          continue;
+        }
+        added.push({ id: await uploadEstimateFile(f), name: f.name });
+      }
+      if (added.length) onChange([...files, ...added]);
+    } catch {
+      toast(t('Envoi impossible', 'Upload failed'), 'err');
+    } finally {
+      setBusy(false);
+      if (ref.current) ref.current.value = '';
+    }
+  };
   return (
-    <div className="row" style={{ gap: 6 }}>
-      <input className="input num" type="number" min={0} step={step} value={a || ''} onChange={(e) => onA(num(e.target.value))} />
-      <span className="faint">×</span>
-      <input className="input num" type="number" min={0} step={step} value={b || ''} onChange={(e) => onB(num(e.target.value))} />
+    <div className={`att ${compact ? 'att-compact' : ''}`}>
+      {!listOnly && (
+        <>
+          <input ref={ref} type="file" multiple hidden accept=".pdf,.ai,.eps,.dxf,.svg,.png,.jpg,.jpeg,.webp,application/pdf,image/*" onChange={(e) => void add(e.target.files)} />
+          <button type="button" className="btn btn-sm att-btn" disabled={!editable || busy} onClick={() => ref.current?.click()} title={label} aria-label={label}>
+            <Paperclip size={14} /> {!compact && (busy ? t('Envoi…', 'Uploading…') : label)}
+          </button>
+        </>
+      )}
+      {files.map((f) => (
+        <span key={f.id} className="att-chip">
+          <a href={fileUrl(f.id)} target="_blank" rel="noreferrer" title={f.name}>{f.name}</a>
+          {editable && <button type="button" aria-label={t('Retirer le fichier', 'Remove the file')} onClick={() => onChange(files.filter((x) => x.id !== f.id))}><X size={12} /></button>}
+        </span>
+      ))}
     </div>
   );
 }
+
+/** The notes icon at the top-right of a card: opens a small box under it to read or write the card's note (a dot shows there is one). */
+function NoteButton({ value, onChange, editable, label }: { value: string | undefined; onChange: (v: string) => void; editable: boolean; label: string }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); } };
+    document.addEventListener('mousedown', close);
+    document.addEventListener('keydown', esc, true);
+    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', esc, true); };
+  }, [open]);
+  const has = !!value?.trim();
+  return (
+    <div className="note-btn" ref={ref}>
+      <button type="button" className={`note-ico ${has ? 'has' : ''}`} aria-label={label} aria-expanded={open} title={label} onClick={() => setOpen((o) => !o)}>
+        <FilePenLine size={20} />
+        {has && <i aria-hidden="true" />}
+      </button>
+      {open && (
+        <div className="note-pop" role="dialog" aria-label={label}>
+          <textarea className="textarea" autoFocus rows={5} readOnly={!editable} value={value ?? ''} placeholder={label} onChange={(e) => onChange(e.target.value)} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** A number that is automatic until typed; a small button brings the automatic value back. */
+function AutoNum({ value, auto, onChange, label, step = '1', suffix, blue, wide }: { value: number | undefined; auto: number; onChange: (n: number | undefined) => void; label: string; step?: string; suffix?: string; blue?: boolean; wide?: boolean }) {
+  const { t } = useI18n();
+  const over = value !== undefined && value !== auto;
+  return (
+    <span className={`csh-auto ${wide ? 'csh-wide' : ''}`}>
+      <input
+        className={`input num ${blue ? 'csh-blue' : ''}`}
+        type="number"
+        min={0}
+        step={step}
+        aria-label={label}
+        value={value ?? auto}
+        onChange={(e) => onChange(e.target.value === '' ? undefined : num(e.target.value))}
+      />
+      {suffix && <span className="faint small">{suffix}</span>}
+      {over && (
+        <button type="button" className="csh-reset" title={t(`Automatique : ${auto}`, `Automatic: ${auto}`)} aria-label={t('Remettre la valeur automatique', 'Back to the automatic value')} onClick={() => onChange(undefined)}>↺</button>
+      )}
+    </span>
+  );
+}
+
+/** A time typed as 1:30 or 1.5, kept as hours and shown as h:mm. */
+function TimeBox({ value, onChange, label }: { value: number; onChange: (h: number) => void; label: string }) {
+  const [text, setText] = useState(value ? fmtHours(value) : '');
+  useEffect(() => setText(value ? fmtHours(value) : ''), [value]);
+  return (
+    <input
+      className="input num pp-time"
+      inputMode="decimal"
+      aria-label={label}
+      placeholder="0:00"
+      value={text}
+      onChange={(e) => setText(e.target.value)}
+      onBlur={() => {
+        const h = parseHours(text);
+        onChange(h);
+        setText(h ? fmtHours(h) : '');
+      }}
+      onKeyDown={(e) => e.key === 'Enter' && (e.currentTarget.blur(), e.preventDefault())}
+    />
+  );
+}
+
+/** Ink counts offered per side. */
+const INK_COUNTS = [0, 1, 2, 3, 4, 5, 6, 7, 8];
 
 export function ComponentModal({
   value, qty, isNew, editable, onSave, onDelete, onDuplicate, onClose,
@@ -570,15 +691,23 @@ export function ComponentModal({
 
   // Total pages follow forms × pages per form.
   const totalPages = c.forms * c.pagesPerForm;
-  const sheets = c.ups > 0 ? Math.ceil((qty * c.sets) / c.ups) : 0;
   const opsCost = c.operations.reduce((s, o) => s + opCost(o, qty), 0);
-  const packsCost = c.packaging.reduce((s, p) => s + packCost(p, qty), 0);
 
+  const setPrep = (p: Partial<ItemComponent['prepress']>) => setC((d) => ({ ...d, prepress: { ...d.prepress, ...p } }));
+  const proofs = c.prepress.proofs ?? [];
+  const setProofs = (list: PrepressProof[]) => setPrep({ proofs: list, proof: proofKind(list) });
+  const setProof = (id: string, p: Partial<PrepressProof>) => setProofs(proofs.map((x) => (x.id === id ? { ...x, ...p } : x)));
+  const pt = prepressTotals(c.prepress);
+  const [opsPick, setOpsPick] = useState(0);
+  const estSettings = useEstSettings();
+  const material = mats.find((m) => m.id === c.materialId);
+  const pc = componentPrint(c, qty, material, estSettings);
+  const N = (v: number, on: (n: number) => void, step = '0.001') => <input className="input num" type="number" min={0} step={step} value={v || ''} onChange={(e) => on(num(e.target.value))} />;
   const tabs: { id: CTab; label: string }[] = [
     { id: 'base', label: t('Informations de base', 'Basic information') },
     { id: 'prepress', label: t('Prépresse', 'Prepress') },
     { id: 'print', label: t('Support & Impression', 'Stock & print') },
-    { id: 'ops', label: t('Opérations et emballages', 'Operations & packaging') },
+    { id: 'ops', label: t('Opérations', 'Operations') },
   ];
   const process = c.printProcess;
   const press = presses.find((p) => p.id === c.pressId);
@@ -613,138 +742,309 @@ export function ComponentModal({
       </div>
       <fieldset disabled={!editable} className="stack est-fieldset" style={{ marginTop: 16 }}>
         {tab === 'base' && (
-          <div className="form-grid">
-            <Field label={t('Nom de la composante', 'Component name')} span={3}>
-              <input className="input" autoFocus value={c.name} onChange={(e) => set({ name: e.target.value })} placeholder={t('Ex. : Couvercle, base, livret…', 'E.g. Lid, base, booklet…')} />
-            </Field>
-            <Field label={t('Format fini — H × L (po)', 'Finished size — H × W (in)')}>
-              <Pair a={c.finished.h} b={c.finished.w} onA={(h) => set({ finished: { ...c.finished, h } })} onB={(w) => set({ finished: { ...c.finished, w } })} />
-            </Field>
-            <Field label={t('Profondeur (po)', 'Depth (in)')}>
-              <input className="input num" type="number" min={0} step="0.001" value={c.finished.d || ''} onChange={(e) => set({ finished: { ...c.finished, d: num(e.target.value) } })} />
-            </Field>
-            <Field label={t('Format ouvert — H × L (po)', 'Open size — H × W (in)')}>
-              <Pair a={c.open.h} b={c.open.w} onA={(h) => set({ open: { ...c.open, h } })} onB={(w) => set({ open: { ...c.open, w } })} />
-            </Field>
-            <Field label={t('Procédé d’impression', 'Print process')}>
-              <select className="select" value={c.printProcess} onChange={(e) => set({ printProcess: e.target.value as ItemComponent['printProcess'], pressId: undefined })}>
-                <option value="digital">{t('Numérique', 'Digital')}</option>
-                <option value="offset">Offset</option>
-                <option value="flexo">Flexo</option>
-                <option value="none">{t('Aucun', 'None')}</option>
-              </select>
-            </Field>
-            <Field label={t('Marges perdues', 'Lost margins')}>
-              <div className="row" style={{ gap: 8 }}>
-                <label className="check"><input type="checkbox" checked={c.bleed} onChange={(e) => set({ bleed: e.target.checked })} /> {t('Oui', 'Yes')}</label>
-                <input className="input num" type="number" min={0} step="0.001" disabled={!c.bleed} value={c.bleedIn} onChange={(e) => set({ bleedIn: num(e.target.value) })} />
-                <span className="faint small">po</span>
+          <div className="cmp-base">
+            <div className="cmp-row">
+              <label className="cmp-f cmp-grow">
+                <span>{t('Nom composante', 'Component name')}</span>
+                <input className="input" autoFocus value={c.name} onChange={(e) => set({ name: e.target.value })} placeholder={t('Ex. : Couvercle, base, livret…', 'E.g. Lid, base, booklet…')} />
+              </label>
+              <div className="cmp-grp">
+                <span className="cmp-gt">{t('Format fini', 'Finished size')}</span>
+                <div className="cmp-trio">
+                  <label className="cmp-f"><span>{t('Hauteur', 'Height')}</span>{N(c.finished.h, (h) => set({ finished: { ...c.finished, h } }))}</label>
+                  <i>×</i>
+                  <label className="cmp-f"><span>{t('Largeur', 'Width')}</span>{N(c.finished.w, (w) => set({ finished: { ...c.finished, w } }))}</label>
+                  <i>×</i>
+                  <label className="cmp-f"><span>{t('Profondeur', 'Depth')}</span>{N(c.finished.d, (dd) => set({ finished: { ...c.finished, d: dd } }))}</label>
+                </div>
               </div>
-            </Field>
-            <Field label={t('Nombre de formes', 'Number of forms')}>
-              <input className="input num" type="number" min={1} value={c.forms} onChange={(e) => set({ forms: Math.max(1, num(e.target.value)) })} />
-            </Field>
-            <Field label={t('Pages par forme', 'Pages per form')}>
-              <input className="input num" type="number" min={1} value={c.pagesPerForm} onChange={(e) => set({ pagesPerForm: Math.max(1, num(e.target.value)) })} />
-            </Field>
-            <Field label={t('Total de pages', 'Total pages')}>
-              <input className="input num" value={totalPages} readOnly />
-            </Field>
-            <Field label={t('Type', 'Kind')}>
-              <div className="row" style={{ gap: 16, height: 38 }}>
-                <label className="check"><input type="checkbox" checked={c.booklet} onChange={(e) => set({ booklet: e.target.checked })} /> {t('Cahier', 'Booklet')}</label>
-                <label className="check"><input type="checkbox" checked={c.cover} onChange={(e) => set({ cover: e.target.checked })} /> {t('Couverture', 'Cover')}</label>
+              <div className="cmp-grp">
+                <span className="cmp-gt">{t('Format ouvert', 'Open size')}</span>
+                <div className="cmp-trio">
+                  <label className="cmp-f"><span>{t('Hauteur', 'Height')}</span>{N(c.open.h, (h) => set({ open: { ...c.open, h } }))}</label>
+                  <i>×</i>
+                  <label className="cmp-f"><span>{t('Largeur', 'Width')}</span>{N(c.open.w, (w) => set({ open: { ...c.open, w } }))}</label>
+                </div>
               </div>
-            </Field>
-            <Field label={t('Nombre de lots', 'Number of lots')}>
-              <input className="input num" type="number" min={1} value={c.lots} onChange={(e) => set({ lots: Math.max(1, num(e.target.value)) })} />
-            </Field>
-            <Field label={t('Nombre de jeux', 'Number of sets')}>
-              <input className="input num" type="number" min={1} value={c.sets} onChange={(e) => set({ sets: Math.max(1, num(e.target.value)) })} />
-            </Field>
-          </div>
-        )}
+            </div>
+            <div className="cmp-row cmp-end">
+              <label className="cmp-f cmp-proc">
+                <span>{t('Procédé d’impression', 'Print process')}</span>
+                <select className="select" value={c.printProcess} onChange={(e) => set({ printProcess: e.target.value as ItemComponent['printProcess'], pressId: undefined })}>
+                  <option value="digital">{t('Numérique', 'Digital')}</option>
+                  <option value="offset">Offset</option>
+                  <option value="flexo">Flexo</option>
+                  <option value="none">{t('Aucun', 'None')}</option>
+                </select>
+              </label>
+              <div className="cmp-f cmp-bleed">
+                <span>{t('Marges perdues', 'Lost margins')}</span>
+                <div className="row" style={{ gap: 6 }}>
+                  <input type="checkbox" aria-label={t('Marges perdues', 'Lost margins')} checked={c.bleed} onChange={(e) => set({ bleed: e.target.checked })} />
+                  <input className="input num" type="number" min={0} step="0.001" disabled={!c.bleed} value={c.bleedIn} onChange={(e) => set({ bleedIn: num(e.target.value) })} />
+                  <span className="faint small">po</span>
+                </div>
+              </div>
+              <label className="cmp-f cmp-sm"><span>{t('Nb formes', 'Forms')}</span><input className="input num" type="number" min={1} value={c.forms} onChange={(e) => set({ forms: Math.max(1, num(e.target.value)) })} /></label>
+              <i>×</i>
+              <label className="cmp-f cmp-sm"><span>{t('Pages/forme', 'Pages/form')}</span><input className="input num" type="number" min={1} value={c.pagesPerForm} onChange={(e) => set({ pagesPerForm: Math.max(1, num(e.target.value)) })} /></label>
+              <i>=</i>
+              <div className="cmp-f cmp-total"><span>{t('Total pages', 'Total pages')}</span><strong>{totalPages} p</strong></div>
+              <label className="cmp-f cmp-chk"><span>{t('Cahier', 'Booklet')}</span><input type="checkbox" checked={c.booklet} onChange={(e) => set({ booklet: e.target.checked })} /></label>
+              <label className="cmp-f cmp-chk"><span>{t('Couverture', 'Cover')}</span><input type="checkbox" checked={c.cover} onChange={(e) => set({ cover: e.target.checked })} /></label>
+              <label className="cmp-f cmp-sm cmp-push"><span>{t('Nb lots', 'Lots')}</span><input className="input num" type="number" min={1} value={c.lots} onChange={(e) => set({ lots: Math.max(1, num(e.target.value)) })} /></label>
+              <label className="cmp-f cmp-sm"><span>{t('Nb jeux', 'Sets')}</span><input className="input num" type="number" min={1} value={c.sets} onChange={(e) => set({ sets: Math.max(1, num(e.target.value)) })} /></label>
+            </div>
 
-        {tab === 'prepress' && (
-          <div className="form-grid">
-            <Field label={t('Épreuve', 'Proof')}>
-              <select className="select" value={c.prepress.proof} onChange={(e) => set({ prepress: { ...c.prepress, proof: e.target.value as ItemComponent['prepress']['proof'] } })}>
-                <option value="none">{t('Aucune', 'None')}</option>
-                <option value="digital">{t('Épreuve numérique (PDF)', 'Digital proof (PDF)')}</option>
-                <option value="physical">{t('Épreuve physique', 'Physical proof')}</option>
-              </select>
-            </Field>
-            <Field label={t('Heures de prépresse', 'Prepress hours')}>
-              <input className="input num" type="number" min={0} step="0.25" value={c.prepress.hours} onChange={(e) => set({ prepress: { ...c.prepress, hours: num(e.target.value) } })} />
-            </Field>
-            <label className="check" style={{ alignSelf: 'end', height: 38 }}>
-              <input type="checkbox" checked={c.prepress.artworkReady} onChange={(e) => set({ prepress: { ...c.prepress, artworkReady: e.target.checked } })} /> {t('Fichiers du client prêts à imprimer', 'Client files print-ready')}
-            </label>
-            <Field label={t('Notes de prépresse', 'Prepress notes')} span={3}>
-              <textarea className="textarea" value={c.prepress.notes} onChange={(e) => set({ prepress: { ...c.prepress, notes: e.target.value } })} />
-            </Field>
-          </div>
-        )}
-
-        {tab === 'print' && (
-          <div className="form-grid">
-            <Field label={t('Support à imprimer', 'Stock to print on')} span={3}>
-              <MaterialPicker value={c.materialId ?? ''} options={mats} categories={['carton', 'corrugated', 'rigid', 'plastic']} onChange={(id) => set({ materialId: id || undefined })} />
-            </Field>
-            <Field label={t('Format d’impression — H × L (po)', 'Print size — H × W (in)')}>
-              <Pair a={c.printSize.h} b={c.printSize.w} onA={(h) => set({ printSize: { ...c.printSize, h } })} onB={(w) => set({ printSize: { ...c.printSize, w } })} step="0.01" />
-            </Field>
-            <Field label={t('Pièces par feuille (ups)', 'Pieces per sheet (ups)')}>
-              <div className="row" style={{ gap: 8 }}>
+            <hr className="cmp-hr" />
+            <div className="cmp-row cmp-end">
+              <div className="cmp-f cmp-grow">
+                <span>{t('Support à imprimer', 'Stock to print on')}</span>
+                <MaterialPicker value={c.materialId ?? ''} options={mats} categories={['carton', 'corrugated', 'rigid', 'plastic']} onChange={(id) => set({ materialId: id || undefined })} />
+              </div>
+              <div className="cmp-grp">
+                <span className="cmp-gt">{t('Format d’impression', 'Print size')}</span>
+                <div className="cmp-trio">
+                  <label className="cmp-f"><span>{t('Hauteur', 'Height')}</span>{N(c.printSize.h, (h) => set({ printSize: { ...c.printSize, h } }), '0.01')}</label>
+                  <i>×</i>
+                  <label className="cmp-f"><span>{t('Largeur', 'Width')}</span>{N(c.printSize.w, (w) => set({ printSize: { ...c.printSize, w } }), '0.01')}</label>
+                </div>
+              </div>
+              <div className="cmp-f cmp-sm">
+                <span>Ups</span>
                 <input className="input num" type="number" min={1} value={c.ups} onChange={(e) => { setUpsManual(true); set({ ups: Math.max(1, num(e.target.value)) }); }} />
                 {upsManual && c.ups !== autoUps && (
                   <button className="btn btn-sm" type="button" onClick={() => setUpsManual(false)} title={t('Recalculer', 'Recalculate')}>{t('Auto', 'Auto')}: {autoUps}</button>
                 )}
               </div>
-            </Field>
-            <Field label={t('Presse', 'Press')}>
-              <select className="select" value={c.pressId ?? ''} onChange={(e) => set({ pressId: e.target.value || undefined })}>
-                <option value="">{t('— Choisir —', '— Choose —')}</option>
-                {pressList.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-              </select>
-              {press?.maxWidthIn && press.maxHeightIn && (c.printSize.w > press.maxWidthIn || c.printSize.h > press.maxHeightIn) && (
-                <span className="small" style={{ color: 'var(--danger, #c0392b)' }}>{t(`Dépasse la feuille maximale de la presse (${press.maxHeightIn} × ${press.maxWidthIn} po)`, `Larger than the press's maximum sheet (${press.maxHeightIn} × ${press.maxWidthIn} in)`)}</span>
-              )}
-            </Field>
-            <Field label={t('Niveau de difficulté', 'Difficulty level')}>
-              <select className="select" value={c.difficulty} onChange={(e) => set({ difficulty: e.target.value as ItemComponent['difficulty'] })}>
-                <option value="easy">{t('Facile', 'Easy')}</option>
-                <option value="medium">{t('Moyen', 'Medium')}</option>
-                <option value="hard">{t('Difficile', 'Hard')}</option>
-              </select>
-            </Field>
-            <Field label={t('Encres — recto', 'Inks — front')}>
-              <input className="input num" type="number" min={0} max={12} disabled={process === 'none'} value={c.inksFront} onChange={(e) => set({ inksFront: num(e.target.value) })} />
-            </Field>
-            <Field label={t('Encres — verso', 'Inks — back')}>
-              <input className="input num" type="number" min={0} max={12} disabled={process === 'none'} value={c.inksBack} onChange={(e) => set({ inksBack: num(e.target.value) })} />
-            </Field>
-            {process === 'digital' && (
-              <p className="faint small" style={{ gridColumn: '1 / -1', margin: 0 }}>{t('Numérique : l’encre est incluse dans le coût du clic.', 'Digital: ink is included in the click cost.')}</p>
-            )}
-            <div className="card" style={{ gridColumn: '1 / -1', padding: 12 }}>
-              <span className="small muted">{t('Feuilles nécessaires pour la quantité choisie', 'Sheets needed for the chosen quantity')} ({fmtNum(qty)} × {c.sets}) : </span>
-              <strong>{fmtNum(sheets)}</strong>
             </div>
+
+            <hr className="cmp-hr" />
+            <div className="cmp-row">
+              <label className="cmp-f cmp-press">
+                <span>{t('Presse', 'Press')}</span>
+                <select className="select" value={c.pressId ?? ''} onChange={(e) => set({ pressId: e.target.value || undefined })}>
+                  <option value="">{t('— Choisir —', '— Choose —')}</option>
+                  {pressList.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                </select>
+                {press?.maxWidthIn && press.maxHeightIn && (c.printSize.w > press.maxWidthIn || c.printSize.h > press.maxHeightIn) && (
+                  <span className="small" style={{ color: 'var(--danger, #c0392b)' }}>{t(`Dépasse la feuille maximale de la presse (${press.maxHeightIn} × ${press.maxWidthIn} po)`, `Larger than the press's maximum sheet (${press.maxHeightIn} × ${press.maxWidthIn} in)`)}</span>
+                )}
+              </label>
+              <label className="cmp-f cmp-diff">
+                <span>{t('Niveau difficulté', 'Difficulty')}</span>
+                <select className="select" value={c.difficulty} onChange={(e) => set({ difficulty: e.target.value as ItemComponent['difficulty'] })}>
+                  <option value="easy">{t('Facile', 'Easy')}</option>
+                  <option value="medium">{t('Moyen', 'Medium')}</option>
+                  <option value="hard">{t('Difficile', 'Hard')}</option>
+                </select>
+              </label>
+            </div>
+            <div className="cmp-row cmp-inks">
+              <div className="cmp-f">
+                <span>{t('Encres', 'Inks')}</span>
+                <label className="cmp-ink"><b>{t('R', 'F')}</b>
+                  <select className="select" aria-label={t('Encres — recto', 'Inks — front')} disabled={process === 'none'} value={c.inksFront} onChange={(e) => set({ inksFront: num(e.target.value) })}>
+                    {INK_COUNTS.map((n) => <option key={n} value={n}>{n}</option>)}
+                  </select>
+                </label>
+                <label className="cmp-ink"><b>{t('V', 'B')}</b>
+                  <select className="select" aria-label={t('Encres — verso', 'Inks — back')} disabled={process === 'none'} value={c.inksBack} onChange={(e) => set({ inksBack: num(e.target.value) })}>
+                    {INK_COUNTS.map((n) => <option key={n} value={n}>{n}</option>)}
+                  </select>
+                </label>
+              </div>
+              {process === 'digital' && <p className="cmp-note">{t('*Numérique : inclus dans le coût du clic', '*Digital: included in the click cost')}</p>}
+            </div>
+            <hr className="cmp-hr" />
+          </div>
+        )}
+
+        {tab === 'prepress' && (
+          <div className="pp">
+            <div className="pp-cards">
+              <section className="pp-card">
+                <div className="card-top"><h3>{t('Infographie', 'Graphics')}</h3><NoteButton label={t('Notes d’infographie', 'Graphics notes')} editable={editable} value={c.prepress.graphicsNotes} onChange={(v) => setPrep({ graphicsNotes: v })} /></div>
+                <div className="pp-figs">
+                  <label className="pp-fig"><span>{t('Temps', 'Time')}</span><TimeBox label={t('Temps d’infographie', 'Graphics time')} value={c.prepress.graphicsHours ?? 0} onChange={(h) => setPrep({ graphicsHours: h })} /></label>
+                  <div className="pp-fig"><span>{t('Coûtant total', 'Total cost')}</span><strong>{fmtMoney(pt.graphics.cost)}</strong></div>
+                  <div className="pp-fig"><span>{t('Vendant total', 'Total sell')}</span><strong>{fmtMoney(pt.graphics.sell)}</strong></div>
+                </div>
+              </section>
+              <section className="pp-card">
+                <div className="card-top"><h3>{t('Traitement des fichiers', 'File processing')}</h3><NoteButton label={t('Notes de traitement des fichiers', 'File processing notes')} editable={editable} value={c.prepress.filesNotes} onChange={(v) => setPrep({ filesNotes: v })} /></div>
+                <div className="pp-figs">
+                  <label className="pp-fig"><span>{t('Temps', 'Time')}</span><TimeBox label={t('Temps de traitement des fichiers', 'File processing time')} value={c.prepress.hours} onChange={(h) => setPrep({ hours: h })} /></label>
+                  <div className="pp-fig"><span>{t('Coûtant total', 'Total cost')}</span><strong>{fmtMoney(pt.files.cost)}</strong></div>
+                  <div className="pp-fig"><span>{t('Vendant total', 'Total sell')}</span><strong>{fmtMoney(pt.files.sell)}</strong></div>
+                </div>
+              </section>
+            </div>
+            <section className="pp-card pp-dieline">
+              <h3>{t('Dieline', 'Dieline')}</h3>
+              <Attach label={t('Joindre un fichier', 'Attach a file')} editable={editable} files={c.prepress.dielineFiles ?? []} onChange={(f) => setPrep({ dielineFiles: f })} />
+            </section>
+            <section className="pp-card pp-proofs">
+              <div className="pp-head">
+                <h3>{t('Épreuves', 'Proofs')}</h3>
+                <span className="spacer" />
+                <button type="button" className="btn btn-sm" onClick={() => setProofs([...proofs, { id: uid('prf_'), type: PROOF_TYPES[0], qty: 1, unitSell: 0, cost: 0 }])}><Plus size={14} /> {t('Ajouter', 'Add')}</button>
+              </div>
+              <table className="pp-table">
+                <thead>
+                  <tr>
+                    <th>{t('Type', 'Type')}</th>
+                    <th className="num">{t('Qté', 'Qty')}</th>
+                    <th className="num">{t('Vendant unitaire', 'Unit sell')}</th>
+                    <th className="num">{t('Coûtant total', 'Total cost')}</th>
+                    <th className="num">{t('Vendant total', 'Total sell')}</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {proofs.map((x) => (
+                    <tr key={x.id}>
+                      <td>
+                        <div className="pp-type">
+                          <Attach compact label={t('Joindre un fichier (PDF)', 'Attach a file (PDF)')} editable={editable} files={[]} onChange={(f) => setProof(x.id, { files: [...(x.files ?? []), ...f] })} />
+                          <input className="input" list="pp-types" value={x.type} onChange={(e) => setProof(x.id, { type: e.target.value })} aria-label={t('Type d’épreuve', 'Proof type')} />
+                        </div>
+                        {(x.files?.length ?? 0) > 0 && (
+                          <Attach compact listOnly label="" editable={editable} files={x.files ?? []} onChange={(f) => setProof(x.id, { files: f })} />
+                        )}
+                      </td>
+                      <td className="num"><input className="input num" type="number" min={0} value={x.qty} onChange={(e) => setProof(x.id, { qty: num(e.target.value) })} aria-label={t('Quantité', 'Quantity')} /></td>
+                      <td className="num"><input className="input num" type="number" min={0} step="0.01" value={x.unitSell || ''} onChange={(e) => setProof(x.id, { unitSell: num(e.target.value) })} aria-label={t('Vendant unitaire', 'Unit sell')} /></td>
+                      <td className="num"><input className="input num" type="number" min={0} step="0.01" value={x.cost || ''} onChange={(e) => setProof(x.id, { cost: num(e.target.value) })} aria-label={t('Coûtant total', 'Total cost')} /></td>
+                      <td className="num">{fmtMoney(proofSell(x))}</td>
+                      <td><button type="button" className="btn btn-ghost btn-sm" aria-label={t('Retirer l’épreuve', 'Remove the proof')} onClick={() => setProofs(proofs.filter((y) => y.id !== x.id))}><Trash2 size={14} /></button></td>
+                    </tr>
+                  ))}
+                  {proofs.length === 0 && (
+                    <tr><td colSpan={6} className="faint pp-empty">{t('Aucune épreuve. Ajoutez-en une avec le bouton Ajouter.', 'No proof yet. Add one with the Add button.')}</td></tr>
+                  )}
+                </tbody>
+                {proofs.length > 0 && (
+                  <tfoot>
+                    <tr><td colSpan={3} className="num">{t('Total des épreuves', 'Proofs total')}</td><td className="num">{fmtMoney(pt.proofs.cost)}</td><td className="num">{fmtMoney(pt.proofs.sell)}</td><td /></tr>
+                  </tfoot>
+                )}
+              </table>
+              <datalist id="pp-types">{PROOF_TYPES.map((x) => <option key={x} value={x} />)}</datalist>
+            </section>
+            <div className="pp-total"><span>{t('Total prépresse', 'Prepress total')}</span><span>{t('Coûtant', 'Cost')} <strong>{fmtMoney(pt.cost)}</strong></span><span>{t('Vendant', 'Sell')} <strong>{fmtMoney(pt.sell)}</strong></span></div>
+            <label className="check pp-ready"><input type="checkbox" checked={c.prepress.artworkReady} onChange={(e) => setPrep({ artworkReady: e.target.checked })} /> {t('Fichiers du client prêts à imprimer', 'Client files print-ready')}</label>
+            <Field label={t('Notes de prépresse', 'Prepress notes')} span={3}>
+              <textarea className="textarea" value={c.prepress.notes} onChange={(e) => setPrep({ notes: e.target.value })} />
+            </Field>
+          </div>
+        )}
+
+        {tab === 'print' && (
+          <div className="csh">
+            <div className="csh-qty" title={t('Quantité choisie de l’item', 'Chosen quantity of the item')}>{fmtNum(qty)}</div>
+
+            <section className="csh-card">
+              <div className="csh-head"><h3>{t('Support à imprimer', 'Stock to print on')}</h3><span className="spacer" />{material?.code && <span className="csh-code">{material.code}</span>}<NoteButton label={t('Notes du support', 'Stock notes')} editable={editable} value={c.supportNotes} onChange={(v) => set({ supportNotes: v })} /></div>
+              <MaterialPicker value={c.materialId ?? ''} options={mats} categories={['carton', 'corrugated', 'rigid', 'plastic']} onChange={(id) => set({ materialId: id || undefined })} />
+              <div className="csh-row">
+                <div className="csh-f"><span>{t('Format d’achat', 'Purchase size')}</span><div className="csh-pair"><div className="csh-ro"><small>{t('Hauteur', 'Height')}</small>{pc.buy.h ? `${pc.buy.h}"` : '—'}</div><i>×</i><div className="csh-ro"><small>{t('Largeur', 'Width')}</small>{pc.buy.w ? `${pc.buy.w}"` : '—'}</div></div></div>
+                <div className="csh-f"><span>{t('Format d’impression', 'Print size')}</span><div className="csh-pair">
+                  <label><small>{t('Hauteur', 'Height')}</small>{N(c.printSize.h, (h) => set({ printSize: { ...c.printSize, h } }), '0.01')}</label><i>×</i>
+                  <label><small>{t('Largeur', 'Width')}</small>{N(c.printSize.w, (w) => set({ printSize: { ...c.printSize, w } }), '0.01')}</label></div></div>
+                <label className="csh-f csh-s"><span>{t('Nb mcx', 'Pcs')}</span><input className="input num" type="number" min={1} value={c.pieces ?? 1} onChange={(e) => set({ pieces: Math.max(1, num(e.target.value)) })} /></label>
+                <div className="csh-f"><span>{t('Qté base requise', 'Base qty needed')}</span><AutoNum blue wide label={t('Quantité de base requise', 'Base quantity')} value={c.baseQty} auto={pc.autoBase} onChange={(n) => set({ baseQty: n })} /></div>
+                <div className="csh-f"><span>{t('Perte sur MET', 'Make-ready waste')}</span><AutoNum label={t('Perte sur mise en train', 'Make-ready waste')} value={c.wasteMet} auto={pc.autoMet} onChange={(n) => set({ wasteMet: n })} /></div>
+                <div className="csh-f"><span>{t('Perte sur tirage', 'Run waste')}</span><AutoNum label={t('Perte sur tirage', 'Run waste')} value={c.wasteRun} auto={pc.autoRun} onChange={(n) => set({ wasteRun: n })} /></div>
+                <div className="csh-f"><span>{t('Perte sur finition', 'Finishing waste')}</span><AutoNum label={t('Perte sur finition', 'Finishing waste')} value={c.wasteFinish} auto={0} onChange={(n) => set({ wasteFinish: n })} /></div>
+                <div className="csh-f csh-fig"><span>{t('Qté finale', 'Final qty')}</span><strong>{fmtNum(pc.final)}</strong></div>
+              </div>
+              <div className="csh-row csh-end">
+                <label className="csh-f csh-s"><span>{t('Surface utilisée', 'Area used')}</span><div className="csh-ro csh-box">{pc.surfacePct ? `${fmtNum(pc.surfacePct)} %` : '—'}</div></label>
+                <div className="csh-f"><span>{t('Poids utilisé', 'Weight used')}</span><div className="csh-ro" title={t('Le poids du matériau n’est pas renseigné.', 'The material weight is not entered.')}>—</div></div>
+                <div className="csh-f"><span>{t('Prix', 'Price')}</span><AutoNum wide step="0.01" label={t('Prix par feuille', 'Price per sheet')} value={c.unitPrice} auto={pc.autoUnitPrice} suffix="$" onChange={(n) => set({ unitPrice: n })} /></div>
+                <div className="csh-f"><span>{t('Unité', 'Unit')}</span><div className="csh-ro">{t('feuille', 'sheet')}</div></div>
+                <div className="csh-f csh-checks">
+                  <label className="check"><input type="checkbox" checked={!!c.breakCarton} onChange={(e) => set({ breakCarton: e.target.checked })} /> {t('Bris carton', 'Broken carton')}</label>
+                  <label className="check"><input type="checkbox" checked={!!c.roundCarton} disabled={!!c.breakCarton} onChange={(e) => set({ roundCarton: e.target.checked })} /> {t('Arrondi', 'Round up')}</label>
+                  <span className="csh-carton"><input className="input num" type="number" min={0} aria-label={t('Feuilles par carton', 'Sheets per carton')} value={c.perCarton ?? ''} placeholder="0" onChange={(e) => set({ perCarton: Math.max(0, num(e.target.value)) || undefined })} /> / {t('Carton', 'Carton')}</span>
+                </div>
+                <div className="csh-f csh-fig"><span>{t('Quantité d’achat', 'Purchase qty')}</span><strong>{fmtNum(pc.buyQty)}</strong></div>
+                <div className="csh-f csh-fig"><span>{t('Coûtant', 'Cost')}</span><strong>{fmtMoney(pc.cost)}</strong></div>
+                <div className="csh-f csh-s"><span>{t('Marge', 'Margin')}</span><AutoNum label={t('Marge', 'Margin')} step="0.1" suffix="%" value={c.marginPct} auto={pc.marginPct} onChange={(n) => set({ marginPct: n })} /></div>
+                <div className="csh-f csh-fig"><span>{t('Vendant', 'Sell')}</span><strong>{fmtMoney(pc.sell)}</strong></div>
+              </div>
+            </section>
+
+            <section className="csh-card">
+              <div className="csh-head"><h3>{t('Impression', 'Printing')}</h3><span className="spacer" /><NoteButton label={t('Notes d’impression', 'Printing notes')} editable={editable} value={c.printNotes} onChange={(v) => set({ printNotes: v })} /></div>
+              <div className="csh-print">
+                <div className="csh-left">
+                  <div className="csh-row csh-end">
+                    <label className="csh-f csh-grow"><span>{t('Nom de la presse / Imposition', 'Press / imposition')}</span>
+                      <select className="select" value={c.pressId ?? ''} onChange={(e) => set({ pressId: e.target.value || undefined })}>
+                        <option value="">{t('— Choisir —', '— Choose —')}</option>
+                        {pressList.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                      </select>
+                    </label>
+                    <div className="csh-f csh-fig"><span>{t('Passes par forme', 'Passes per form')}</span><strong>{pc.passes}</strong></div>
+                    <label className="csh-f csh-s"><span>{t('R', 'F')}</span><input className="input num" type="number" min={0} max={12} disabled={process === 'none'} value={c.inksFront} onChange={(e) => set({ inksFront: num(e.target.value) })} /></label>
+                    <label className="csh-f csh-s"><span>{t('V', 'B')}</span><input className="input num" type="number" min={0} max={12} disabled={process === 'none'} value={c.inksBack} onChange={(e) => set({ inksBack: num(e.target.value) })} /></label>
+                  </div>
+                  <div className="csh-row csh-end">
+                    <label className="csh-f csh-s"><span>{t('Nb ups', 'Ups')}</span><input className="input num" type="number" min={1} value={c.ups} onChange={(e) => { setUpsManual(true); set({ ups: Math.max(1, num(e.target.value)) }); }} /></label>
+                    {upsManual && c.ups !== autoUps && <button className="btn btn-sm" type="button" onClick={() => setUpsManual(false)} title={t('Recalculer', 'Recalculate')}>{t('Auto', 'Auto')}: {autoUps}</button>}
+                  </div>
+                  <div className="csh-row csh-end">
+                    <div className="csh-f csh-s"><span>{t('Efficacité', 'Efficiency')}</span><AutoNum label={t('Efficacité', 'Efficiency')} suffix="%" value={c.efficiency} auto={100} onChange={(n) => set({ efficiency: n })} /></div>
+                    <div className="csh-f"><span>{t('Vitesse/heure', 'Speed/hour')}</span><AutoNum wide label={t('Vitesse par heure', 'Speed per hour')} value={c.speed} auto={pc.autoSpeed} onChange={(n) => set({ speed: n })} /></div>
+                    <div className="csh-f csh-s"><span>{t('Temps minimum', 'Minimum time')}</span><TimeBox label={t('Temps minimum', 'Minimum time')} value={c.minHours ?? 0.5} onChange={(h) => set({ minHours: h })} /></div>
+                    <div className="csh-f csh-fig"><span>{t('Tirage', 'Run')}</span><strong>{fmtHours(pc.runH)}</strong></div>
+                  </div>
+                </div>
+                <div className="csh-mid">
+                  <div className="csh-f"><span>{t('Encres et vernis', 'Inks and varnishes')}</span>
+                    <p className="csh-ink">{process === 'none' ? t('Sans impression', 'No printing') : `${process === 'digital' ? t('Numérique', 'Digital') : process === 'offset' ? 'Offset' : 'Flexo'} ${t('couleur', 'colour')} ${c.inksBack > 0 ? t('recto-verso', 'both sides') : t('recto', 'front')}${c.bleed ? ` (${t('marges perdues', 'lost margins')})` : ''}`}</p>
+                  </div>
+                  <div className="csh-f csh-fig"><span>{t('Impression', 'Printing')}</span><strong>{fmtNum(pc.final)}</strong></div>
+                  <div className="csh-times">
+                    <div className="csh-f csh-fig"><span>{t('Total', 'Total')}</span><strong>{fmtHours(pc.totalH)}</strong></div>
+                    <div className="csh-f csh-fig"><span>{t('Clics (total)', 'Clicks (total)')}</span><strong>{process === 'digital' ? fmtNum(pc.clicks) : '—'}</strong></div>
+                  </div>
+                </div>
+                <div className="csh-right">
+                  <label className="csh-f"><span>{t('Opérations simultanées', 'Simultaneous operations')}</span><textarea className="textarea" rows={3} value={c.simultaneous ?? ''} onChange={(e) => set({ simultaneous: e.target.value })} /></label>
+                  <table className="csh-costs">
+                    <thead><tr><th /><th className="num">{t('Coûtant', 'Cost')}</th><th className="num">{t('Vendant', 'Sell')}</th></tr></thead>
+                    <tbody>
+                      <tr><td>{t('Encres', 'Inks')}</td><td className="num">{fmtMoney(pc.inkCost)}</td><td className="num">{fmtMoney(pc.inkSell)}</td></tr>
+                      <tr><td>{t('Imp.', 'Print')}</td><td className="num">{fmtMoney(pc.printCost)}</td><td className="num">{fmtMoney(pc.printSell)}</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+              {process === 'digital' && <p className="cmp-note csh-foot">{t('*Numérique : l’encre est incluse dans le coût du clic.', '*Digital: ink is included in the click cost.')}</p>}
+              {(() => {
+                const pr2 = press;
+                return pr2?.maxWidthIn && pr2.maxHeightIn && (c.printSize.w > pr2.maxWidthIn || c.printSize.h > pr2.maxHeightIn) ? (
+                  <p className="small" style={{ color: 'var(--danger, #c0392b)', margin: '8px 0 0' }}>{t(`Dépasse la feuille maximale de la presse (${pr2.maxHeightIn} × ${pr2.maxWidthIn} po)`, `Larger than the press's maximum sheet (${pr2.maxHeightIn} × ${pr2.maxWidthIn} in)`)}</p>
+                ) : null;
+              })()}
+            </section>
           </div>
         )}
 
         {tab === 'ops' && (
-          <div className="stack" style={{ gap: 24 }}>
-            <div>
-              <div className="row" style={{ marginBottom: 6 }}><strong>{t('Opérations de cette composante', 'Operations of this component')}</strong><span className="spacer" /><strong>{fmtMoney(opsCost)}</strong></div>
-              <OperationsEditor value={c.operations} onChange={(operations) => set({ operations })} qty={qty} editable={editable} />
+          <section className="csh-card ops-card">
+            <div className="csh-head">
+              <h3>{t('Opérations', 'Operations')}</h3>
+              <span className="spacer" />
+              <strong className="ops-total">{fmtMoney(opsCost)}</strong>
+              {editable && <button type="button" className="btn btn-sm" onClick={() => setOpsPick((n) => n + 1)}>{t('Ajouter', 'Add')} <Plus size={14} /></button>}
             </div>
-            <div>
-              <div className="row" style={{ marginBottom: 6 }}><strong>{t('Emballages de cette composante', 'Packaging of this component')}</strong><span className="spacer" /><strong>{fmtMoney(packsCost)}</strong></div>
-              <PackagingEditor value={c.packaging} onChange={(packaging) => set({ packaging })} qty={qty} editable={editable} />
-            </div>
-          </div>
+            <OperationsEditor compact hideAdd pickRequest={opsPick} value={c.operations} onChange={(operations) => set({ operations })} qty={qty} editable={editable} />
+            <p className="ops-legend"><Handshake size={15} /> {t('Sous-traitance', 'Subcontracting')}</p>
+          </section>
         )}
       </fieldset>
     </Modal>
@@ -824,7 +1124,7 @@ export function ProductionPanels({ item, onChange, qty, editable }: { item: Esti
     ensureCatalogs().catch(() => {});
   }, []);
 
-  const compCost = (c: ItemComponent) => c.operations.reduce((s, o) => s + opCost(o, qty), 0) + c.packaging.reduce((s, p) => s + packCost(p, qty), 0);
+  const compCost = (c: ItemComponent) => prepressTotals(c.prepress).cost + c.operations.reduce((s, o) => s + opCost(o, qty), 0) + c.packaging.reduce((s, p) => s + packCost(p, qty), 0);
   const setShipping = (p: Partial<typeof shipping>) => onChange({ shipping: { ...shipping, ...p } });
   const patchShipment = (id: string, p: Partial<ItemShipment>) => setShipping({ shipments: shipping.shipments.map((s) => (s.id === id ? { ...s, ...p } : s)) });
   const saveComponent = (c: ItemComponent) => {

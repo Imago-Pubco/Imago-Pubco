@@ -43,6 +43,7 @@ export function SummarySection({ est, items, onItems, editable, seeCosts }: Prop
   const partsOf = (c: NonNullable<ReturnType<typeof itemPriceBreaks>[number]>) =>
     [
       ...c.lines.map((l) => ({ k: l.key as string, label: t(COST_NAME[l.key]), amount: l.amount })),
+      { k: 'prep', label: t('Prépresse', 'Prepress'), amount: c.extras.prepress },
       { k: 'ops', label: t('Opérations', 'Operations'), amount: c.extras.operations },
       { k: 'pack', label: t('Emballage', 'Packaging'), amount: c.extras.packaging },
       { k: 'ship', label: t('Transport', 'Shipping'), amount: c.extras.shipping },

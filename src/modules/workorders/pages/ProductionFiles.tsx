@@ -7,6 +7,7 @@ import { useI18n } from '@/i18n';
 import { Page } from '@/components/Page';
 import { Empty, Modal, PageHeader, useToast } from '@/components/ui';
 import { useManagers, useUsers, Avatar, DueDate, ProgressBar, WoStatusBadge } from '../ui';
+import { ClientPicker } from '@/modules/estimating/components/ClientPicker';
 import { createWorkOrder, workOrders } from '../stores';
 import { WO_STATUSES_ALL, WO_STATUS_LABEL, type WorkOrder, type WorkOrderStatus } from '../types';
 
@@ -649,12 +650,16 @@ export function ProductionFiles() {
         >
           <label>
             <span>{t('Client', 'Client')} *</span>
-            <input className="input" list="pf-customers" value={form.customer} autoFocus onChange={(e) => setForm({ ...form, customer: e.target.value })} />
-            <datalist id="pf-customers">
-              {choices.customers.map((c) => (
-                <option key={c} value={c} />
-              ))}
-            </datalist>
+            <ClientPicker
+              className="input"
+              value={form.customer}
+              editable
+              autoFocus
+              placeholder={t('Chercher un client (Imago ou Business Central)', 'Search a client (Imago or Business Central)')}
+              ariaLabel={t('Client', 'Client')}
+              onText={(v) => setForm({ ...form, customer: v })}
+              onPick={(c) => setForm((f) => ({ ...f, customer: c.name, contact: c.contacts[0]?.name ?? f.contact }))}
+            />
           </label>
           <label>
             <span>{t('Description du projet', 'Project description')} *</span>

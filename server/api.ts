@@ -1093,8 +1093,10 @@ export function apiRouter() {
   /* ---------- Business Central customers (Ventes → Clients): GET only, nothing here writes to BC ---------- */
 
   const customersRead: Check = any('sales.customers', 'dev.bctest');
+  // The quote's client search (Estimation, Projet) reads the list and one card; the documents stay with Ventes. GET only.
+  const customersLookup: Check = any('sales.customers', 'dev.bctest', 'estimating.access', 'workorders.access');
   r.get('/bc/customers', wrap(async (req, res) => {
-    if (!customersRead(me(req))) return forbid(res);
+    if (!customersLookup(me(req))) return forbid(res);
     const top = Math.min(Math.max(Number(req.query.top) || 50, 1), 200);
     const skip = Math.max(Number(req.query.skip) || 0, 0);
     res.json(await bcCustomers.listCustomers(String(req.query.q ?? ''), skip, top, String(req.query.rep ?? '').trim().slice(0, 20), req.query.fresh === '1'));
@@ -1110,7 +1112,7 @@ export function apiRouter() {
     res.json(await bcCustomers.probe());
   }));
   r.get('/bc/customers/:no', wrap(async (req, res) => {
-    if (!customersRead(me(req))) return forbid(res);
+    if (!customersLookup(me(req))) return forbid(res);
     const card = await bcCustomers.getCustomer(String(req.params.no), req.query.fresh === '1', req.query.part === 'base' ? 'base' : 'all');
     if (!card) return res.status(404).json({ error: 'customer not found' });
     res.json(card);

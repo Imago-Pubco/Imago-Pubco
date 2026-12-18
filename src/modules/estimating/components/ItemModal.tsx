@@ -95,6 +95,8 @@ interface Props {
   onRemove?: (item: EstimateItem) => void;
   /** Moves a sent or lost quote back to revision so it can be edited. Absent when it is already editable or the user may not. */
   onRevise?: () => Promise<void>;
+  /** Moves a locked quote back to revision in place (the banner button). */
+  onUnlock?: () => Promise<void>;
 }
 
 /** A quantity typed in place: it is applied when the field is left or Enter is pressed, so the list does not reorder while typing. */
@@ -110,7 +112,7 @@ function QtyInput({ value, onCommit, label }: { value: number; onCommit: (n: num
 }
 
 /** One item of an estimate in a large window of its own: basic information, configuration, plan, 3D blueprint, price and report. */
-export function ItemModal({ est, item, isNew, editable, seeCosts, onSave, onClose, ensureSaved, onSourceFile, onCreateFile, onDuplicate, onRemove, onRevise }: Props) {
+export function ItemModal({ est, item, isNew, editable, seeCosts, onSave, onClose, ensureSaved, onSourceFile, onCreateFile, onDuplicate, onRemove, onRevise, onUnlock }: Props) {
   const { t, fmtMoney, fmtNum } = useI18n();
   const toast = useToast();
   const settings = useEstSettings();
@@ -133,8 +135,14 @@ export function ItemModal({ est, item, isNew, editable, seeCosts, onSave, onClos
   const revise = async () => {
     setMenu(false);
     if (!onRevise) return;
-    if (!window.confirm(t('Passer la soumission en révision pour la modifier ?', 'Move the quote back to revision so it can be edited?'))) return;
+    if (!window.confirm(t('Créer une révision de cette soumission (R1, R2…) ? La soumission actuelle reste telle quelle.', 'Create a revision of this quote (R1, R2…)? The current quote stays as it is.'))) return;
     await onRevise();
+    onClose();
+  };
+  const unlock = async () => {
+    if (!onUnlock) return;
+    if (!window.confirm(t('Passer la soumission en révision pour la modifier ?', 'Move the quote back to revision so it can be edited?'))) return;
+    await onUnlock();
     onClose();
   };
   const createFile = async () => {
@@ -744,7 +752,7 @@ export function ItemModal({ est, item, isNew, editable, seeCosts, onSave, onClos
               <button type="button" role="menuitem" autoFocus disabled={!editable || isNew || !onDuplicate} title={!editable ? t('Passez d’abord la soumission en révision.', 'Move the quote to revision first.') : undefined} onClick={() => { setMenu(false); onDuplicate?.({ ...draft, name: draft.name.trim() || draft.name }); }}>
                 {t('Dupliquer', 'Duplicate')}
               </button>
-              <button type="button" role="menuitem" disabled={!onRevise} title={onRevise ? undefined : editable ? t('La soumission est déjà modifiable.', 'The quote is already editable.') : t('Vous ne pouvez pas réviser cette soumission.', 'You cannot revise this quote.')} onClick={revise}>
+              <button type="button" role="menuitem" disabled={isNew || !onRevise} title={isNew ? t('Enregistrez d’abord la soumission.', 'Save the quote first.') : onRevise ? t('Crée une copie de la soumission numérotée R1, R2…', 'Creates a copy of the quote numbered R1, R2…') : t('Vous ne pouvez pas réviser cette soumission.', 'You cannot revise this quote.')} onClick={revise}>
                 {t('Réviser', 'Revise')}
               </button>
               <button type="button" role="menuitem" disabled={!editable || isNew || !onRemove} title={!editable ? t('Passez d’abord la soumission en révision.', 'Move the quote to revision first.') : undefined} onClick={() => { setMenu(false); onRemove?.(item); }}>
@@ -780,7 +788,7 @@ export function ItemModal({ est, item, isNew, editable, seeCosts, onSave, onClos
           <span>
             {t('Cette soumission est verrouillée', 'This quote is locked')} (<EstStatusBadge status={est.status} />) {t(': les boutons Ajouter sont désactivés.', ': the Add buttons are disabled.')}
           </span>
-          {onRevise && <button type="button" className="btn btn-sm btn-primary" onClick={revise}>{t('Réviser pour modifier', 'Revise to edit')}</button>}
+          {onUnlock && <button type="button" className="btn btn-sm btn-primary" onClick={unlock}>{t('Réviser pour modifier', 'Revise to edit')}</button>}
         </div>
       )}
       <div role="tablist" className="tabs est-tabs item-tabs">

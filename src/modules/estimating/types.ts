@@ -82,6 +82,13 @@ export interface EstClient {
   syncDynamics: 'none' | 'pending' | 'synced';
   /** Dynamics 365 customer number once synced. */
   dynamicsNo?: string;
+  /** Read from Business Central when the client comes from there (BC stays the source; this is a copy). */
+  phone?: string;
+  email?: string;
+  paymentTerms?: string;
+  currency?: string;
+  salesperson?: string;
+  bcSyncedAt?: string;
   createdAt: string;
 }
 
@@ -331,10 +338,37 @@ export interface Press {
   maxHeightIn?: number;
 }
 
+/** One proof of the prepress (type, quantity, sell price of one, total cost). */
+export interface PrepressProof {
+  id: string;
+  type: string;
+  qty: number;
+  unitSell: number;
+  cost: number;
+  /** Files attached to this proof (PDF, image…). */
+  files?: AttachedFile[];
+}
+
+/** A file uploaded and attached to something (its id on the server, and the name it had). */
+export interface AttachedFile {
+  id: string;
+  name: string;
+}
+
 export interface PrepressInfo {
+  /** Kept in step with `proofs` (the production file reads it). */
   proof: 'none' | 'digital' | 'physical';
   artworkReady: boolean;
+  /** Time of Traitement des fichiers (h). */
   hours: number;
+  /** Time of Infographie (h). */
+  graphicsHours?: number;
+  proofs?: PrepressProof[];
+  /** Dieline files of this component. */
+  dielineFiles?: AttachedFile[];
+  /** Notes of the Infographie and Traitement des fichiers cards (the pencil icon of each). */
+  graphicsNotes?: string;
+  filesNotes?: string;
   notes: string;
 }
 
@@ -363,6 +397,25 @@ export interface ItemComponent {
   inksFront: number;
   inksBack: number;
   prepress: PrepressInfo;
+  /* ---- Support & Impression sheet (each one is automatic until typed; see componentPrint.ts) ---- */
+  /** Print sheets cut from one purchased sheet ("Nb mcx"). */
+  pieces?: number;
+  baseQty?: number;
+  wasteMet?: number;
+  wasteRun?: number;
+  wasteFinish?: number;
+  unitPrice?: number;
+  marginPct?: number;
+  perCarton?: number;
+  breakCarton?: boolean;
+  roundCarton?: boolean;
+  efficiency?: number;
+  speed?: number;
+  minHours?: number;
+  simultaneous?: string;
+  /** Notes of the Support à imprimer and Impression cards. */
+  supportNotes?: string;
+  printNotes?: string;
   operations: ItemOperation[];
   packaging: ItemPackaging[];
 }
@@ -437,6 +490,8 @@ export interface Estimate {
   internalNotes: string;
   /** Why the quote was lost (set when the status becomes `lost`, see lost.ts). */
   lost?: LostInfo;
+  /** Quote this one is a revision of (its number is the original's plus -R1, -R2…). */
+  revisionOf?: string;
   /** Date and time the request came in (defaults to the creation time). */
   requestedAt?: string;
   /** What the project is, in a few lines (the name goes in `project`). */
@@ -450,6 +505,8 @@ export interface Estimate {
   /** "Facturé à": same as the client by default; otherwise another name and contact. */
   billToSame?: boolean;
   billToCustomer?: string;
+  /** Saved client behind "Facturé à" (absent when the name was typed by hand). */
+  billToClientId?: string;
   billToContact?: string;
   /** What the client gives us: key of SUPPLIED_MATERIAL in ClientSection. */
   suppliedMaterial?: string;

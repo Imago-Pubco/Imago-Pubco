@@ -2,6 +2,7 @@
 import type { EstimateItem, EstimatingSettings, ItemOperation, ItemPackaging, ItemShipping, Material, OperationDef } from './types';
 import { priceBreaks, type CostKey, type QuantityPrice } from './pricing';
 import { resolveSettings } from './defaults';
+import { itemPrepressCost } from './prepress';
 
 const fin = (n: number) => (Number.isFinite(n) ? n : 0);
 
@@ -70,6 +71,7 @@ export function shipCost(s: ItemShipping | undefined): number {
 }
 
 export interface Extras {
+  prepress: number;
   operations: number;
   packaging: number;
   shipping: number;
@@ -83,7 +85,8 @@ export function itemExtras(item: EstimateItem, qty: number): Extras {
   const operations = ops.reduce((s, o) => s + opCost(o, qty), 0);
   const packaging = packs.reduce((s, p) => s + packCost(p, qty), 0);
   const shipping = shipCost(item.shipping);
-  return { operations, packaging, shipping, total: operations + packaging + shipping };
+  const prepress = itemPrepressCost(comps);
+  return { prepress, operations, packaging, shipping, total: prepress + operations + packaging + shipping };
 }
 
 export interface ItemPrice extends QuantityPrice {

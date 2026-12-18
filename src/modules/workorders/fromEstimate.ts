@@ -132,7 +132,7 @@ export function hhmm(hours: number): string {
   return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
 }
 
-function addressOf(c?: EstClient): string[] {
+export function addressOf(c?: EstClient): string[] {
   if (!c) return [];
   const l2 = [c.city, c.province].filter(Boolean).join(' ');
   return [c.street, [l2, c.postalCode].filter(Boolean).join('  '), c.country].filter((x): x is string => !!x);
@@ -182,7 +182,8 @@ export function fileItem(item: EstimateItem, ctx: FileContext): FileItem {
   /* ---- Operations of the shop floor: prepress, component operations, global operations; base-model steps when there are none ---- */
   const ops: FileOp[] = [];
   for (const c of comps) {
-    if (c.prepress?.hours > 0) ops.push({ key: `${c.id}:prepress`, group: c.name, label: 'Prépresse — préparation des épreuves', external: false, hours: r2(c.prepress.hours) });
+    if ((c.prepress?.graphicsHours ?? 0) > 0) ops.push({ key: `${c.id}:graphics`, group: c.name, label: 'Prépresse — infographie', external: false, hours: r2(c.prepress!.graphicsHours!) });
+    if (c.prepress?.hours > 0) ops.push({ key: `${c.id}:prepress`, group: c.name, label: 'Prépresse — traitement des fichiers', external: false, hours: r2(c.prepress.hours) });
     for (const o of c.operations) ops.push({ key: o.id, group: c.name, label: opLabel(o), external: o.kind === 'external', supplier: o.supplier, hours: opHoursOf(o, qty), cost: r2(opCost(o, qty)) });
   }
   for (const o of item.operations ?? []) ops.push({ key: o.id, group: 'Globale', label: opLabel(o), external: o.kind === 'external', supplier: o.supplier, hours: opHoursOf(o, qty), cost: r2(opCost(o, qty)) });
@@ -272,8 +273,16 @@ export function estimateFile(e: Estimate, ctx: FileContext): EstimateFile {
     approvalMethod: proofs.has('physical') ? 'Épreuve physique' : proofs.has('digital') ? 'Épreuve numérique' : '',
     items: raw.map((it) => fileItem(it, ctx)),
     soldTo: sold,
-    billTo: billSame ? sold : party(e.billToCustomer ?? '', e.billToContact ?? '', '', find(e.billToCustomer ?? '')),
+    billTo: billSame ? sold : party(e.billToCustomer ?? '', e.billToContact ?? '', '', find(e.billToCustomer ?? '', e.billToClientId)),
   };
+}
+
+/** The party of a file that has no estimate yet: its client is looked up by name among the saved clients (Business Central ones included). */
+export function partyOfClient(name: string, contact: string, clients: EstClient[]): Party {
+  const c = clients.find((x) => x.name.trim().toLowerCase() === name.trim().toLowerCase());
+  const contacts = (c?.contacts ?? []).map((x) => ({ name: x.name, email: x.email ?? '' }));
+  if (contact && !contacts.some((x) => x.name === contact)) contacts.unshift({ name: contact, email: '' });
+  return { name, code: c?.dynamicsNo ?? c?.businessNo ?? '', address: addressOf(c), contact, email: contacts.find((x) => x.name === contact)?.email || c?.email || '', contacts };
 }
 
 /** Item of the estimate a work order is about: the one the order is named after, else the first. */

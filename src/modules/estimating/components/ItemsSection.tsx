@@ -26,12 +26,14 @@ interface Props {
   onSourceFile: (fileId: string) => void;
   /** Present when the estimate is locked but can be moved back to revision (sent or lost). */
   onReopen?: () => Promise<void>;
+  /** Creates a revision of the quote (a copy numbered -R1, -R2…); absent when the user may not edit quotes. */
+  onRevise?: () => Promise<void>;
   /** Creates the production file of an item; absent when the user may not create files. */
   onCreateFile?: (item: EstimateItem) => Promise<void>;
 }
 
 /** The things built for this estimate. Adding one offers the saved library first; each item opens in its own large window. */
-export function ItemsSection({ est, items, onItems, onChange, editable, seeCosts, ensureSaved, onSourceFile, onReopen, onCreateFile }: Props) {
+export function ItemsSection({ est, items, onItems, onChange, editable, seeCosts, ensureSaved, onSourceFile, onReopen, onRevise, onCreateFile }: Props) {
   const { t, fmtMoney, fmtNum } = useI18n();
   const { can, user } = useAuth();
   const settings = useEstSettings();
@@ -266,7 +268,8 @@ export function ItemsSection({ est, items, onItems, onChange, editable, seeCosts
           onRemove={(it) => {
             if (remove(it)) setEditing(null);
           }}
-          onRevise={!editable ? onReopen : undefined}
+          onRevise={onRevise}
+          onUnlock={!editable ? onReopen : undefined}
         />
       )}
     </Section>
