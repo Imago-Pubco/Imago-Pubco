@@ -14,12 +14,12 @@ const DAY = 86_400_000;
 const PERIODS = [6, 12, 24, 60] as const;
 
 /** Whole days between two yyyy-mm-dd dates (b - a). */
-const daysBetween = (a: Date, b: Date) => Math.round((b.getTime() - a.getTime()) / DAY);
-const parse = (s: string) => new Date(`${s.slice(0, 10)}T12:00:00`);
-const monthKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+export const daysBetween = (a: Date, b: Date) => Math.round((b.getTime() - a.getTime()) / DAY);
+export const parse = (s: string) => new Date(`${s.slice(0, 10)}T12:00:00`);
+export const monthKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 
 /** A round axis: ~4 intervals with 1, 2, 2.5, 5 or 10 steps. */
-function niceScale(max: number) {
+export function niceScale(max: number) {
   if (max <= 0) return { top: 1, ticks: [0, 1] };
   const raw = max / 4;
   const mag = 10 ** Math.floor(Math.log10(raw));
@@ -32,13 +32,13 @@ function niceScale(max: number) {
 }
 
 /** Columns with rounded data-ends, anchored to the baseline. */
-const colPath = (x: number, y: number, w: number, h: number, r = 4) => {
+export const colPath = (x: number, y: number, w: number, h: number, r = 4) => {
   const rr = Math.min(r, w / 2, h);
   return `M${x},${y + h} L${x},${y + rr} Q${x},${y} ${x + rr},${y} L${x + w - rr},${y} Q${x + w},${y} ${x + w},${y + rr} L${x + w},${y + h} Z`;
 };
 
 /** Donut: arcs with a small gap, the total in the middle. Colours come from the .cd variables. */
-function Donut({ parts, total, label }: { parts: { id: string; value: number; cls: string; name: string }[]; total: number; label: string }) {
+export function Donut({ parts, total, label }: { parts: { id: string; value: number; cls: string; name: string }[]; total: number; label: string }) {
   const R = 52, C = 2 * Math.PI * R, GAP = 3;
   let acc = 0;
   return (

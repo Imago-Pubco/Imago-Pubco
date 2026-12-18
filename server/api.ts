@@ -1038,6 +1038,13 @@ export function apiRouter() {
     if (!rec) return res.status(404).json({ error: 'not found in Business Central' });
     res.json({ ...rec, environment: config.bc.environment });
   }));
+  // One vendor as a dashboard: its card, purchase invoices and purchase orders (read-only).
+  r.get('/bc/vendors/:no', wrap(async (req, res) => {
+    if (!bcData(me(req))) return forbid(res);
+    const card = await bc.getVendorCard(String(req.params.no));
+    if (!card) return res.status(404).json({ error: 'vendor not found' });
+    res.json({ ...card, environment: config.bc.environment });
+  }));
   r.get('/bc/item-categories', wrap(async (req, res) => (bcData(me(req)) ? res.json(await bc.listItemCategories()) : forbid(res))));
   // Push to BC: the only way Imago writes to Business Central. Needs the bc.push right; preview reads BC, apply writes the ticked records.
   const pushKind = (req: Request) => {

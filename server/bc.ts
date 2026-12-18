@@ -603,3 +603,99 @@ export async function listItemCategories(): Promise<{ code: string; name: string
   const rows = await getAll<Raw>(`${company()}/itemCategories?$orderby=code`, 1000);
   return rows.map((r) => ({ code: s(r.code), name: s(r.displayName) }));
 }
+
+/* ---------- vendor dashboard (Estimation → Business Central → Fournisseurs), read only ---------- */
+
+export interface VendorInvoiceLite {
+  number: string;
+  vendorInvoiceNo: string;
+  /** yyyy-mm-dd */
+  invoiceDate: string;
+  dueDate: string;
+  /** Before tax and tax included, in the document currency. */
+  total: number;
+  totalIncl: number;
+  /** What is still to be paid (0 when paid). */
+  remaining: number;
+  /** BC status: Draft, In Review, Open, Paid, Canceled, Corrective. */
+  status: string;
+  currency: string;
+}
+export interface VendorOrderLite {
+  number: string;
+  vendorOrderNo: string;
+  orderDate: string;
+  /** Requested receipt date, '' when BC has none. */
+  expectedDate: string;
+  /** Open, Released, Pending approval, or Closed. */
+  status: string;
+  fullyReceived: boolean;
+  total: number;
+  totalIncl: number;
+  currency: string;
+  purchaser: string;
+}
+export interface VendorCard {
+  vendor: Record<string, unknown> | null;
+  paymentTerms?: { code: string; name: string };
+  invoices: VendorInvoiceLite[];
+  orders: VendorOrderLite[];
+  /** True when BC had more than we read (the latest ones are kept). */
+  capped: { invoices: boolean; orders: boolean };
+  notes: string[];
+}
+const VENDOR_DOC_MAX = 500;
+
+/** One vendor: its card, its latest purchase invoices and purchase orders. GET only; a part BC refuses is left empty with a note. */
+export async function getVendorCard(no: string): Promise<VendorCard | null> {
+  assertBc();
+  const f = encodeURIComponent(`vendorNumber eq ${lit(no)}`);
+  const [v, inv, ord, terms] = await Promise.allSettled([
+    get<{ value: Record<string, unknown>[] }>(`${company()}/vendors?$filter=${encodeURIComponent(`number eq ${lit(no)}`)}`),
+    getAll<Record<string, unknown>>(`${company()}/purchaseInvoices?$filter=${f}&$orderby=invoiceDate desc`, VENDOR_DOC_MAX + 1),
+    getAll<Record<string, unknown>>(`${company()}/purchaseOrders?$filter=${f}&$orderby=orderDate desc`, VENDOR_DOC_MAX + 1),
+    get<{ value: Record<string, unknown>[] }>(`${company()}/paymentTerms`),
+  ]);
+  if (v.status === 'rejected') throw v.reason;
+  const vendor = v.value.value[0];
+  if (!vendor) return null;
+  const notes: string[] = [];
+  const day = (x: unknown) => dateOnly(s(x))?.slice(0, 10) ?? '';
+  const invRows = inv.status === 'fulfilled' ? inv.value : (notes.push(`Purchase invoices: ${(inv.reason as Error).message}`), []);
+  const ordRows = ord.status === 'fulfilled' ? ord.value : (notes.push(`Purchase orders: ${(ord.reason as Error).message}`), []);
+  const term = terms.status === 'fulfilled' ? terms.value.value.find((t) => s(t.id) === s(vendor.paymentTermsId)) : undefined;
+  return {
+    vendor,
+    paymentTerms: term ? { code: s(term.code), name: s(term.displayName) } : undefined,
+    invoices: invRows.slice(0, VENDOR_DOC_MAX).map((i) => {
+      const status = s(i.status);
+      const incl = n(i.totalAmountIncludingTax) ?? 0;
+      return {
+        number: s(i.number),
+        vendorInvoiceNo: s(i.vendorInvoiceNumber),
+        invoiceDate: day(i.invoiceDate),
+        dueDate: day(i.dueDate),
+        total: n(i.totalAmountExcludingTax) ?? incl,
+        totalIncl: incl,
+        // Without a remaining amount from BC, an Open invoice is unpaid and anything else is not owed.
+        remaining: n(i.remainingAmount) ?? (status === 'Open' ? incl : 0),
+        status,
+        currency: currency(s(i.currencyCode)),
+      };
+    }),
+    orders: ordRows.slice(0, VENDOR_DOC_MAX).map((o) => ({
+      number: s(o.number),
+      vendorOrderNo: s(o.vendorOrderNumber),
+      orderDate: day(o.orderDate),
+      expectedDate: day(o.requestedReceiptDate),
+      status: releaseOf(s(o.status)) ?? s(o.status),
+      fullyReceived: o.fullyReceived === true,
+      total: n(o.totalAmountExcludingTax) ?? 0,
+      totalIncl: n(o.totalAmountIncludingTax) ?? 0,
+      currency: currency(s(o.currencyCode)),
+      purchaser: s(o.purchaser),
+    })),
+    capped: { invoices: invRows.length > VENDOR_DOC_MAX, orders: ordRows.length > VENDOR_DOC_MAX },
+    notes,
+  };
+}

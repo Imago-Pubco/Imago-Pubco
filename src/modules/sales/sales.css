@@ -1035,3 +1035,6 @@
 .cd-due li.late .cd-due-when { color: var(--cd-crit-t); font-weight: 600; }
 .cd-due .a-b61 { background: var(--cd-crit); }
 @media (max-width: 700px) { .cd-due li { grid-template-columns: 1fr auto; } .cd-due .cd-track { grid-column: 1 / -1; } }
+
+.cd-span-6 { grid-column: span 6; } .cd-span-12 { grid-column: 1 / -1; }
+@media (max-width: 1100px) { .cd-span-6 { grid-column: 1 / -1; } }

@@ -9,6 +9,7 @@ import { SourceTag } from '../SourceTag';
 import { BcPushButton } from '../BcPush';
 import { BcRecordSheet } from './BcRecordSheet';
 import { BcCustomerSheet } from './BcCustomerSheet';
+import { BcVendorSheet } from './BcVendorSheet';
 
 interface Row {
   id: string;
@@ -289,7 +290,8 @@ export function BcData() {
         </div>
       )}
       {open && kind === 'customers' && <BcCustomerSheet no={open.no} name={open.name || open.party || ''} onClose={() => setOpen(null)} />}
-      {open && kind !== 'customers' && <BcRecordSheet kind={kind} id={open.id} title={`${open.no}${open.name ? ` — ${open.name}` : open.party ? ` — ${open.party}` : ''}`} facts={factsOf(open)} onClose={() => setOpen(null)} />}
+      {open && kind === 'vendors' && <BcVendorSheet no={open.no} name={open.name || open.party || ''} onClose={() => setOpen(null)} />}
+      {open && kind !== 'customers' && kind !== 'vendors' && <BcRecordSheet kind={kind} id={open.id} title={`${open.no}${open.name ? ` — ${open.name}` : open.party ? ` — ${open.party}` : ''}`} facts={factsOf(open)} onClose={() => setOpen(null)} />}
     </Page>
   );
 }
