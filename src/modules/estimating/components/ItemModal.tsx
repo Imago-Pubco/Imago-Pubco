@@ -746,7 +746,7 @@ export function ItemModal({ est, item, isNew, editable, seeCosts, onSave, onClos
   const proposalTab = (
     <fieldset disabled={!editable} className="stack est-fieldset">
       <Section id="i-proposal" title={t('Proposition client', 'Customer proposal')} icon={<Receipt size={16} />}>
-        <ProposalTab item={draft} qty={chosen} mats={mats} defs={opDefs} prices={prices} editable={editable} onChange={set} onCosts={() => setTab('price')} />
+        <ProposalTab est={est} item={draft} qty={chosen} mats={mats} defs={opDefs} prices={prices} editable={editable} onChange={set} onCosts={() => setTab('price')} />
       </Section>
     </fieldset>
   );

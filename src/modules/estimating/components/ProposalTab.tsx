@@ -1,7 +1,13 @@
-import { Printer, Undo2 } from 'lucide-react';
+import { useMemo, useRef, useState } from 'react';
+import { Eye, Pencil, Printer, Undo2 } from 'lucide-react';
+import { useCollection } from '@/data/db';
+import { users } from '@/data/stores';
 import { useI18n } from '@/i18n';
+import pubcoLogo from '@/branding/pubco-logo-black.png';
+import { DEFAULT_TERMS, proposalHtml } from '../proposalDoc';
+import { estClients } from '../stores';
 import { PROPOSAL_FIELDS, proposalAuto, proposalText, type ProposalField } from '../proposal';
-import type { EstimateItem, ItemProposal, Material, OperationDef } from '../types';
+import type { Estimate, EstimateItem, ItemProposal, Material, OperationDef } from '../types';
 import type { ItemPrice } from '../extras';
 
 const LABEL: Record<ProposalField, [string, string]> = {
@@ -19,9 +25,8 @@ const LABEL: Record<ProposalField, [string, string]> = {
 /** Height in rows of each field (the long ones get room). */
 const ROWS: Record<ProposalField, number> = { project: 1, formats: 4, paper: 2, print: 2, supplied: 1, proof: 1, operations: 4, packaging: 2, delivery: 2, notes: 6 };
 
-const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-
 interface Props {
+  est: Estimate;
   item: EstimateItem;
   qty: number;
   mats: Material[];
@@ -33,7 +38,7 @@ interface Props {
 }
 
 /** The proposal the customer reads for one item: generated texts you can type over, and the price per quantity. */
-export function ProposalTab({ item, qty, mats, defs, prices, editable, onChange, onCosts }: Props) {
+export function ProposalTab({ est, item, qty, mats, defs, prices, editable, onChange, onCosts }: Props) {
   const { t, fmtMoney, fmtNum } = useI18n();
   const auto = proposalAuto(item, qty, mats, defs);
   const text = proposalText(item, qty, mats, defs);
@@ -71,19 +76,49 @@ export function ProposalTab({ item, qty, mats, defs, prices, editable, onChange,
     );
   };
 
+  const { rows: clients } = useCollection(estClients);
+  const { rows: people } = useCollection(users);
+  const [view, setView] = useState<'edit' | 'preview'>('edit');
+  const frame = useRef<HTMLIFrameElement>(null);
+  const saved = est.clientId ? clients.find((c) => c.id === est.clientId) : undefined;
+  const owner = people.find((u) => u.id === est.ownerId)?.displayName ?? '';
+  const terms = p.terms ?? DEFAULT_TERMS;
+  const signedBy = p.signedBy ?? owner;
+  const html = useMemo(
+    () =>
+      proposalHtml({
+        logoUrl: new URL(pubcoLogo, window.location.origin).href,
+        clientName: est.customer,
+        clientCode: saved?.dynamicsNo || saved?.businessNo || '',
+        contact: est.contact,
+        proposalNo: item.no ?? est.no,
+        date: new Date().toLocaleDateString('fr-CA'),
+        intro: text.intro,
+        fields: PROPOSAL_FIELDS.map((k) => ({ label: t(...LABEL[k]), text: text[k] })),
+        quantities: prices.map((x) => ({ qty: fmtNum(x.quantity), unit: money(x.unitPrice), total: `${fmtMoney(x.price)} CAD` })),
+        unitLabel: mode === 'thousand' ? t('Prix / 1 000', 'Price / 1,000') : t('Prix / un.', 'Price / unit'),
+        terms,
+        signedBy,
+        labels: { title: t('Proposition', 'Proposal'), client: t('Client', 'Client'), proposal: t('Proposition', 'Proposal'), date: 'Date', pages: t('Page(s)', 'Page(s)'), page: 'page', quantity: t('Quantité', 'Quantity'), total: 'Total', by: t('Par', 'By'), contactPrefix: 'a/s' },
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [est, item, text, prices, mode, terms, signedBy, saved],
+  );
   const print = () => {
-    const w = window.open('', '_blank', 'width=820,height=1000');
-    if (!w) return;
-    const rows = PROPOSAL_FIELDS.filter((k) => text[k].trim()).map((k) => `<tr><th>${esc(t(...LABEL[k]))} :</th><td>${esc(text[k]).replace(/\n/g, '<br>')}</td></tr>`).join('');
-    const price = prices.map((x) => `<tr><td>${esc(fmtNum(x.quantity))}</td><td class="r">${esc(money(x.unitPrice))}</td><td class="r"><b>${esc(fmtMoney(x.price))}</b></td></tr>`).join('');
-    w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(item.name)}</title><style>body{font:14px/1.45 Arial,sans-serif;margin:40px;color:#111}h1{font-size:20px;margin:0 0 6px}p{margin:0 0 18px}table{border-collapse:collapse;width:100%;margin-bottom:22px}th{width:150px;text-align:right;vertical-align:top;padding:6px 14px 6px 0;font-weight:700}td{padding:6px 0;vertical-align:top}.p th,.p td{border-bottom:1px solid #ccc;text-align:left;padding:6px 8px;width:auto}.r{text-align:right}</style></head><body><h1>${esc(item.name)}</h1><p>${esc(text.intro)}</p><table>${rows}</table><table class="p"><thead><tr><th>${esc(t('Quantité', 'Quantity'))}</th><th class="r">${esc(mode === 'thousand' ? t('Prix / 1 000', 'Price / 1,000') : t('Prix / un.', 'Price / unit'))}</th><th class="r">${esc(t('Total', 'Total'))}</th></tr></thead><tbody>${price}</tbody></table></body></html>`);
-    w.document.close();
-    w.focus();
-    w.print();
+    if (view !== 'preview') setView('preview');
+    setTimeout(() => frame.current?.contentWindow?.print(), view === 'preview' ? 0 : 400);
   };
 
   return (
     <div className="pr">
+      <div className="pr-views" role="tablist">
+        <button type="button" role="tab" aria-selected={view === 'edit'} className={view === 'edit' ? 'on' : ''} onClick={() => setView('edit')}><Pencil size={14} /> {t('Modifier', 'Edit')}</button>
+        <button type="button" role="tab" aria-selected={view === 'preview'} className={view === 'preview' ? 'on' : ''} onClick={() => setView('preview')}><Eye size={14} /> {t('Aperçu du document', 'Document preview')}</button>
+      </div>
+      {view === 'preview' ? (
+        <iframe ref={frame} className="pr-frame" title={t('Proposition client', 'Customer proposal')} srcDoc={html} />
+      ) : (
+      <>
       <p className="faint small" style={{ margin: '0 0 10px' }}>
         {t('Ce que le client lit pour cet item. Le texte bleu est généré à partir de l’item ; tapez dessus pour le remplacer (il devient noir, ↺ remet le texte généré). Aucun coût ni marge.', 'What the customer reads for this item. Blue text is generated from the item; type over it to replace it (it turns black, ↺ brings the generated text back). No costs or margins.')}
       </p>
@@ -117,6 +152,20 @@ export function ProposalTab({ item, qty, mats, defs, prices, editable, onChange,
           </table>
         </div>
       </div>
+
+      <div className="pr-row">
+        <span className="pr-label">{t('Conditions', 'Terms')} :</span>
+        <div className="pr-box">
+          <textarea className={`textarea pr-text ${p.terms !== undefined ? 'pr-typed' : 'pr-auto'}`} rows={5} disabled={!editable} aria-label={t('Conditions', 'Terms')} value={terms} onChange={(e) => patch({ terms: e.target.value })} />
+          {p.terms !== undefined && editable && <button type="button" className="pr-reset" aria-label={t('Remettre le texte par défaut', 'Back to the default text')} onClick={() => { const n = { ...p }; delete n.terms; onChange({ proposal: n }); }}><Undo2 size={14} /></button>}
+        </div>
+      </div>
+      <div className="pr-row">
+        <span className="pr-label">{t('Signé par', 'Signed by')} :</span>
+        <div className="pr-box"><input className="input" disabled={!editable} aria-label={t('Signé par', 'Signed by')} value={signedBy} onChange={(e) => patch({ signedBy: e.target.value })} /></div>
+      </div>
+      </>
+      )}
 
       <div className="pr-actions">
         <button type="button" className="btn" onClick={onCosts}>‹ {t('Sommaire des coûts', 'Cost summary')}</button>

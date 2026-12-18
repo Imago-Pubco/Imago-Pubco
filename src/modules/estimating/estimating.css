@@ -1541,3 +1541,7 @@ textarea.qh-input { height: auto; padding: 8px 10px; resize: vertical; line-heig
 @media (max-width: 720px) { .pr-row { grid-template-columns: 1fr; } .pr-label { text-align: left; padding-top: 0; } }
 .pr-text { min-height: 0; }
 .textarea.pr-text { min-height: 0; height: auto; }
+.pr-views { display: inline-flex; gap: 4px; margin-bottom: 12px; padding: 3px; background: var(--bg-sunken, rgba(127,127,127,.12)); border-radius: 10px; }
+.pr-views button { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; padding: 6px 12px; border-radius: 8px; cursor: pointer; color: var(--text-2); font: inherit; font-size: 13px; }
+.pr-views button.on { background: var(--bg-elev); color: var(--text); box-shadow: 0 1px 2px rgba(0,0,0,.15); }
+.pr-frame { width: 100%; height: 1040px; border: 1px solid var(--border); border-radius: 8px; background: #fff; }

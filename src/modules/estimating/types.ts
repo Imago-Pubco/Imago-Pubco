@@ -478,6 +478,9 @@ export interface ItemProposal {
   packaging?: string;
   delivery?: string;
   notes?: string;
+  /** Terms printed at the foot and who signs ("Par …"), typed over the defaults. */
+  terms?: string;
+  signedBy?: string;
   /** Price column: per unit (default) or per 1 000. */
   priceMode?: 'unit' | 'thousand';
 }
