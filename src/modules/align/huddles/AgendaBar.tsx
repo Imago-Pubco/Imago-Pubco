@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { ChevronDown, FileText, Play, SkipForward, Square } from 'lucide-react';
 import { useCollection } from '@/data/db';
 import { useI18n } from '@/i18n';
@@ -22,7 +23,9 @@ export function AgendaBar({ huddle, week }: { huddle: AlignHuddle; week: string 
   const { rows: weeks } = useCollection(huddleWeeks);
   const { shown } = pickAgenda(huddle, week, weeks, huddleWeekId(huddle.id, week));
   const names = useUserNames();
-  const { clean, items, decorated } = useAgendaView(shown.text, names);
+  const navigate = useNavigate();
+  const memberHref = useCallback((id: string) => `/align/huddles/${huddle.id}/members/${id}?week=${week}`, [huddle.id, week]);
+  const { clean, items, decorated } = useAgendaView(shown.text, names, memberHref);
   const tm = useAgendaTimer(items, agendaTimerKey(huddle.id, week), lang);
   const [open, setOpen] = useState(false);
   const textRef = useRef<HTMLDivElement>(null);
@@ -92,6 +95,17 @@ export function AgendaBar({ huddle, week }: { huddle: AlignHuddle; week: string 
         <div
           ref={textRef}
           className="agenda-bar-panel rt-view rt-content align-desc-text align-agenda agenda-text"
+          onClick={(e) => {
+            // A person responsible opens their page; a timed section puts the timer on it.
+            const link = (e.target as Element).closest('a.agenda-owner');
+            if (link) {
+              e.preventDefault();
+              navigate(link.getAttribute('href') ?? '');
+              return;
+            }
+            const line = (e.target as Element).closest('[data-agenda]');
+            if (line) tm.goTo(Number(line.getAttribute('data-agenda')));
+          }}
           dangerouslySetInnerHTML={{ __html: decorated }}
         />
       )}

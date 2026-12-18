@@ -2934,3 +2934,95 @@ a.align-dash-title:hover {
   color: var(--text-2);
   white-space: nowrap;
 }
+
+a.agenda-owner {
+  text-decoration: none;
+  cursor: pointer;
+}
+a.agenda-owner:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+/* ---------- Agenda, compact view ---------- */
+.agenda-summary {
+  background: none;
+  padding: 0 2px 6px;
+  margin-bottom: 2px;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.85rem;
+}
+.agenda-text h1 {
+  font-size: 0.95rem;
+  font-weight: 650;
+  line-height: 1.35;
+  margin: 0;
+  padding: 6px 8px;
+}
+.agenda-text h1::before {
+  display: inline-block;
+  min-width: 1.9em;
+  color: var(--text-3);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.agenda-text .agenda-section,
+.agenda-text > h1 {
+  border-bottom: 1px solid var(--border);
+}
+.agenda-text .agenda-section > summary {
+  align-items: center;
+  gap: 2px;
+  padding-left: 4px;
+}
+.agenda-text .agenda-section > summary > h1 {
+  padding-left: 4px;
+}
+.agenda-text .agenda-chev {
+  width: 7px;
+  height: 7px;
+  transform: rotate(-45deg);
+}
+.agenda-text .agenda-section[open] > summary > .agenda-chev {
+  transform: translateY(-2px) rotate(45deg);
+}
+.agenda-text .agenda-section-body {
+  padding: 0 8px 8px 46px;
+}
+.agenda-text .agenda-section-body ul {
+  margin: 0;
+  padding-left: 16px;
+}
+.agenda-text .agenda-section-body li {
+  font-size: 0.86rem;
+  color: var(--text-2);
+  margin: 1px 0;
+}
+.agenda-text .agenda-section-body li p {
+  margin: 0;
+}
+.agenda-text .agenda-line-time {
+  font-size: 0.72rem;
+  padding: 0 8px;
+  line-height: 1.7;
+}
+.agenda-text .agenda-detail > .agenda-owner {
+  font-size: 0.72rem;
+  line-height: 1.6;
+}
+.agenda-text .agenda-line.is-current {
+  box-shadow: none;
+}
+.agenda-text .agenda-section:has(.agenda-line.is-current) > summary {
+  background: var(--accent-soft);
+}
+.agenda-text .agenda-section > summary > h1.is-current {
+  background: none;
+}
+.agenda-text h1.agenda-line {
+  gap: 4px;
+}
+.agenda-text h1.agenda-line::before {
+  min-width: 1.6em;
+}

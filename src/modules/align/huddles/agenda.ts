@@ -185,17 +185,20 @@ export function serializeSections(sections: AgendaSection[]): string {
  * Shown agenda: each detail line with a person responsible gets that person's name as a chip on the right.
  * Input is cleaned HTML; the name is added as escaped text.
  */
-export function ownersAgenda(cleanHtml: string, nameOf: (id: string) => string | null): string {
+export function ownersAgenda(cleanHtml: string, nameOf: (id: string) => string | null, hrefFor?: (id: string) => string): string {
   if (!cleanHtml || !cleanHtml.includes('data-owner')) return cleanHtml;
   const doc = new DOMParser().parseFromString(`<div>${cleanHtml}</div>`, 'text/html');
   const root = doc.body.firstElementChild as HTMLElement;
   for (const li of root.querySelectorAll('li[data-owner]')) {
-    const name = nameOf(li.getAttribute('data-owner') ?? '');
+    const owner = li.getAttribute('data-owner') ?? '';
+    const name = nameOf(owner);
     if (!name) continue;
     const line = li.querySelector(':scope > p') ?? li;
     line.classList.add('agenda-detail');
-    const chip = doc.createElement('span');
+    // A link to the person's page in the huddle when there is one (opened in the app, see onAgendaLink).
+    const chip = doc.createElement(hrefFor ? 'a' : 'span');
     chip.className = 'agenda-owner';
+    if (hrefFor) chip.setAttribute('href', hrefFor(owner));
     chip.textContent = name;
     line.append(chip);
   }

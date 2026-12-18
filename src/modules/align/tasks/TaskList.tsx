@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type DragEvent, type FormEvent } from 'react';
-import { Clock, GripVertical, Mountain, Pencil, Target, Trash2, Zap } from 'lucide-react';
+import { Clock, GripVertical, ListPlus, Mountain, Pencil, Target, Trash2, Zap } from 'lucide-react';
 import { useCollection } from '@/data/db';
 import { users } from '@/data/stores';
 import { useAuth } from '@/auth/AuthContext';
@@ -8,9 +8,9 @@ import { useI18n } from '@/i18n';
 import { Modal, useToast } from '@/components/ui';
 import { MemberAvatar } from '../components/WeekKit';
 import { errorText } from '../components/RockShared';
-import type { AlignPriority, AlignTask, Rock, TaskKind } from '../schemas';
+import type { AlignPriority, AlignTask, Rock } from '../schemas';
 import { tasks } from '../stores';
-import { TASK_KIND_LABEL, canEditTask, sortTasks, taskAgeDays, taskSince, taskStaleness } from './taskLib';
+import { canEditTask, sortTasks, taskAgeDays, taskSince, taskStaleness } from './taskLib';
 import { dragging, moveTask } from './taskDnd';
 
 export interface TaskListProps {
@@ -27,14 +27,17 @@ export interface TaskListProps {
   dropOwnerId?: string;
   /** With dropOwnerId: dropping here also links the action to this priority (null: the Parking lot). */
   dropPriorityId?: string | null;
+  /** Parking lot: each action gets an "Ajouter au plan d'action" button (asks for the person and the quarterly priority). */
+  toPlan?: boolean;
 }
 
 /** The weekly actions as compact rows: done box, title, kind, linked priority, edit and delete. */
-export function TaskList({ tasks: rows, rockById, priorityById, showOwner = false, userById, emptyText, dropOwnerId, dropPriorityId }: TaskListProps) {
+export function TaskList({ tasks: rows, rockById, priorityById, showOwner = false, userById, emptyText, dropOwnerId, dropPriorityId, toPlan = false }: TaskListProps) {
   const { t } = useI18n();
   const { user, can } = useAuth();
   const toast = useToast();
   const [editing, setEditing] = useState<AlignTask | null>(null);
+  const [planning, setPlanning] = useState<AlignTask | null>(null);
   const canManage = can('align.priorities.manage');
   const sorted = useMemo(() => [...rows].sort(sortTasks), [rows]);
   const me = user!.id;
@@ -176,6 +179,11 @@ export function TaskList({ tasks: rows, rockById, priorityById, showOwner = fals
               )}
               {canEdit && (
                 <span className="align-task-actions">
+                  {toPlan && !task.done && (
+                    <button className="btn btn-sm align-to-plan" title={t('Ajouter au plan d’action : choisir la personne et la priorité trimestrielle', 'Add to the action plan: choose the person and the quarterly priority')} onClick={() => setPlanning(task)}>
+                      <ListPlus size={13} /> {t('Au plan d’action', 'To action plan')}
+                    </button>
+                  )}
                   <button className="btn btn-ghost btn-icon btn-sm" title={t('Modifier', 'Edit')} aria-label={t('Modifier', 'Edit')} onClick={() => setEditing(task)}>
                     <Pencil size={13} />
                   </button>
@@ -195,6 +203,16 @@ export function TaskList({ tasks: rows, rockById, priorityById, showOwner = fals
           rockById={rockById}
           priorityById={priorityById ?? new Map()}
           onClose={() => setEditing(null)}
+        />
+      )}
+      {planning && (
+        <TaskEditModal
+          key={`plan-${planning.id}`}
+          task={planning}
+          rockById={rockById}
+          priorityById={priorityById ?? new Map()}
+          toPlan
+          onClose={() => setPlanning(null)}
         />
       )}
     </>
@@ -235,57 +253,53 @@ export function StaleBadge({ task, level }: { task: AlignTask; level: 'warn' | '
   );
 }
 
-/** Edit an action's title, type, Rock and linked priority. */
+/**
+ * Edit an action: title, who it is assigned to and the quarterly priority it moves forward (or the Parking lot).
+ * With toPlan (from the Parking lot): asks for the person and a quarterly priority (required) to put it in the plan.
+ */
 function TaskEditModal({
   task,
-  rockById,
   priorityById,
   onClose,
+  toPlan = false,
 }: {
   task: AlignTask;
   rockById: Map<string, Rock>;
   priorityById: Map<string, AlignPriority>;
   onClose: () => void;
+  toPlan?: boolean;
 }) {
   const { t } = useI18n();
   const toast = useToast();
   const [title, setTitle] = useState(task.title);
-  const [kind, setKind] = useState<TaskKind>(task.kind);
-  const [rockId, setRockId] = useState(task.rockId ?? '');
-  const [priorityId, setPriorityId] = useState(task.priorityId ?? '');
+  const [priorityId, setPriorityId] = useState(toPlan ? '' : (task.priorityId ?? ''));
   const [ownerId, setOwnerId] = useState(task.ownerId);
   const [busy, setBusy] = useState(false);
   const { rows: allUsers } = useCollection(users);
   const people = useMemo(() => allUsers.filter((u) => u.active || u.id === task.ownerId).sort((a, b) => a.displayName.localeCompare(b.displayName)), [allUsers, task.ownerId]);
 
-  // Active Rocks, plus the current one even when archived.
-  const rockOptions = useMemo(
-    () => [...rockById.values()].filter((r) => !r.archived || r.id === task.rockId).sort((a, b) => a.title.localeCompare(b.title)),
-    [rockById, task.rockId],
-  );
-  // The owner's active priorities, plus the current one even when archived.
+  // The person's open priorities, plus the current one even when archived or completed.
   const priorityOptions = useMemo(
     () =>
       [...priorityById.values()]
-        .filter((p) => p.ownerId === ownerId && (!p.archived || p.id === task.priorityId))
+        .filter((p) => p.ownerId === ownerId && ((!p.archived && p.status !== 'completed') || p.id === task.priorityId))
         .sort((a, b) => a.title.localeCompare(b.title)),
     [priorityById, ownerId, task.priorityId],
   );
+  const validPriority = priorityOptions.some((p) => p.id === priorityId);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     const value = title.trim();
-    if (!value || (kind === 'rock' && !rockId)) return;
+    if (!value || (toPlan && !validPriority)) return;
     setBusy(true);
     try {
       await tasks.update(task.id, {
         title: value,
-        kind,
-        rockId: kind === 'rock' ? rockId : null,
-        priorityId: priorityId && priorityOptions.some((p) => p.id === priorityId) ? priorityId : null,
+        priorityId: validPriority ? priorityId : null,
         ...(ownerId !== task.ownerId ? { ownerId } : {}),
       });
-      toast(t('Action modifiée', 'Action updated'));
+      toast(toPlan ? t('Action ajoutée au plan d’action', 'Action added to the action plan') : t('Action modifiée', 'Action updated'));
       onClose();
     } catch (err) {
       toast(errorText(err), 'err');
@@ -299,14 +313,14 @@ function TaskEditModal({
     <Modal
       open
       onClose={onClose}
-      title={t('Modifier l’action', 'Edit action')}
+      title={toPlan ? t('Ajouter au plan d’action', 'Add to the action plan') : t('Modifier l’action', 'Edit action')}
       footer={
         <>
           <button type="button" className="btn" onClick={onClose}>
             {t('Annuler', 'Cancel')}
           </button>
-          <button type="submit" form={formId} className="btn btn-primary" disabled={busy || !title.trim() || (kind === 'rock' && !rockId)}>
-            {t('Enregistrer', 'Save')}
+          <button type="submit" form={formId} className="btn btn-primary" disabled={busy || !title.trim() || (toPlan && !validPriority)}>
+            {toPlan ? t('Ajouter au plan', 'Add to plan') : t('Enregistrer', 'Save')}
           </button>
         </>
       }
@@ -318,7 +332,7 @@ function TaskEditModal({
         </label>
         <label className="field">
           <span>{t('Assigné à', 'Assigned to')}</span>
-          <select className="select" value={ownerId} onChange={(e) => setOwnerId(e.target.value)}>
+          <select className="select" value={ownerId} onChange={(e) => { setOwnerId(e.target.value); setPriorityId(''); }}>
             {people.map((u) => (
               <option key={u.id} value={u.id}>
                 {u.displayName}
@@ -326,41 +340,16 @@ function TaskEditModal({
             ))}
           </select>
         </label>
-        <div className="field">
-          <span>{t('Type', 'Type')}</span>
-          <div className="align-task-kind-toggle" role="group" aria-label={t('Type d’action', 'Action type')}>
-            <button type="button" className={`btn btn-sm${kind === 'weekly' ? ' btn-primary' : ''}`} aria-pressed={kind === 'weekly'} onClick={() => setKind('weekly')}>
-              {t(TASK_KIND_LABEL.weekly)}
-            </button>
-            <button
-              type="button"
-              className={`btn btn-sm${kind === 'rock' ? ' btn-primary' : ''}`}
-              aria-pressed={kind === 'rock'}
-              disabled={rockOptions.length === 0}
-              onClick={() => setKind('rock')}
-            >
-              {t(TASK_KIND_LABEL.rock)}
-            </button>
-          </div>
-        </div>
-        {kind === 'rock' && (
-          <label className="field">
-            <span>{t('Objectif trimestriel', 'Quarterly goal')}</span>
-            <select className="select" required value={rockId} onChange={(e) => setRockId(e.target.value)}>
-              <option value="">{t('Choisir un objectif trimestriel…', 'Choose a quarterly goal…')}</option>
-              {rockOptions.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.title}
-                  {r.archived ? ` (${t('archivé', 'archived')})` : ''}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
         <label className="field">
-          <span>{t('Priorité liée', 'Linked priority')}</span>
-          <select className="select" value={priorityId} onChange={(e) => setPriorityId(e.target.value)}>
-            <option value="">{t('Aucune', 'None')}</option>
+          <span>{t('Priorité trimestrielle', 'Quarterly priority')}</span>
+          <select className="select" required={toPlan} value={validPriority ? priorityId : ''} onChange={(e) => setPriorityId(e.target.value)}>
+            {toPlan ? (
+              <option value="" disabled>
+                {priorityOptions.length ? t('Choisir la priorité trimestrielle…', 'Choose the quarterly priority…') : t('Aucune priorité trimestrielle pour cette personne', 'No quarterly priority for this person')}
+              </option>
+            ) : (
+              <option value="">{t('Parking lot (non prioritaire)', 'Parking lot (not a priority)')}</option>
+            )}
             {priorityOptions.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.title}

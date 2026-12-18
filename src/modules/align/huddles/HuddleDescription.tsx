@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { ChevronsDownUp, ChevronsUpDown, Pencil, FileText } from 'lucide-react';
 import { useI18n } from '@/i18n';
 import { useToast } from '@/components/ui';
@@ -30,13 +31,22 @@ export function HuddleDescription({ huddle, week, weeks, canEdit }: { huddle: Al
   // Timed agenda lines ("… 20 minutes"): shown with the time on the right, and run by the timer.
   const names = useUserNames();
   const people = useHuddlePeople(huddle, names);
-  const { clean, items, decorated } = useAgendaView(shown.text, names);
+  const navigate = useNavigate();
+  const memberHref = useCallback((id: string) => `/align/huddles/${huddle.id}/members/${id}?week=${week}`, [huddle.id, week]);
+  const { clean, items, decorated } = useAgendaView(shown.text, names, memberHref);
   // Same timer as the dial: clicking a timed section puts the timer on it.
   const tm = useAgendaTimer(items, agendaTimerKey(huddle.id, week), lang);
   const currentItem = items.length ? tm.index : null;
   const totalMin = items.reduce((sum, x) => sum + x.minutes, 0);
   const sectionCount = (decorated.match(/<h1[\s>]/g) ?? []).length;
   const onTextClick = (e: React.MouseEvent) => {
+    // A person responsible: open their page in the app.
+    const link = (e.target as Element).closest('a.agenda-owner');
+    if (link) {
+      e.preventDefault();
+      navigate(link.getAttribute('href') ?? '');
+      return;
+    }
     const line = (e.target as Element).closest('[data-agenda]');
     if (line) tm.goTo(Number(line.getAttribute('data-agenda')));
   };

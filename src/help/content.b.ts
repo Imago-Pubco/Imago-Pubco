@@ -570,8 +570,8 @@ export const HELP_B: HelpTopic[] = [
       {
         q: { fr: 'Comment ajouter une action à la semaine ?', en: 'How do I add an action for the week?' },
         a: {
-          fr: 'Cliquez sur un membre ; dans « Plan d’action de la semaine », saisissez dans « Nouvelle action… », choisissez « Assigné à », « Hebdo » ou « Objectif trimestriel » et la priorité trimestrielle que l’action fait avancer, puis validez avec le bouton d’ajout. Sans priorité, l’action va dans le « Parking lot » (non prioritaire). Les actions sont regroupées sous chaque priorité, avec sa date ultime ; glissez une action d’un groupe à l’autre pour changer sa priorité.',
-          en: 'Click a member; in “Plan d’action de la semaine”, type in “Nouvelle action…”, choose “Assigné à”, “Hebdo” or “Objectif trimestriel” and the quarterly priority the action moves forward, then use the add button. Without a priority, the action goes to the “Parking lot” (not a priority). Actions are grouped under each priority, with its deadline; drag an action from one group to another to change its priority.',
+          fr: 'Cliquez sur un membre ; dans « Plan d’action de la semaine », saisissez dans « Nouvelle action… », choisissez « Assigné à » et la priorité trimestrielle que l’action fait avancer (obligatoire), puis validez avec le bouton d’ajout. Une action non prioritaire se met volontairement dans « Parking lot (non prioritaire) ». Dans le Parking lot, le bouton « Au plan d’action » demande à qui attribuer l’action et à quelle priorité trimestrielle, puis la place dans le plan. Les actions sont regroupées sous chaque priorité, avec sa date ultime ; glissez une action d’un groupe à l’autre pour changer sa priorité.',
+          en: 'Click a member; in “Plan d’action de la semaine”, type in “Nouvelle action…”, choose “Assigné à” and the quarterly priority the action moves forward (required), then use the add button. An action that is not a priority goes on purpose into “Parking lot (non prioritaire)”. In the Parking lot, the “Au plan d’action” button asks who to assign the action to and which quarterly priority, then puts it in the plan. Actions are grouped under each priority, with its deadline; drag an action from one group to another to change its priority.',
         },
       },
     ],
@@ -597,8 +597,8 @@ export const HELP_B: HelpTopic[] = [
       {
         q: { fr: 'Comment ajouter une action ?', en: 'How do I add an action?' },
         a: {
-          fr: 'Saisissez dans « Nouvelle action… », choisissez « Assigné à » et « Hebdo » ou « Objectif trimestriel », puis validez avec le bouton d’ajout.',
-          en: 'Type in “Nouvelle action…”, choose “Assigné à” and “Hebdo” or “Objectif trimestriel”, then use the add button.',
+          fr: 'Saisissez dans « Nouvelle action… », choisissez « Assigné à » et la priorité trimestrielle (ou « Parking lot »), puis validez avec le bouton d’ajout.',
+          en: 'Type in “Nouvelle action…”, choose “Assigné à” and the quarterly priority (or “Parking lot”), then use the add button.',
         },
       },
     ],

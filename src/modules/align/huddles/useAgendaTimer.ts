@@ -41,15 +41,15 @@ export function useHuddlePeople(huddle: AlignHuddle, names: Map<string, string>)
 }
 
 /** Cleaned agenda HTML, its timed items, and the HTML as shown (time chips, people responsible, sections that open and close). */
-export function useAgendaView(text: string, names?: Map<string, string>) {
+export function useAgendaView(text: string, names?: Map<string, string>, memberHref?: (id: string) => string) {
   const rich = isRichHtml(text);
   const clean = useMemo(() => (rich ? cleanRich(text) : ''), [rich, text]);
   const items = useMemo(() => (clean ? parseAgenda(clean) : []), [clean]);
   const decorated = useMemo(() => {
     if (!clean) return '';
     const timed = items.length ? decorateAgenda(clean) : clean;
-    return sectionAgenda(names ? ownersAgenda(timed, (id) => names.get(id) ?? null) : timed);
-  }, [clean, items.length, names]);
+    return sectionAgenda(names ? ownersAgenda(timed, (id) => names.get(id) ?? null, memberHref) : timed);
+  }, [clean, items.length, names, memberHref]);
   return { clean, items, decorated };
 }
 
