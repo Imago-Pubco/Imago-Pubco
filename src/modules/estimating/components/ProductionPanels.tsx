@@ -7,7 +7,7 @@ import { fileUrl } from '@/modules/sales/stores';
 import { uploadEstimateFile } from '../ai';
 import { estPresses, materials } from '../stores';
 import { ensureCatalogs } from '../items';
-import { opAutoQty, opCost, opHours, opLabour, opMaterial, opQtyFromDef, opTotalQty, packCost, packCount, packLabourCost, packMaterialCost, shipCost } from '../extras';
+import { compQty, opAutoQty, opCost, opHours, opLabour, opMaterial, opQtyFromDef, opTotalQty, packCost, packCount, packLabourCost, packMaterialCost, shipCost } from '../extras';
 import { SHIP_METHODS } from '../catalogSeeds';
 import { PROOF_TYPES, fmtHours, parseHours, prepressTotals, proofKind, proofSell } from '../prepress';
 import { componentPrint } from '../componentPrint';
@@ -812,7 +812,8 @@ export function ComponentModal({
 
   // Total pages follow forms × pages per form.
   const totalPages = c.forms * c.pagesPerForm;
-  const opsCost = c.operations.reduce((s, o) => s + opCost(o, qty), 0);
+  const cq = compQty(c, qty);
+  const opsCost = c.operations.reduce((s, o) => s + opCost(o, cq), 0);
 
   const setPrep = (p: Partial<ItemComponent['prepress']>) => setC((d) => ({ ...d, prepress: { ...d.prepress, ...p } }));
   const proofs = c.prepress.proofs ?? [];
@@ -1063,7 +1064,7 @@ export function ComponentModal({
 
         {tab === 'print' && (
           <div className="csh">
-            <div className="csh-qty" title={t('Quantité choisie de l’item', 'Chosen quantity of the item')}>{fmtNum(qty)}</div>
+            <div className="csh-qty" title={t('Quantité de la composante : quantité de l’item × nombre par item', 'Component quantity: item quantity × number per item')}>{fmtNum(cq)}</div>
 
             <section className="csh-card">
               <div className="csh-head"><h3>{t('Support à imprimer', 'Stock to print on')}</h3><span className="spacer" />{material?.code && <span className="csh-code">{material.code}</span>}<NoteButton label={t('Notes du support', 'Stock notes')} editable={editable} value={c.supportNotes} onChange={(v) => set({ supportNotes: v })} /></div>
@@ -1163,7 +1164,7 @@ export function ComponentModal({
               <strong className="ops-total">{fmtMoney(opsCost)}</strong>
               {editable && <button type="button" className="btn btn-sm" onClick={() => setOpsPick((n) => n + 1)}>{t('Ajouter', 'Add')} <Plus size={14} /></button>}
             </div>
-            <OperationsEditor compact hideAdd component={c} pickRequest={opsPick} value={c.operations} onChange={(operations) => set({ operations })} qty={qty} editable={editable} />
+            <OperationsEditor compact hideAdd component={c} pickRequest={opsPick} value={c.operations} onChange={(operations) => set({ operations })} qty={cq} editable={editable} />
             <p className="ops-legend"><Handshake size={15} /> {t('Sous-traitance', 'Subcontracting')}</p>
           </section>
         )}
@@ -1227,7 +1228,7 @@ function ShipmentModal({ s, editable, onSave, onRemove, onClose }: { s: ItemShip
 
 /** Composantes, global operations, global packaging and transport of one item. */
 export function ProductionPanels({ item, onChange, qty, editable }: { item: EstimateItem; onChange: (p: Partial<EstimateItem>) => void; qty: number; editable: boolean }) {
-  const { t, fmtMoney } = useI18n();
+  const { t, fmtMoney, fmtNum } = useI18n();
   const comps = item.components ?? [];
   const ops = item.operations ?? [];
   const subOps = ops.filter((o) => o.kind === 'external');
@@ -1281,6 +1282,8 @@ export function ProductionPanels({ item, onChange, qty, editable }: { item: Esti
             <span>{t('Format fini (po)', 'Finished size (in)')}</span>
             <span>{t('Matériau', 'Material')}</span>
             <span>{t('Impression', 'Print')}</span>
+            <span className="num">{t('Qté / item', 'Qty / item')}</span>
+            <span className="num">{t('Qté totale', 'Total qty')}</span>
             <span className="num">{t('Ups', 'Ups')}</span>
             <span className="num">{t('Opér.', 'Ops')}</span>
           </div>
@@ -1306,6 +1309,20 @@ export function ProductionPanels({ item, onChange, qty, editable }: { item: Esti
               <span className="comp-cell">{size}</span>
               <span className="comp-cell" title={mat?.name}>{mat?.name ?? '—'}</span>
               <span className="comp-cell" title={print}>{print}</span>
+              <span className="comp-q" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+                <input
+                  className={`input num ${(c.sets || 1) !== 1 ? 'csh-over' : ''}`}
+                  type="number"
+                  min={1}
+                  step={1}
+                  disabled={!editable}
+                  aria-label={t(`Quantité de ${c.name || 'la composante'} dans un item`, `Quantity of ${c.name || 'the component'} in one item`)}
+                  title={t('Combien de cette composante dans un item (1 = une par item)', 'How many of this component in one item (1 = one per item)')}
+                  value={c.sets || 1}
+                  onChange={(e) => onChange({ components: comps.map((x) => (x.id === c.id ? { ...x, sets: Math.max(1, Math.round(num(e.target.value)) || 1) } : x)) })}
+                />
+              </span>
+              <strong className="num">{fmtNum(compQty(c, qty))}</strong>
               <span className="num">{c.ups || '—'}</span>
               <span className="num">{c.operations.length}</span>
             </div>

@@ -3,7 +3,7 @@
  * so changing the estimate changes what they show. Pure: no React, no storage.
  */
 import { FINISHES, PACKAGING_TYPES, PRINT_PROCESSES, STYLES } from '@/modules/estimating/catalog';
-import { chosenQty, itemChosenPrice, opCost, opHours, packCount, packLabourCost, packMaterialCost, type ItemPrice } from '@/modules/estimating/extras';
+import { chosenQty, compQty, itemChosenPrice, opCost, opHours, packCount, packLabourCost, packMaterialCost, type ItemPrice } from '@/modules/estimating/extras';
 import { itemsOf } from '@/modules/estimating/items';
 import type { EstClient, Estimate, EstimateItem, EstimatingSettings, ItemComponent, ItemOperation, Material } from '@/modules/estimating/types';
 import { METHODS, emptyMaterial, emptyProd, longDay, num, plain, type Docket, type DocketCheck, type DocketMaterialRow, type DocketProdRow } from './docket';
@@ -184,7 +184,7 @@ export function fileItem(item: EstimateItem, ctx: FileContext): FileItem {
   for (const c of comps) {
     if ((c.prepress?.graphicsHours ?? 0) > 0) ops.push({ key: `${c.id}:graphics`, group: c.name, label: 'Prépresse — infographie', external: false, hours: r2(c.prepress!.graphicsHours!) });
     if (c.prepress?.hours > 0) ops.push({ key: `${c.id}:prepress`, group: c.name, label: 'Prépresse — traitement des fichiers', external: false, hours: r2(c.prepress.hours) });
-    for (const o of c.operations) ops.push({ key: o.id, group: c.name, label: opLabel(o), external: o.kind === 'external', supplier: o.supplier, hours: opHoursOf(o, qty), cost: r2(opCost(o, qty)) });
+    for (const o of c.operations) ops.push({ key: o.id, group: c.name, label: opLabel(o), external: o.kind === 'external', supplier: o.supplier, hours: opHoursOf(o, compQty(c, qty)), cost: r2(opCost(o, compQty(c, qty))) });
   }
   for (const o of item.operations ?? []) ops.push({ key: o.id, group: 'Globale', label: opLabel(o), external: o.kind === 'external', supplier: o.supplier, hours: opHoursOf(o, qty), cost: r2(opCost(o, qty)) });
   const baseLines = (price?.lines ?? []).filter((l) => ['print', 'tooling', 'finishing', 'labor', 'assembly'].includes(l.key) && l.amount > 0);

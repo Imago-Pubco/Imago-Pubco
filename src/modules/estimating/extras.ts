@@ -1,5 +1,5 @@
 /** Costs of everything around the base model: operations, packaging and shipping. Pure: no React. */
-import type { EstimateItem, EstimatingSettings, ItemOperation, ItemPackaging, ItemShipping, Material, OperationDef } from './types';
+import type { EstimateItem, EstimatingSettings, ItemComponent, ItemOperation, ItemPackaging, ItemShipping, Material, OperationDef } from './types';
 import { priceBreaks, type CostKey, type QuantityPrice } from './pricing';
 import { resolveSettings } from './defaults';
 import { itemPrepressCost } from './prepress';
@@ -99,12 +99,13 @@ export interface Extras {
   total: number;
 }
 
+/** Quantity of a component for a quantity of the item: the item quantity times the number of this component in one item ("Nb jeux"). */
+export const compQty = (c: ItemComponent, qty: number): number => qty * Math.max(1, c.sets || 1);
+
 export function itemExtras(item: EstimateItem, qty: number): Extras {
   const comps = item.components ?? [];
-  const ops = [...(item.operations ?? []), ...comps.flatMap((c) => c.operations)];
-  const packs = [...(item.packaging ?? []), ...comps.flatMap((c) => c.packaging)];
-  const operations = ops.reduce((s, o) => s + opCost(o, qty), 0);
-  const packaging = packs.reduce((s, p) => s + packCost(p, qty), 0);
+  const operations = (item.operations ?? []).reduce((s, o) => s + opCost(o, qty), 0) + comps.reduce((s, c) => s + c.operations.reduce((t, o) => t + opCost(o, compQty(c, qty)), 0), 0);
+  const packaging = (item.packaging ?? []).reduce((s, p) => s + packCost(p, qty), 0) + comps.reduce((s, c) => s + c.packaging.reduce((t, p) => t + packCost(p, compQty(c, qty)), 0), 0);
   const shipping = shipCost(item.shipping);
   const prepress = itemPrepressCost(comps);
   return { prepress, operations, packaging, shipping, total: prepress + operations + packaging + shipping };
@@ -129,7 +130,7 @@ export function itemPriceBreaks(item: EstimateItem, material: Material | undefin
       const cut: Partial<Record<CostKey, number>> = {};
       for (const k of replaced) cut[partLine(k)] = (cut[partLine(k)] ?? 0) + (p.parts[k] ?? 0);
       lines = lines.map((l) => (cut[l.key] ? { ...l, amount: Math.max(0, l.amount - (cut[l.key] ?? 0)) } : l));
-      const replacingOps = allOps.filter((o) => o.replaces).reduce((s, o) => s + opCost(o, p.quantity), 0);
+      const replacingOps = (item.operations ?? []).filter((o) => o.replaces).reduce((s, o) => s + opCost(o, p.quantity), 0) + comps.reduce((s, c) => s + c.operations.filter((o) => o.replaces).reduce((t, o) => t + opCost(o, compQty(c, p.quantity)), 0), 0);
       const direct = lines.filter((l) => l.key !== 'overhead' && l.key !== 'freight').reduce((s, l) => s + l.amount, 0) + replacingOps;
       const overhead = (direct * rs.overheadPct) / 100;
       const freight = ((direct + overhead) * rs.freightPct) / 100;

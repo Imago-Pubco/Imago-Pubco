@@ -57,7 +57,8 @@ export function CostGrid({ item, breaks, qty }: Props) {
   const qtys = breaks.map((b) => b.quantity);
   const d4 = (n: number) => fmtNum(n, 4);
 
-  const opRow = (op: ItemOperation): Row => {
+  /** `mult` = how many of the component one item holds (its operations run on that many). */
+  const opRow = (op: ItemOperation, mult = 1): Row => {
     const def = defOf(op);
     const hourly = op.unit === 'hour';
     return {
@@ -70,16 +71,16 @@ export function CostGrid({ item, breaks, qty }: Props) {
       makeReady: def?.makeReady || undefined,
       rate: op.rate ? `${fmtNum(op.rate, hourly ? 2 : 4)} $${UNIT_LABEL[op.unit]}` : undefined,
       speed: def?.speed ? `${fmtNum(def.speed, 0)} ${SPEED_UNIT[def.speedUnit ?? 'unit']}/h` : undefined,
-      cost: (q) => opCost(op, q),
+      cost: (q) => opCost(op, q * mult),
     };
   };
-  const packRow = (p: ItemPackaging): Row => ({
+  const packRow = (p: ItemPackaging, mult = 1): Row => ({
     kind: 'line',
     key: p.id,
     label: p.description || p.code,
     stock: p.unitCost,
     ups: p.perPackage,
-    cost: (q) => packCost(p, q),
+    cost: (q) => packCost(p, q * mult),
   });
 
   const rows: Row[] = [];
@@ -94,8 +95,9 @@ export function CostGrid({ item, breaks, qty }: Props) {
   for (const c of item.components ?? []) {
     if (!c.operations.length && !c.packaging.length) continue;
     rows.push({ kind: 'group', key: `g-${c.id}`, label: c.name || t('Composante', 'Component') });
-    c.operations.forEach((o) => rows.push(opRow(o)));
-    c.packaging.forEach((p) => rows.push(packRow(p)));
+    const mult = Math.max(1, c.sets || 1);
+    c.operations.forEach((o) => rows.push(opRow(o, mult)));
+    c.packaging.forEach((p) => rows.push(packRow(p, mult)));
   }
   if (item.operations?.length) {
     rows.push({ kind: 'group', key: 'g-ops', label: t('Opérations globales', 'Global operations') });

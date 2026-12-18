@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertTriangle, BookmarkPlus, Factory, Calculator, Camera, Check, FileText, Info, Layers, Lock, Package, Palette, Plus, Ruler, Sparkles, UploadCloud, X, type LucideIcon,
+  AlertTriangle, BookmarkPlus, Factory, Calculator, Camera, Check, FileText, Info, Layers, Lock, Package, Palette, Plus, Receipt, Ruler, Sparkles, UploadCloud, X, type LucideIcon,
 } from 'lucide-react';
 import { API_MODE, uid, useCollection } from '@/data/db';
 import { useI18n, type L } from '@/i18n';
@@ -29,13 +29,14 @@ const MATERIAL_FOR: Record<PackagingType, Material['category'][]> = {
   copacking: ['carton', 'corrugated', 'plastic'],
 };
 
-type TabId = 'base' | 'production' | 'config' | 'plan' | 'blueprint' | 'price' | 'report';
+type TabId = 'base' | 'config' | 'plan' | 'blueprint' | 'production' | 'proposal' | 'price' | 'report';
 const TABS: { id: TabId; label: L; icon: LucideIcon }[] = [
   { id: 'base', label: { fr: 'Informations de base', en: 'Basic information' }, icon: Package },
-  { id: 'production', label: { fr: 'Composantes & opérations', en: 'Components & operations' }, icon: Factory },
   { id: 'config', label: { fr: 'Configuration', en: 'Configuration' }, icon: Layers },
   { id: 'plan', label: { fr: 'Dieline', en: 'Dieline' }, icon: Ruler },
   { id: 'blueprint', label: { fr: 'Blueprint 3D', en: '3D blueprint' }, icon: Palette },
+  { id: 'production', label: { fr: 'Composantes & opérations', en: 'Components & operations' }, icon: Factory },
+  { id: 'proposal', label: { fr: 'Proposition client', en: 'Customer proposal' }, icon: Receipt },
   { id: 'price', label: { fr: 'Quantités et prix', en: 'Quantities & price' }, icon: Calculator },
   { id: 'report', label: { fr: 'Rapport', en: 'Report' }, icon: FileText },
 ];
@@ -728,6 +729,59 @@ export function ItemModal({ est, item, isNew, editable, seeCosts, onSave, onClos
     </fieldset>
   );
 
+  /** What the customer will read for this item: its name and text, the specifications, the components and the price per quantity (never costs or margins). */
+  const proposalTab = (
+    <fieldset disabled={!editable} className="stack est-fieldset">
+      <Section id="i-proposal" title={t('Proposition client', 'Customer proposal')} icon={<Receipt size={16} />}>
+        <div className="stack" style={{ gap: 14 }}>
+          <p className="faint small" style={{ margin: 0 }}>{t('Aperçu de ce que le client verra pour cet item sur la soumission : aucun coût ni marge.', 'Preview of what the customer will see for this item on the quote: no costs or margins.')}</p>
+          <label className="stack" style={{ gap: 4 }}>
+            <span className="label">{t('Nom de l’item', 'Item name')}</span>
+            <input className="input" value={draft.name} onChange={(e) => set({ name: e.target.value })} />
+          </label>
+          <label className="stack" style={{ gap: 4 }}>
+            <span className="label">{t('Description additionnelle', 'Additional description')}</span>
+            <textarea className="textarea" rows={3} value={draft.description ?? ''} placeholder={t('Ce qui accompagne l’item sur la soumission…', 'What goes with the item on the quote…')} onChange={(e) => set({ description: e.target.value })} />
+          </label>
+          <dl className="est-facts prop-facts">
+            <dt>{t('Type', 'Type')}</dt>
+            <dd>{t(PACKAGING_TYPES.find((p) => p.key === spec.type)!.label)}</dd>
+            <dt>{t('Dimensions', 'Dimensions')}</dt>
+            <dd className="mono">{spec.lengthMm} × {spec.widthMm} × {spec.heightMm} mm</dd>
+            <dt>{t('Matériau', 'Material')}</dt>
+            <dd>{material ? `${material.name} ${material.caliper}` : '—'}</dd>
+            <dt>{t('Impression', 'Print')}</dt>
+            <dd>{spec.printProcess === 'none' ? t('Aucune', 'None') : `${t(PRINT_PROCESSES.find((p) => p.key === spec.printProcess)!.label)} ${spec.colorsOutside}/${spec.colorsInside}`}</dd>
+            {(draft.components ?? []).length > 0 && (
+              <>
+                <dt>{t('Composantes', 'Components')}</dt>
+                <dd>{(draft.components ?? []).map((c) => `${c.name || t('Composante', 'Component')}${(c.sets || 1) > 1 ? ` ×${c.sets}` : ''}`).join(' · ')}</dd>
+              </>
+            )}
+          </dl>
+          <table className="table prop-table">
+            <thead>
+              <tr>
+                <th className="num">{t('Quantité', 'Quantity')}</th>
+                <th className="num">{t('Prix unitaire', 'Unit price')}</th>
+                <th className="num">{t('Prix total', 'Total price')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {prices.map((p) => (
+                <tr key={p.quantity} style={p.quantity === chosen ? { fontWeight: 700 } : undefined}>
+                  <td className="num">{fmtNum(p.quantity)}</td>
+                  <td className="num">{fmtMoney(p.unitPrice)}</td>
+                  <td className="num">{fmtMoney(p.price)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Section>
+    </fieldset>
+  );
+
   const reportTab = (
     <>
       {seeCosts && <ValidationBanner />}
@@ -809,6 +863,7 @@ export function ItemModal({ est, item, isNew, editable, seeCosts, onSave, onClos
           {tab === 'plan' && planTab}
           {tab === 'blueprint' && blueprintTab}
           {tab === 'price' && priceTab}
+          {tab === 'proposal' && proposalTab}
           {tab === 'report' && reportTab}
         </div>
         <aside className="item-summary">
