@@ -159,6 +159,8 @@ function SideModule({
   const { t } = useI18n();
   const controls = useDragControls();
   const Icon = m.icon;
+  const flat = !!m.flat;
+  const label = flat ? (m.nav[0]?.label ?? m.name) : m.name;
   return (
     <Reorder.Item
       value={m.id}
@@ -185,20 +187,20 @@ function SideModule({
             <GripVertical size={14} />
           </span>
         )}
-        <NavLink to={m.path} className={`side-link ${active ? 'active' : ''}`} title={t(m.name)} onClick={(e) => onModuleClick(e, m)} draggable={false}>
+        <NavLink to={m.path} end={flat} className={`side-link ${active ? 'active' : ''}`} title={t(label)} onClick={flat ? undefined : (e) => onModuleClick(e, m)} draggable={false}>
           <span className="side-icon">
             <Icon size={18} />
           </span>
-          <span className="side-text">{t(m.name)}</span>
+          <span className="side-text">{t(label)}</span>
         </NavLink>
-        {!collapsed && (
+        {!collapsed && !flat && (
           <button className="side-toggle" onClick={onToggle} aria-expanded={open} aria-label={open ? t('Fermer le menu', 'Close menu') : t('Ouvrir le menu', 'Open menu')}>
             <ChevronDown size={15} />
           </button>
         )}
       </div>
       <AnimatePresence initial={false}>
-        {open && (
+        {open && !flat && (
           <motion.div
             className="side-sub"
             initial={{ height: 0, opacity: 0 }}

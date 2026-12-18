@@ -51,6 +51,11 @@ export interface ModuleDef {
    * at the top right (used for Administration).
    */
   placement?: 'sidebar' | 'userMenu';
+  /**
+   * Sidebar shows the module as one plain row named after its first nav item (e.g. "Tableau de bord"): no submenu, no
+   * expand/collapse arrow. For a module whose section already carries its name. Add more nav items later and drop the flag.
+   */
+  flat?: boolean;
   /** 'topnav' = full-screen module: no top bar, modules shown as a thin horizontal bar on top. */
   chrome?: 'standard' | 'topnav';
   /** Extra controls rendered in the app top bar while this module is open. */

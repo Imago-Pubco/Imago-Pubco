@@ -41,5 +41,6 @@ export const comptaModule: ModuleDef = {
   entryPermission: 'compta.access',
   permissions: [{ key: 'compta.access', label: { fr: 'Accéder au module Comptabilité', en: 'Access the Accounting module' } }],
   nav: [{ path: '', label: { fr: 'Tableau de bord', en: 'Dashboard' }, icon: LayoutDashboard }],
+  flat: true, // the section is already called Comptabilité: one plain "Tableau de bord" row for now
   component: ComptaRoutes,
 };
