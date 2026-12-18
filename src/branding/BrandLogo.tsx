@@ -15,7 +15,7 @@ export function BrandLogo({ size = 32, flutter }: { size?: number; flutter?: boo
 }
 
 /**
- * The sidebar's top: Pubco's white logo (no tagline: the sidebar is as wide as the logo). Locked: it does not follow Administration → Image de marque
+ * The sidebar's top: Pubco's logo, black on the white sidebar and white on the night one (no tagline: the sidebar is as wide as the logo). Locked: it does not follow Administration → Image de marque
  * (uploaded logo, app name or tagline), so it always shows the real Pubco logo. Collapsed, the white butterfly alone.
  */
 export function BrandWordmark({ compact }: { compact?: boolean }) {
@@ -28,7 +28,8 @@ export function BrandWordmark({ compact }: { compact?: boolean }) {
   }
   return (
     <div className="wordmark wordmark-pubco">
-      <img src={pubcoLogoWhite} alt="PUBCO" className="wordmark-logo" />
+      <img src={pubcoLogoBlack} alt="PUBCO" className="wordmark-logo wordmark-logo-light" />
+      <img src={pubcoLogoWhite} alt="" className="wordmark-logo wordmark-logo-dark" />
     </div>
   );
 }

@@ -25,6 +25,16 @@
   --sidebar-text-2: rgba(241, 241, 241, 0.55);
   --sidebar-hover: rgba(255, 255, 255, 0.06);
 
+  /* The navigation (sidebar and module bar): white in the light theme, night in the dark theme. */
+  --nav-bg: #ffffff;
+  --nav-text: #0a0a0a;
+  --nav-text-2: rgba(10, 10, 10, 0.58);
+  --nav-hover: rgba(10, 10, 10, 0.05);
+  --nav-line: rgba(10, 10, 10, 0.09);
+  --nav-fill: rgba(10, 10, 10, 0.07);
+  --nav-fill-2: rgba(10, 10, 10, 0.13);
+  --nav-strong: #0a0a0a;
+
   --ok: #1f8a4c;
   --ok-bg: rgba(31, 138, 76, 0.12);
   --warn: #b86e00;
@@ -65,6 +75,15 @@
   --text-3: #7c7c82;
 
   --sidebar-bg: #050505;
+
+  --nav-bg: #0a0a0b;
+  --nav-text: #f1f1f1;
+  --nav-text-2: rgba(241, 241, 241, 0.55);
+  --nav-hover: rgba(255, 255, 255, 0.06);
+  --nav-line: rgba(255, 255, 255, 0.07);
+  --nav-fill: rgba(255, 255, 255, 0.08);
+  --nav-fill-2: rgba(255, 255, 255, 0.14);
+  --nav-strong: #ffffff;
 
   --ok: #4cc27f;
   --warn: #f0a93a;

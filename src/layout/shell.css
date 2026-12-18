@@ -14,10 +14,11 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  background: var(--sidebar-bg);
-  color: var(--sidebar-text);
+  background: var(--nav-bg);
+  color: var(--nav-text);
   overflow: hidden;
   z-index: 20;
+  border-right: 1px solid var(--nav-line);
 }
 .sidebar::after {
   /* coloured glow of the current module */
@@ -28,7 +29,7 @@
   width: 180%;
   height: 50%;
   background: radial-gradient(closest-side, color-mix(in srgb, var(--accent) 30%, transparent), transparent);
-  opacity: 0.5;
+  opacity: 0.2;
   pointer-events: none;
   transition: background 0.6s;
 }
@@ -37,7 +38,7 @@
   display: flex;
   align-items: center;
   padding: 0 20px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  border-bottom: 1px solid var(--nav-line);
   flex-shrink: 0;
 }
 .sidebar-brand a {
@@ -55,7 +56,7 @@
   font-weight: 600;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: var(--sidebar-text-2);
+  color: var(--nav-text-2);
   padding: 18px 12px 8px;
   white-space: nowrap;
 }
@@ -66,7 +67,7 @@
   height: 42px;
   padding: 0 10px;
   border-radius: 10px;
-  color: var(--sidebar-text-2);
+  color: var(--nav-text-2);
   text-decoration: none;
   font-weight: 500;
   white-space: nowrap;
@@ -75,11 +76,11 @@
     color 0.2s;
 }
 .side-link:hover {
-  background: var(--sidebar-hover);
-  color: var(--sidebar-text);
+  background: var(--nav-hover);
+  color: var(--nav-text);
 }
 .side-link.active {
-  color: #fff;
+  color: var(--nav-strong);
   background: color-mix(in srgb, var(--m) 22%, transparent);
 }
 .side-icon {
@@ -117,18 +118,18 @@
   padding: 0 10px;
   margin-left: -14px;
   border-radius: 8px;
-  color: var(--sidebar-text-2);
+  color: var(--nav-text-2);
   text-decoration: none;
   font-size: 14px;
   white-space: nowrap;
 }
 .side-sublink:hover {
-  color: var(--sidebar-text);
-  background: var(--sidebar-hover);
+  color: var(--nav-text);
+  background: var(--nav-hover);
 }
 .side-sublink.active {
-  color: #fff;
-  background: rgba(255, 255, 255, 0.08);
+  color: var(--nav-strong);
+  background: var(--nav-fill);
 }
 .side-sublink.active svg {
   color: var(--m);
@@ -140,16 +141,16 @@
   height: 48px;
   padding: 0 24px;
   border: none;
-  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  border-top: 1px solid var(--nav-line);
   background: transparent;
-  color: var(--sidebar-text-2);
+  color: var(--nav-text-2);
   cursor: pointer;
   position: relative;
   z-index: 1;
   white-space: nowrap;
 }
 .side-collapse:hover {
-  color: var(--sidebar-text);
+  color: var(--nav-text);
 }
 .shell.collapsed .side-text,
 .shell.collapsed .side-section {
@@ -407,7 +408,7 @@
   border: none;
   border-radius: 8px;
   background: transparent;
-  color: var(--sidebar-text-2);
+  color: var(--nav-text-2);
   cursor: pointer;
   transform: rotate(-90deg);
   transition:
@@ -416,8 +417,8 @@
     color 0.2s;
 }
 .side-toggle:hover {
-  background: rgba(255, 255, 255, 0.08);
-  color: var(--sidebar-text);
+  background: var(--nav-fill);
+  color: var(--nav-text);
 }
 .side-module.open .side-toggle {
   transform: rotate(0deg);
@@ -504,7 +505,7 @@
 .side-module {
   position: relative;
   border-radius: 10px;
-  background: var(--sidebar-bg);
+  background: var(--nav-bg);
 }
 .side-grip {
   position: absolute;
@@ -517,7 +518,7 @@
   display: grid;
   place-items: center;
   border-radius: 5px;
-  color: var(--sidebar-text-2);
+  color: var(--nav-text-2);
   cursor: grab;
   opacity: 0;
   touch-action: none;
@@ -529,8 +530,8 @@
   opacity: 1;
 }
 .side-grip:hover {
-  background: rgba(255, 255, 255, 0.1);
-  color: var(--sidebar-text);
+  background: var(--nav-fill);
+  color: var(--nav-text);
 }
 .side-grip:active {
   cursor: grabbing;
@@ -588,8 +589,8 @@
   align-items: center;
   gap: 10px;
   padding: 0 10px 0 12px;
-  background: var(--sidebar-bg);
-  color: var(--sidebar-text);
+  background: var(--nav-bg);
+  color: var(--nav-text);
   position: relative;
   z-index: 20;
 }
@@ -610,7 +611,7 @@
   border-radius: 8px;
 }
 .topnav-brand:hover {
-  background: var(--sidebar-hover);
+  background: var(--nav-hover);
 }
 .topnav-links {
   display: flex;
@@ -653,7 +654,7 @@
   width: 1px;
   height: 20px;
   margin: 0 4px;
-  background: rgba(255, 255, 255, 0.14);
+  background: var(--nav-fill-2);
 }
 .topnav-action {
   display: grid;
@@ -663,25 +664,25 @@
   border: none;
   border-radius: 8px;
   background: transparent;
-  color: var(--sidebar-text-2);
+  color: var(--nav-text-2);
   cursor: pointer;
 }
 .topnav-action:hover {
-  background: var(--sidebar-hover);
-  color: var(--sidebar-text);
+  background: var(--nav-hover);
+  color: var(--nav-text);
 }
 .topnav .user-btn {
-  color: var(--sidebar-text);
+  color: var(--nav-text);
 }
 .topnav .user-btn:hover {
-  border-color: rgba(255, 255, 255, 0.14);
+  border-color: var(--nav-fill-2);
 }
 /* Nested section header in a module submenu (e.g. RH › Conformité). */
 .side-sublink.side-section {
   font-weight: 600;
 }
 .side-sublink.side-section.active {
-  color: var(--sidebar-text);
+  color: var(--nav-text);
   background: transparent;
 }
 .side-subsection-row {
@@ -722,7 +723,7 @@
   cursor: pointer;
 }
 .side-section-toggle:hover {
-  color: var(--sidebar-text);
+  color: var(--nav-text);
 }
 .side-section-chevron {
   flex: none;
@@ -756,9 +757,9 @@
   letter-spacing: 0.01em;
 }
 .side-link.active {
-  color: var(--sidebar-text);
+  color: var(--nav-text);
   font-weight: 400;
-  background: color-mix(in srgb, var(--sidebar-text) 9%, transparent);
+  background: color-mix(in srgb, var(--nav-text) 9%, transparent);
 }
 /* Icons: single colour, no tile; the module colour is no longer used in the sidebar. */
 .side-icon,
@@ -782,7 +783,7 @@
 .side-sub {
   margin: 1px 0 4px 18px;
   padding-left: 16px;
-  border-left: 1px solid color-mix(in srgb, var(--sidebar-text) 12%, transparent);
+  border-left: 1px solid color-mix(in srgb, var(--nav-text) 12%, transparent);
 }
 .side-sublink {
   height: 28px;
@@ -799,9 +800,9 @@
   stroke-width: 1.6;
 }
 .side-sublink.active {
-  color: var(--sidebar-text);
+  color: var(--nav-text);
   font-weight: 400;
-  background: color-mix(in srgb, var(--sidebar-text) 8%, transparent);
+  background: color-mix(in srgb, var(--nav-text) 8%, transparent);
 }
 .side-sublink.active svg {
   color: inherit;
@@ -855,10 +856,10 @@
   white-space: nowrap;
 }
 .topnav .help-btn {
-  color: var(--sidebar-text);
+  color: var(--nav-text);
 }
 .topnav .help-btn:hover {
-  background: var(--sidebar-hover);
+  background: var(--nav-hover);
 }
 @media (max-width: 900px) {
   .help-btn-text {
@@ -945,4 +946,25 @@ html:has(.shell) body {
   .module-frame {
     min-width: 760px;
   }
+}
+
+/* Dark theme: the night sidebar keeps its stronger glow; the logo is white there, black on the white sidebar. */
+:root[data-theme='dark'] .sidebar::after {
+  opacity: 0.5;
+}
+.wordmark-logo-dark {
+  display: none;
+}
+:root[data-theme='dark'] .wordmark-logo-light {
+  display: none;
+}
+:root[data-theme='dark'] .wordmark-logo-dark {
+  display: block;
+}
+/* The collapsed butterfly only exists in white: turned black on the white sidebar. */
+.wordmark-icon {
+  filter: brightness(0);
+}
+:root[data-theme='dark'] .wordmark-icon {
+  filter: none;
 }
