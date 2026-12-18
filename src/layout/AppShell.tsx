@@ -15,6 +15,7 @@ import { ProfilePage } from '@/pages/Profile';
 import { WingTransition } from './WingTransition';
 import { SideModules } from './SideModules';
 import { HowItWorks } from '@/assistant/HowItWorks';
+import { BusyIndicator } from '@/components/BusyIndicator';
 import { FloatingHelper } from '@/assistant/FloatingHelper';
 import { menuModules, pinnedBottomModules, resolveSections, saveMenuLayout, useMenuLayout } from './menuLayout';
 import { applyTheme, useTheme } from './theme';
@@ -209,6 +210,7 @@ export function AppShell() {
             })}
           </nav>
           <span className="spacer" />
+          <BusyIndicator />
           {ModuleActions && <ModuleActions />}
           <HowItWorks />
           <UserMenu compact />
@@ -322,6 +324,7 @@ export function AppShell() {
             {pageLabel && pageLabel.path && <span className="crumb-page">/ {t(pageLabel.label)}</span>}
           </div>
           <span className="spacer" />
+          <BusyIndicator />
           {ModuleActions && <ModuleActions />}
           <HowItWorks />
           <button

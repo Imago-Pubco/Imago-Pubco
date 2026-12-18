@@ -968,3 +968,28 @@ html:has(.shell) body {
 :root[data-theme='dark'] .wordmark-icon {
   filter: none;
 }
+
+/* Waiting for the server (components/BusyIndicator.tsx). */
+.busy-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--accent);
+  font-size: 0.8rem;
+  font-weight: 550;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.busy-indicator.is-on {
+  opacity: 1;
+  margin-right: 6px;
+}
+.busy-indicator-text {
+  color: var(--text-2);
+}
+@media (max-width: 900px) {
+  .busy-indicator-text {
+    display: none;
+  }
+}
