@@ -3026,3 +3026,10 @@ a.agenda-owner:hover {
 .agenda-text h1.agenda-line::before {
   min-width: 1.6em;
 }
+
+/* Goal / priority list of an action (tasks/PriorityOptions.tsx): headings greyed, not choosable. */
+option.option-heading {
+  color: var(--text-3);
+  font-style: italic;
+  background: var(--bg-2, rgba(127, 127, 127, 0.12));
+}

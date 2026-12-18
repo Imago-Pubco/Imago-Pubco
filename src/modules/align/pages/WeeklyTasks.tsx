@@ -50,6 +50,7 @@ export function WeeklyTasks() {
   const userById = useMemo(() => new Map(allUsers.map((u) => [u.id, u])), [allUsers]);
   const rockById = useMemo(() => new Map(allRocks.map((r): [string, Rock] => [r.id, r])), [allRocks]);
   const priorityById = useMemo(() => new Map(allPriorities.map((p): [string, AlignPriority] => [p.id, p])), [allPriorities]);
+  const quarterRocks = useMemo(() => allRocks.filter((r) => !r.archived), [allRocks]);
   const people = useMemo(() => userOptions(allUsers), [allUsers]);
   const nameOf = (id: string) => userById.get(id)?.displayName ?? id;
 
@@ -135,7 +136,7 @@ export function WeeklyTasks() {
 
       <div className="stack" style={{ marginTop: 12 }}>
         <Collapsible id="tasks.mine" info={{ what: t("Vos actions de la semaine choisie. Cochez-les quand elles sont faites.", "Your actions for the selected week. Tick them when done."), source: t("Align › Tâches hebdo assignées à vous.", "Align › Weekly tasks assigned to you.") }} title={t('Mon plan d’action', 'My action plan')} icon={<ListTodo size={16} />} count={openMine}>
-          <TaskComposer key={me} ownerId={me} week={week} priorities={activePriorities} nextOrder={nextOrderFor(mineAll)} />
+          <TaskComposer key={me} ownerId={me} week={week} priorities={activePriorities} rocks={quarterRocks} nextOrder={nextOrderFor(mineAll)} />
           <div style={{ marginTop: 14 }}>
             {mineShown.length === 0 ? (
               <Empty
@@ -172,7 +173,7 @@ export function WeeklyTasks() {
                       ownerId={addForId}
                       week={week}
                      
-                      priorities={activePriorities}
+                      priorities={activePriorities} rocks={quarterRocks}
                       nextOrder={nextOrderFor(addForTasks)}
                     />
                   </div>

@@ -222,23 +222,30 @@ export function MemberWeek() {
     [allTasks, userId, prevWeek],
   );
   const openTaskCount = weekTasks.filter((x) => counted(x) && !x.done).length;
-  // Each action belongs to one of the person's quarterly priorities; one without (or whose priority is gone) is in
-  // the Parking lot: not a priority. The open priorities are shown even with no action yet.
+  // Each action belongs to a quarterly priority or a quarterly goal (Align › Trimestre); one without (or whose link is
+  // gone) is in the Parking lot: not a priority. The person's open priorities are shown even with no action yet.
   const planGroups = useMemo(() => {
     const PARKING = '__parking';
-    const by = groupBy(weekTasks, (x) => (x.priorityId && prioById.has(x.priorityId) ? x.priorityId : PARKING));
+    const keyOf = (x: (typeof weekTasks)[number]) =>
+      x.priorityId && prioById.has(x.priorityId) ? x.priorityId : x.kind === 'rock' && x.rockId && rockById.has(x.rockId) ? 'rock:' + x.rockId : PARKING;
+    const by = groupBy(weekTasks, keyOf);
     const shown = myPriorities.filter((p) => p.status !== 'completed' || by.has(p.id));
-    const others = [...by.keys()].filter((k) => k !== PARKING && !shown.some((p) => p.id === k)).map((k) => prioById.get(k)!);
+    const others = [...by.keys()].filter((k) => k !== PARKING && !k.startsWith('rock:') && !shown.some((p) => p.id === k)).map((k) => prioById.get(k)!);
+    // Actions linked to a quarterly goal: one list, not grouped by goal (each shows its goal).
+    const goals = [...by.keys()].filter((k) => k.startsWith('rock:')).flatMap((k) => by.get(k)!);
     return {
+      goals,
       groups: [...shown, ...others].map((p) => ({ priority: p, tasks: by.get(p.id) ?? [] })),
       parking: by.get(PARKING) ?? [],
     };
-  }, [weekTasks, myPriorities, prioById]);
+  }, [weekTasks, myPriorities, prioById, rockById]);
+  // The goals (Align › Trimestre) an action can be linked to: every one not archived, the week's quarter first.
+  const quarterRocks = useMemo(() => allRocks.filter((r) => !r.archived), [allRocks]);
   const nextOrder = endOrder(weekTasks);
-  // The quarterly priorities an action can be linked to: the week's quarter (and those carried into it), anyone's.
+  // The quarterly priorities an action can be linked to: every one not archived, anyone's (completed ones are left out by the composer).
   const composerPriorities = useMemo(
-    () => allPriorities.filter((p) => !p.archived && (priorityInQuarter(p, quarter, rockById) || carriedInto(p, quarter, rockById, copied))),
-    [allPriorities, quarter, rockById, copied],
+    () => allPriorities.filter((p) => !p.archived),
+    [allPriorities],
   );
 
   const checkin = allCheckins.find((c) => c.id === checkinId(userId, week));
@@ -406,7 +413,7 @@ export function MemberWeek() {
         </Collapsible>
 
         <Collapsible id="member.plan" info={{ what: t("Le plan d'action de la semaine : actions hebdo ou actions objectif trimestriel. Une action peut être assignée à n'importe quel membre (par défaut, celui qui la crée).", "The week's action plan: weekly or quarterly goal actions. An action can be assigned to any member (by default, its creator)."), source: t("Align › Tâches hebdo, semaine choisie, assignées à cette personne.", "Align › Weekly tasks, selected week, assigned to this person.") }} title={t("Plan d'action de la semaine", 'Action plan for the week')} icon={<ListTodo size={16} />} count={openTaskCount}>
-          <TaskComposer key={userId} ownerId={userId} week={week} huddleId={huddleId} priorities={composerPriorities} nextOrder={nextOrder} preferredIds={nav.ids} />
+          <TaskComposer key={userId} ownerId={userId} week={week} huddleId={huddleId} priorities={composerPriorities} rocks={quarterRocks} nextOrder={nextOrder} preferredIds={nav.ids} />
           {toCarry.length > 0 && (
             <div className="align-carry-box">
               <div className="row row-wrap align-carry">
@@ -440,6 +447,11 @@ export function MemberWeek() {
                   );
                 })}
               </ul>
+            </div>
+          )}
+          {planGroups.goals.length > 0 && (
+            <div className="align-plan-group">
+              <TaskList tasks={planGroups.goals} rockById={rockById} priorityById={prioById} dropOwnerId={userId} />
             </div>
           )}
           {planGroups.groups.map(({ priority: p, tasks: list }) => (

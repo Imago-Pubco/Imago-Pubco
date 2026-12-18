@@ -12,6 +12,8 @@ import type { AlignPriority, AlignTask, Rock } from '../schemas';
 import { tasks } from '../stores';
 import { canEditTask, sortTasks, taskAgeDays, taskSince, taskStaleness } from './taskLib';
 import { dragging, moveTask } from './taskDnd';
+import { PriorityOptions, isOffered, linkFields, linkValue } from './PriorityOptions';
+import { quarterOfWeek } from '../week';
 
 export interface TaskListProps {
   /** Already filtered by the page; sorted here with sortTasks. */
@@ -180,7 +182,7 @@ export function TaskList({ tasks: rows, rockById, priorityById, showOwner = fals
               {canEdit && (
                 <span className="align-task-actions">
                   {toPlan && !task.done && (
-                    <button className="btn btn-sm align-to-plan" title={t('Ajouter au plan d’action : choisir la personne et la priorité trimestrielle', 'Add to the action plan: choose the person and the quarterly priority')} onClick={() => setPlanning(task)}>
+                    <button className="btn btn-sm align-to-plan" title={t('Ajouter au plan d’action : choisir la personne et l’objectif trimestriel', 'Add to the action plan: choose the person and the quarterly goal')} onClick={() => setPlanning(task)}>
                       <ListPlus size={13} /> {t('Au plan d’action', 'To action plan')}
                     </button>
                   )}
@@ -259,6 +261,7 @@ export function StaleBadge({ task, level }: { task: AlignTask; level: 'warn' | '
  */
 function TaskEditModal({
   task,
+  rockById,
   priorityById,
   onClose,
   toPlan = false,
@@ -272,21 +275,25 @@ function TaskEditModal({
   const { t } = useI18n();
   const toast = useToast();
   const [title, setTitle] = useState(task.title);
-  const [priorityId, setPriorityId] = useState(toPlan ? '' : (task.priorityId ?? ''));
+  const [priorityId, setPriorityId] = useState(toPlan ? '' : linkValue(task));
   const [ownerId, setOwnerId] = useState(task.ownerId);
   const [busy, setBusy] = useState(false);
   const { rows: allUsers } = useCollection(users);
   const people = useMemo(() => allUsers.filter((u) => u.active || u.id === task.ownerId).sort((a, b) => a.displayName.localeCompare(b.displayName)), [allUsers, task.ownerId]);
 
-  // The person's open priorities, plus the current one even when archived or completed.
+  // Every open priority (anyone's), plus the current one even when archived or completed.
   const priorityOptions = useMemo(
     () =>
       [...priorityById.values()]
-        .filter((p) => p.ownerId === ownerId && ((!p.archived && p.status !== 'completed') || p.id === task.priorityId))
+        .filter((p) => (!p.archived && p.status !== 'completed') || p.id === task.priorityId)
         .sort((a, b) => a.title.localeCompare(b.title)),
-    [priorityById, ownerId, task.priorityId],
+    [priorityById, task.priorityId],
   );
-  const validPriority = priorityOptions.some((p) => p.id === priorityId);
+  // Every goal not archived (Align › Trimestre), plus its current one even when archived.
+  const rockOptions = useMemo(() => {
+    return [...rockById.values()].filter((r) => !r.archived || (task.kind === 'rock' && r.id === task.rockId));
+  }, [rockById, task.kind, task.rockId]);
+  const validPriority = isOffered(priorityId, rockOptions, priorityOptions);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -296,7 +303,7 @@ function TaskEditModal({
     try {
       await tasks.update(task.id, {
         title: value,
-        priorityId: validPriority ? priorityId : null,
+        ...linkFields(validPriority ? priorityId : ''),
         ...(ownerId !== task.ownerId ? { ownerId } : {}),
       });
       toast(toPlan ? t('Action ajoutée au plan d’action', 'Action added to the action plan') : t('Action modifiée', 'Action updated'));
@@ -332,7 +339,7 @@ function TaskEditModal({
         </label>
         <label className="field">
           <span>{t('Assigné à', 'Assigned to')}</span>
-          <select className="select" value={ownerId} onChange={(e) => { setOwnerId(e.target.value); setPriorityId(''); }}>
+          <select className="select" value={ownerId} onChange={(e) => setOwnerId(e.target.value)}>
             {people.map((u) => (
               <option key={u.id} value={u.id}>
                 {u.displayName}
@@ -341,21 +348,16 @@ function TaskEditModal({
           </select>
         </label>
         <label className="field">
-          <span>{t('Priorité trimestrielle', 'Quarterly priority')}</span>
+          <span>{t('Objectif ou priorité trimestrielle', 'Quarterly goal or priority')}</span>
           <select className="select" required={toPlan} value={validPriority ? priorityId : ''} onChange={(e) => setPriorityId(e.target.value)}>
             {toPlan ? (
               <option value="" disabled>
-                {priorityOptions.length ? t('Choisir la priorité trimestrielle…', 'Choose the quarterly priority…') : t('Aucune priorité trimestrielle pour cette personne', 'No quarterly priority for this person')}
+                {rockOptions.length || priorityOptions.length ? t('Choisir l’objectif ou la priorité trimestrielle…', 'Choose the quarterly goal or priority…') : t('Aucun objectif trimestriel', 'No quarterly goal')}
               </option>
             ) : (
               <option value="">{t('Parking lot (non prioritaire)', 'Parking lot (not a priority)')}</option>
             )}
-            {priorityOptions.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.title}
-                {p.archived ? ` (${t('archivée', 'archived')})` : ''}
-              </option>
-            ))}
+            <PriorityOptions rocks={rockOptions} priorities={priorityOptions} assigneeId={ownerId} quarter={quarterOfWeek(task.weekStart)} />
           </select>
         </label>
       </form>

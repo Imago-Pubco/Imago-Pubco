@@ -5,10 +5,12 @@ import { uid, useCollection } from '@/data/db';
 import { users } from '@/data/stores';
 import { useI18n } from '@/i18n';
 import { useToast } from '@/components/ui';
-import type { AlignPriority } from '../schemas';
+import type { AlignPriority, Rock } from '../schemas';
 import { tasks } from '../stores';
+import { PriorityOptions, isOffered, linkFields } from './PriorityOptions';
 import { errorText } from '../components/RockShared';
 import { todayIso } from '../lib';
+import { quarterOfWeek } from '../week';
 
 export interface TaskComposerProps {
   /** Who it is assigned to by default (the person creating it, or the member whose plan is open). */
@@ -16,8 +18,10 @@ export interface TaskComposerProps {
   /** Monday of the week. */
   week: string;
   huddleId?: string | null;
-  /** The quarter's priorities an action can move forward (filtered here to the assignee's open ones). */
+  /** The quarter's priorities an action can move forward (the open ones, anyone's). */
   priorities?: AlignPriority[];
+  /** The quarter's goals (Align › Trimestre) an action can move forward. */
+  rocks?: Rock[];
   /** Order of the new task. */
   nextOrder: number;
   /** People offered first in the "assigned to" list (e.g. the huddle's members). Everyone active follows. */
@@ -28,7 +32,7 @@ export interface TaskComposerProps {
  * One compact line that adds an action: title · assigned to · the quarterly priority it moves forward (or, on
  * purpose, the Parking lot) · add. Every action is linked: the choice is required.
  */
-export function TaskComposer({ ownerId, week, huddleId, priorities = [], nextOrder, preferredIds = [] }: TaskComposerProps) {
+export function TaskComposer({ ownerId, week, huddleId, priorities = [], rocks = [], nextOrder, preferredIds = [] }: TaskComposerProps) {
   const { t, lang } = useI18n();
   const { user } = useAuth();
   const toast = useToast();
@@ -44,9 +48,11 @@ export function TaskComposer({ ownerId, week, huddleId, priorities = [], nextOrd
     const pref = new Set(preferredIds);
     return [...active.filter((u) => pref.has(u.id)), ...active.filter((u) => !pref.has(u.id))];
   }, [allUsers, preferredIds, ownerId, lang]);
-  const ownPriorities = priorities.filter((p) => !p.archived && p.status !== 'completed' && p.ownerId === assignee);
+  // Every open quarterly priority, anyone's: the list groups them by person, the assignee's first.
+  const ownPriorities = priorities.filter((p) => !p.archived && p.status !== 'completed');
   const PARKING = '__parking';
-  const linked = priorityId === PARKING || ownPriorities.some((p) => p.id === priorityId);
+  const goals = rocks.filter((r) => !r.archived);
+  const linked = priorityId === PARKING || isOffered(priorityId, goals, ownPriorities);
   const canAdd = !busy && title.trim().length > 0 && linked;
 
   async function submit(e: FormEvent) {
@@ -59,9 +65,7 @@ export function TaskComposer({ ownerId, week, huddleId, priorities = [], nextOrd
         title: title.trim(),
         ownerId: assignee,
         weekStart: week,
-        kind: 'weekly',
-        rockId: null,
-        priorityId: priorityId !== PARKING && ownPriorities.some((p) => p.id === priorityId) ? priorityId : null,
+        ...linkFields(priorityId === PARKING ? '' : priorityId),
         done: false,
         huddleId: huddleId ?? null,
         order: nextOrder,
@@ -87,7 +91,7 @@ export function TaskComposer({ ownerId, week, huddleId, priorities = [], nextOrd
         value={title}
         onChange={(e) => setTitle(e.target.value)}
       />
-      <select className="select align-composer-who" aria-label={t('Assigné à', 'Assigned to')} title={t('Assigné à', 'Assigned to')} value={assignee} onChange={(e) => { setAssignee(e.target.value); setPriorityId(''); }}>
+      <select className="select align-composer-who" aria-label={t('Assigné à', 'Assigned to')} title={t('Assigné à', 'Assigned to')} value={assignee} onChange={(e) => setAssignee(e.target.value)}>
         {people.map((u) => (
           <option key={u.id} value={u.id}>
             {u.id === user!.id ? `${u.displayName} (${t('moi', 'me')})` : u.displayName}
@@ -97,22 +101,18 @@ export function TaskComposer({ ownerId, week, huddleId, priorities = [], nextOrd
       <select
         className="select align-composer-prio"
         required
-        aria-label={t('Priorité trimestrielle', 'Quarterly priority')}
-        title={t('La priorité trimestrielle que l’action fait avancer (obligatoire). « Parking lot » : action non prioritaire.', 'The quarterly priority the action moves forward (required). “Parking lot”: not a priority.')}
+        aria-label={t('Objectif ou priorité trimestrielle', 'Quarterly goal or priority')}
+        title={t('L’objectif ou la priorité trimestrielle que l’action fait avancer (obligatoire). « Parking lot » : action non prioritaire.', 'The quarterly goal or priority the action moves forward (required). “Parking lot”: not a priority.')}
         value={linked ? priorityId : ''}
         onChange={(e) => setPriorityId(e.target.value)}
       >
         <option value="" disabled>
-          {ownPriorities.length ? t('Choisir la priorité trimestrielle…', 'Choose the quarterly priority…') : t('Aucune priorité trimestrielle', 'No quarterly priority')}
+          {goals.length || ownPriorities.length ? t('Choisir l’objectif ou la priorité trimestrielle…', 'Choose the quarterly goal or priority…') : t('Aucun objectif trimestriel', 'No quarterly goal')}
         </option>
-        {ownPriorities.map((p) => (
-          <option key={p.id} value={p.id}>
-            {p.title}
-          </option>
-        ))}
+        <PriorityOptions rocks={goals} priorities={ownPriorities} assigneeId={assignee} quarter={quarterOfWeek(week)} />
         <option value={PARKING}>{t('Parking lot (non prioritaire)', 'Parking lot (not a priority)')}</option>
       </select>
-      <button type="submit" className="btn btn-primary btn-icon btn-sm" disabled={!canAdd} title={title.trim() && !linked ? t('Choisissez d’abord la priorité trimestrielle', 'Choose the quarterly priority first') : t('Ajouter', 'Add')} aria-label={t('Ajouter', 'Add')}>
+      <button type="submit" className="btn btn-primary btn-icon btn-sm" disabled={!canAdd} title={title.trim() && !linked ? t('Choisissez d’abord l’objectif ou la priorité trimestrielle', 'Choose the quarterly goal or priority first') : t('Ajouter', 'Add')} aria-label={t('Ajouter', 'Add')}>
         <Plus size={16} />
       </button>
     </form>
