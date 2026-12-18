@@ -2652,9 +2652,19 @@ a.align-dash-title:hover {
   white-space: nowrap;
 }
 .agenda-timer-actions {
+  display: flex;
   justify-content: center;
-  gap: 6px;
+  align-items: center;
+  gap: 8px;
   margin-bottom: 10px;
+}
+.agenda-btn {
+  flex: none;
+  border-radius: 999px;
+}
+.agenda-btn.is-stop {
+  color: var(--err);
+  border-color: var(--err);
 }
 .agenda-timer-list {
   list-style: none;
@@ -2705,7 +2715,9 @@ a.align-dash-title:hover {
 .agenda-timer-foot {
   display: flex;
   justify-content: space-between;
-  margin-top: 8px;
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
 }
 
 /* Agenda sections: each Titre 1 opens / closes to show its items. */
@@ -2810,4 +2822,115 @@ a.align-dash-title:hover {
   .agenda-bar-label {
     display: none;
   }
+}
+
+/* Agenda: total of all sections, clickable timed sections. */
+.agenda-summary {
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-sunken);
+}
+.agenda-text [data-agenda] {
+  cursor: pointer;
+}
+
+/* Agenda editor: section by section, detail lines one per line. */
+.agenda-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.agenda-editor-total {
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-sunken);
+}
+.agenda-editor-section {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 8px 10px;
+}
+.agenda-editor-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.agenda-editor-num {
+  flex: none;
+  min-width: 22px;
+  font-weight: 800;
+}
+.agenda-editor-title {
+  flex: 1;
+  min-width: 0;
+  font-weight: 700;
+}
+.agenda-editor-min {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+.agenda-editor-min input {
+  width: 56px;
+  text-align: right;
+}
+.agenda-editor-details {
+  list-style: none;
+  margin: 6px 0 0;
+  padding-left: 28px;
+}
+.agenda-editor-details li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+.agenda-editor-details li::before {
+  content: '•';
+  flex: none;
+  width: 10px;
+  color: var(--text-3);
+}
+.agenda-editor-details li > input.input {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+}
+.agenda-editor-details li > .agenda-editor-owner {
+  flex: none;
+  width: 210px;
+}
+@media (max-width: 700px) {
+  .agenda-editor-details li {
+    flex-wrap: wrap;
+  }
+  .agenda-editor-details li > .agenda-editor-owner {
+    flex: 1;
+    margin-left: 16px;
+  }
+}
+.agenda-editor-add-detail {
+  margin-left: 40px;
+}
+
+/* Agenda: the person responsible for a detail line, on the right. */
+.agenda-text .agenda-detail {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.agenda-text .agenda-detail > .agenda-owner {
+  margin-left: auto;
+  flex: none;
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  color: var(--text-2);
+  white-space: nowrap;
 }

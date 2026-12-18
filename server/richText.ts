@@ -20,7 +20,7 @@ const OPTIONS: sanitizeHtml.IOptions = {
     img: ['src', 'alt', 'width', 'height'],
     ol: ['start'],
     ul: ['data-type'],
-    li: ['data-type', 'data-checked'],
+    li: ['data-type', 'data-checked', 'data-owner'],
     input: ['type', 'checked', 'disabled'],
     th: ['colspan', 'rowspan', 'colwidth'],
     td: ['colspan', 'rowspan', 'colwidth'],

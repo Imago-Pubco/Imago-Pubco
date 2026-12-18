@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, FileText, Pause, Play, SkipForward } from 'lucide-react';
+import { ChevronDown, FileText, Play, SkipForward, Square } from 'lucide-react';
 import { useCollection } from '@/data/db';
 import { useI18n } from '@/i18n';
 import '@/components/richtext/richtext.css';
@@ -7,7 +7,7 @@ import type { AlignHuddle } from '../schemas';
 import { huddleWeeks } from '../stores';
 import { huddleWeekId } from '../week';
 import { fmtClock } from './agenda';
-import { agendaTimerKey, pickAgenda, useAgendaTimer, useAgendaView } from './useAgendaTimer';
+import { agendaTimerKey, pickAgenda, useAgendaTimer, useAgendaView, useUserNames } from './useAgendaTimer';
 
 const R = 11;
 const C = 2 * Math.PI * R;
@@ -21,7 +21,8 @@ export function AgendaBar({ huddle, week }: { huddle: AlignHuddle; week: string 
   const { t, lang } = useI18n();
   const { rows: weeks } = useCollection(huddleWeeks);
   const { shown } = pickAgenda(huddle, week, weeks, huddleWeekId(huddle.id, week));
-  const { clean, items, decorated } = useAgendaView(shown.text);
+  const names = useUserNames();
+  const { clean, items, decorated } = useAgendaView(shown.text, names);
   const tm = useAgendaTimer(items, agendaTimerKey(huddle.id, week), lang);
   const [open, setOpen] = useState(false);
   const textRef = useRef<HTMLDivElement>(null);
@@ -72,16 +73,16 @@ export function AgendaBar({ huddle, week }: { huddle: AlignHuddle; week: string 
               <span className="small muted">/ {tm.cur?.minutes ?? 0} min</span>
             </span>
             {tm.running ? (
-              <button type="button" className="btn btn-sm" onClick={tm.pause} title={t('Pause', 'Pause')}>
-                <Pause size={14} /> {t('Pause', 'Pause')}
+              <button type="button" className="btn btn-icon btn-sm agenda-btn is-stop" onClick={tm.pause} title={t('Arrêter', 'Stop')} aria-label={t('Arrêter', 'Stop')}>
+                <Square size={13} fill="currentColor" />
               </button>
             ) : (
-              <button type="button" className="btn btn-primary btn-sm" onClick={tm.start}>
-                <Play size={14} /> {tm.started ? t('Reprendre', 'Resume') : t('Démarrer', 'Start')}
+              <button type="button" className="btn btn-icon btn-sm btn-primary agenda-btn" onClick={tm.start} title={tm.started ? t('Reprendre', 'Resume') : t('Démarrer', 'Start')} aria-label={tm.started ? t('Reprendre', 'Resume') : t('Démarrer', 'Start')}>
+                <Play size={13} fill="currentColor" />
               </button>
             )}
-            <button type="button" className="btn btn-sm" onClick={tm.next} disabled={!tm.started} title={t('Point suivant', 'Next item')}>
-              <SkipForward size={14} /> <span className="agenda-bar-label">{t('Suivant', 'Next')}</span>
+            <button type="button" className="btn btn-icon btn-sm agenda-btn" onClick={tm.next} disabled={!tm.started} title={t('Point suivant', 'Next item')} aria-label={t('Point suivant', 'Next item')}>
+              <SkipForward size={13} />
             </button>
             <span className="small muted agenda-bar-end">{t(`Fin prévue ${tm.endAt}`, `Planned end ${tm.endAt}`)}</span>
           </>

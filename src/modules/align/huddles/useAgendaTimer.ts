@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { cleanRich, hasRichContent, isRichHtml } from '@/components/richtext/sanitize';
+import { useCollection } from '@/data/db';
+import { users } from '@/data/stores';
 import type { AlignHuddle, HuddleWeek } from '../schemas';
-import { decorateAgenda, parseAgenda, sectionAgenda, type AgendaItem } from './agenda';
+import { decorateAgenda, ownersAgenda, parseAgenda, sectionAgenda, type AgendaItem } from './agenda';
 
 /** The agenda shown for a huddle and a week: this week's text; else the latest earlier week's; else the huddle's own. */
 export function pickAgenda(huddle: AlignHuddle, week: string, weeks: HuddleWeek[], weekId: string) {
@@ -20,12 +22,34 @@ export function pickAgenda(huddle: AlignHuddle, week: string, weeks: HuddleWeek[
   return { current, shown };
 }
 
-/** Cleaned agenda HTML, its timed items, and the HTML as shown (time chips, sections that open and close). */
-export function useAgendaView(text: string) {
+/** Every user's name by id (for the person responsible of agenda lines). */
+export function useUserNames(): Map<string, string> {
+  const { rows } = useCollection(users);
+  return useMemo(() => new Map(rows.map((u): [string, string] => [u.id, u.displayName])), [rows]);
+}
+
+/** The people offered as responsible for an agenda line: the huddle's members and owner, by name. */
+export function useHuddlePeople(huddle: AlignHuddle, names: Map<string, string>) {
+  return useMemo(
+    () =>
+      [...new Set([...huddle.memberIds, ...(huddle.ownerId ? [huddle.ownerId] : [])])]
+        .filter((id) => names.has(id))
+        .map((id) => ({ id, name: names.get(id)! }))
+        .sort((a, b) => a.name.localeCompare(b.name)),
+    [huddle, names],
+  );
+}
+
+/** Cleaned agenda HTML, its timed items, and the HTML as shown (time chips, people responsible, sections that open and close). */
+export function useAgendaView(text: string, names?: Map<string, string>) {
   const rich = isRichHtml(text);
   const clean = useMemo(() => (rich ? cleanRich(text) : ''), [rich, text]);
   const items = useMemo(() => (clean ? parseAgenda(clean) : []), [clean]);
-  const decorated = useMemo(() => (clean ? sectionAgenda(items.length ? decorateAgenda(clean) : clean) : ''), [clean, items.length]);
+  const decorated = useMemo(() => {
+    if (!clean) return '';
+    const timed = items.length ? decorateAgenda(clean) : clean;
+    return sectionAgenda(names ? ownersAgenda(timed, (id) => names.get(id) ?? null) : timed);
+  }, [clean, items.length, names]);
   return { clean, items, decorated };
 }
 

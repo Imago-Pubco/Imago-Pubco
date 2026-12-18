@@ -8,10 +8,10 @@ import type { AlignHuddle, HuddleWeek } from '../schemas';
 import { huddleWeeks } from '../stores';
 import { huddleWeekId } from '../week';
 import { fmtDay } from './huddleLib';
-import { RichTextEditor } from '@/components/richtext/RichTextEditor';
+import { AgendaEditor, fmtTotal } from './AgendaEditor';
 import { RichText } from '@/components/richtext/RichText';
 import { AgendaTimer } from './AgendaTimer';
-import { agendaTimerKey, pickAgenda, useAgendaView } from './useAgendaTimer';
+import { agendaTimerKey, pickAgenda, useAgendaTimer, useAgendaView, useHuddlePeople, useUserNames } from './useAgendaTimer';
 import { hasUploadingImages } from '@/components/richtext/sanitize';
 
 /**
@@ -19,7 +19,7 @@ import { hasUploadingImages } from '@/components/richtext/sanitize';
  * else the huddle's own description. Editors can write this week's text (kept per week).
  */
 export function HuddleDescription({ huddle, week, weeks, canEdit }: { huddle: AlignHuddle; week: string; weeks: HuddleWeek[]; canEdit: boolean }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const toast = useToast();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
@@ -28,8 +28,18 @@ export function HuddleDescription({ huddle, week, weeks, canEdit }: { huddle: Al
   const { current, shown } = pickAgenda(huddle, week, weeks, huddleWeekId(huddle.id, week));
 
   // Timed agenda lines ("… 20 minutes"): shown with the time on the right, and run by the timer.
-  const { clean, items, decorated } = useAgendaView(shown.text);
-  const [currentItem, setCurrentItem] = useState<number | null>(null);
+  const names = useUserNames();
+  const people = useHuddlePeople(huddle, names);
+  const { clean, items, decorated } = useAgendaView(shown.text, names);
+  // Same timer as the dial: clicking a timed section puts the timer on it.
+  const tm = useAgendaTimer(items, agendaTimerKey(huddle.id, week), lang);
+  const currentItem = items.length ? tm.index : null;
+  const totalMin = items.reduce((sum, x) => sum + x.minutes, 0);
+  const sectionCount = (decorated.match(/<h1[\s>]/g) ?? []).length;
+  const onTextClick = (e: React.MouseEvent) => {
+    const line = (e.target as Element).closest('[data-agenda]');
+    if (line) tm.goTo(Number(line.getAttribute('data-agenda')));
+  };
   const textRef = useRef<HTMLDivElement>(null);
   const hasSections = decorated.includes('agenda-section');
   const [allOpen, setAllOpen] = useState(false);
@@ -93,15 +103,7 @@ export function HuddleDescription({ huddle, week, weeks, canEdit }: { huddle: Al
     >
       {editing ? (
         <div className="stack">
-          <div className="align-agenda">
-          <RichTextEditor
-            value={draft}
-            onChange={setDraft}
-            disabled={busy}
-            ariaLabel={t('Ordre du jour', 'Agenda')}
-            minHeight={140}
-          />
-          </div>
+          <AgendaEditor value={draft} onChange={setDraft} disabled={busy} people={people} />
           <div className="row" style={{ justifyContent: 'flex-end', gap: 8 }}>
             <button className="btn btn-sm" disabled={busy} onClick={() => setEditing(false)}>
               {t('Annuler', 'Cancel')}
@@ -120,11 +122,15 @@ export function HuddleDescription({ huddle, week, weeks, canEdit }: { huddle: Al
               {t(`Reprise de la semaine du ${fmtDay(shown.from, 'fr')}`, `Carried from the week of ${fmtDay(shown.from, 'en')}`)}
             </div>
           )}
-          {clean && hasSections && (
-            <div className="row" style={{ justifyContent: 'flex-end', marginBottom: 4 }}>
-              <button className="btn btn-ghost btn-sm" onClick={toggleAll}>
+          {clean && (sectionCount > 0 || hasSections) && (
+            <div className="row agenda-summary">
+              <span>
+                {t('Total', 'Total')} <strong>{fmtTotal(totalMin)}</strong>
+                <span className="small muted"> · {sectionCount} {t('section(s)', 'section(s)')}</span>
+              </span>
+              {hasSections && <button className="btn btn-ghost btn-sm" onClick={toggleAll}>
                 {allOpen ? <ChevronsDownUp size={14} /> : <ChevronsUpDown size={14} />} {allOpen ? t('Tout fermer', 'Collapse all') : t('Tout ouvrir', 'Expand all')}
-              </button>
+              </button>}
             </div>
           )}
           {clean ? (
@@ -132,9 +138,10 @@ export function HuddleDescription({ huddle, week, weeks, canEdit }: { huddle: Al
               <div
                 ref={textRef}
                 className={`rt-view rt-content align-desc-text align-agenda agenda-text${shown.source === 'week' ? '' : ' muted'}`}
+                onClick={onTextClick}
                 dangerouslySetInnerHTML={{ __html: decorated }}
               />
-              {items.length > 0 && <AgendaTimer items={items} storageKey={agendaTimerKey(huddle.id, week)} onCurrent={setCurrentItem} />}
+              {items.length > 0 && <AgendaTimer items={items} storageKey={agendaTimerKey(huddle.id, week)} />}
             </div>
           ) : (
             <RichText html={shown.text} className={`align-desc-text align-agenda${shown.source === 'week' ? '' : ' muted'}`} />

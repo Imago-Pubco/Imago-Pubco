@@ -110,3 +110,94 @@ export function sectionAgenda(cleanHtml: string): string {
   }
   return out.innerHTML;
 }
+
+/** One section of the agenda as entered: a main line with its allotted time, and detail lines under it. */
+export interface AgendaDetail {
+  text: string;
+  /** User id of the person responsible, or null. */
+  owner: string | null;
+}
+
+export interface AgendaSection {
+  title: string;
+  minutes: number;
+  details: AgendaDetail[];
+}
+
+/** Own text of a list item (without its sub-lists). */
+function ownText(li: Element): string {
+  let s = '';
+  for (const n of li.childNodes) {
+    if (n.nodeType === 1 && /^(UL|OL)$/.test((n as Element).tagName)) continue;
+    s += n.textContent ?? '';
+  }
+  return s.replace(/\u00a0/g, ' ').trim();
+}
+
+/**
+ * Sections from a stored agenda (HTML): each Titre 1 — or any line that ends with a duration — starts a section;
+ * the other lines (bullets, paragraphs) are its details. Formatting inside lines is not kept.
+ */
+export function parseSections(cleanHtml: string): AgendaSection[] {
+  if (!cleanHtml) return [];
+  const doc = new DOMParser().parseFromString(`<div>${cleanHtml}</div>`, 'text/html');
+  const out: AgendaSection[] = [];
+  const add = (text: string, heading: boolean, owner: string | null = null) => {
+    const t = text.replace(/\u00a0/g, ' ').trim();
+    if (!t) return;
+    const timed = parseLine(t);
+    if (heading || timed) out.push(timed ? { title: timed.title, minutes: timed.minutes, details: [] } : { title: t, minutes: 0, details: [] });
+    else {
+      if (!out.length) out.push({ title: '', minutes: 0, details: [] });
+      out[out.length - 1].details.push({ text: t, owner });
+    }
+  };
+  const walk = (el: Element) => {
+    if (/^(UL|OL)$/.test(el.tagName)) {
+      for (const li of el.children) {
+        if (li.tagName !== 'LI') continue;
+        add(ownText(li), false, li.getAttribute('data-owner') || null);
+        for (const sub of li.children) if (/^(UL|OL)$/.test(sub.tagName)) walk(sub);
+      }
+    } else if (el.tagName === 'H1') add(el.textContent ?? '', true);
+    else if (/^(P|H2|H3|BLOCKQUOTE|PRE|DIV)$/.test(el.tagName)) add(el.textContent ?? '', false);
+  };
+  for (const el of (doc.body.firstElementChild as HTMLElement).children) walk(el);
+  return out;
+}
+
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+/** The agenda as stored: a Titre 1 per section ("Title ........ 20 minutes") and its details as bullets. */
+export function serializeSections(sections: AgendaSection[]): string {
+  return sections
+    .map((s) => ({ ...s, title: s.title.trim(), details: s.details.map((d) => ({ ...d, text: d.text.trim() })).filter((d) => d.text) }))
+    .filter((s) => s.title || s.details.length)
+    .map((s) => {
+      const head = s.title ? `<h1>${esc(s.title)}${s.minutes > 0 ? ` ........ ${s.minutes} minutes` : ''}</h1>` : '';
+      const body = s.details.length ? `<ul>${s.details.map((d) => `<li${d.owner ? ` data-owner="${esc(d.owner).replace(/"/g, '&quot;')}"` : ''}><p>${esc(d.text)}</p></li>`).join('')}</ul>` : '';
+      return head + body;
+    })
+    .join('');
+}
+
+/**
+ * Shown agenda: each detail line with a person responsible gets that person's name as a chip on the right.
+ * Input is cleaned HTML; the name is added as escaped text.
+ */
+export function ownersAgenda(cleanHtml: string, nameOf: (id: string) => string | null): string {
+  if (!cleanHtml || !cleanHtml.includes('data-owner')) return cleanHtml;
+  const doc = new DOMParser().parseFromString(`<div>${cleanHtml}</div>`, 'text/html');
+  const root = doc.body.firstElementChild as HTMLElement;
+  for (const li of root.querySelectorAll('li[data-owner]')) {
+    const name = nameOf(li.getAttribute('data-owner') ?? '');
+    if (!name) continue;
+    const line = li.querySelector(':scope > p') ?? li;
+    line.classList.add('agenda-detail');
+    const chip = doc.createElement('span');
+    chip.className = 'agenda-owner';
+    chip.textContent = name;
+    line.append(chip);
+  }
+  return root.innerHTML;
+}

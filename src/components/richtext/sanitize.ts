@@ -32,11 +32,11 @@ const CONFIG = {
     'p', 'br', 'h1', 'h2', 'h3', 'strong', 'b', 'em', 'i', 'u', 's', 'mark', 'span', 'code', 'pre', 'blockquote', 'hr',
     'ul', 'ol', 'li', 'label', 'input', 'div', 'a', 'img', 'table', 'colgroup', 'col', 'thead', 'tbody', 'tr', 'th', 'td',
   ],
-  ALLOWED_ATTR: ['href', 'target', 'rel', 'src', 'alt', 'width', 'height', 'start', 'data-type', 'data-checked', 'type', 'checked', 'disabled', 'colspan', 'rowspan', 'colwidth', 'style', 'data-color'],
+  ALLOWED_ATTR: ['href', 'target', 'rel', 'src', 'alt', 'width', 'height', 'start', 'data-type', 'data-checked', 'type', 'checked', 'disabled', 'colspan', 'rowspan', 'colwidth', 'style', 'data-color', 'data-owner'],
   ALLOW_DATA_ATTR: false,
   // Attributes that are not links: without this, ALLOWED_URI_REGEXP is also applied to their value and strips
   // e.g. <ol start="2"> (numbering restarted at 1 once saved), table spans, picture sizes and ticked boxes.
-  ADD_URI_SAFE_ATTR: ['start', 'width', 'height', 'colspan', 'rowspan', 'colwidth', 'data-type', 'data-checked', 'data-color', 'type', 'checked', 'disabled', 'target', 'rel'],
+  ADD_URI_SAFE_ATTR: ['start', 'width', 'height', 'colspan', 'rowspan', 'colwidth', 'data-type', 'data-checked', 'data-color', 'data-owner', 'type', 'checked', 'disabled', 'target', 'rel'],
   ALLOWED_URI_REGEXP: /^(https?:|mailto:|\/api\/align\/images\/|data:image\/(png|jpeg|webp|gif);base64,)/i,
 };
 
