@@ -2,6 +2,7 @@
  * Access to the Business Central customers. READ ONLY: this file has no function that creates, changes or deletes anything.
  * With the server (API mode) the data comes live from Business Central; with `npm run dev` it is fictional demo data.
  */
+import { useEffect, useState } from 'react';
 import { API_MODE, api, collection } from '@/data/db';
 import type { CustomerCard, CustomerRow, SalesRep, DocDetail, DocRow, DocType, InvoiceLite, ProbeResult, Rec, Section } from './customerTypes';
 import type { Lead } from './leadTypes';
@@ -171,10 +172,71 @@ export async function listCustomers(q: string, skip = 0, rep = ''): Promise<{ ro
   return { rows: rows.slice(skip, skip + PAGE), hasMore: rows.length > skip + PAGE };
 }
 
-export async function getCustomer(number: string): Promise<CustomerCard | null> {
+type Activity = Pick<CustomerCard, 'history' | 'invoices'>;
+
+/** Answers kept a minute in the browser: reopening a customer, or opening one prefetched on hover, is instant. */
+const MEMO_MS = 60_000;
+const memo = new Map<string, { at: number; p: Promise<unknown> }>();
+function remember<T>(key: string, fresh: boolean, load: () => Promise<T>): Promise<T> {
+  const m = memo.get(key);
+  if (!fresh && m && Date.now() - m.at < MEMO_MS) return m.p as Promise<T>;
+  const p = load();
+  memo.set(key, { at: Date.now(), p });
+  p.catch(() => { if (memo.get(key)?.p === p) memo.delete(key); });
+  return p;
+}
+
+/**
+ * The customer's card. On the server it comes without its sales (they are read apart, see getCustomerActivity), so it
+ * shows first; elsewhere (demo, dev) it is whole.
+ */
+export function getCustomer(number: string, fresh = false): Promise<CustomerCard | null> {
+  return remember(`card:${number.toLowerCase()}`, fresh, () => readCustomer(number, API_MODE ? '?part=base' : ''));
+}
+
+/** The customer's sales: history counts and five years of invoices (slow in BC). */
+export function getCustomerActivity(number: string, fresh = false): Promise<Activity> {
+  return remember(`activity:${number.toLowerCase()}`, fresh, async () => {
+    if (API_MODE) return api<Activity>(`/bc/customers/${encodeURIComponent(number)}/activity${fresh ? '?fresh=1' : ''}`);
+    const c = await readCustomer(number, '');
+    return { history: c?.history ?? { state: 'notFound' }, invoices: c?.invoices ?? { state: 'notFound' } };
+  });
+}
+
+/** Starts reading a customer (pointer over its row in the list), so the card is ready, or nearly, when it opens. */
+export function prefetchCustomer(number: string) {
+  getCustomer(number).catch(() => undefined);
+  getCustomerActivity(number).catch(() => undefined);
+}
+
+/** The card first, then its sales filled in when they arrive. `reload` > 0 reads again (after a change). */
+export function useCustomerCard(no: string, reload = 0) {
+  const [card, setCard] = useState<CustomerCard | null | undefined>(undefined);
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    let live = true;
+    const fresh = reload > 0;
+    if (!fresh) setCard(undefined);
+    setErr('');
+    const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
+    getCustomer(no, fresh).then((c) => {
+      if (!live) return;
+      setCard(c);
+      if (!c || (c.invoices.state !== 'loading' && c.history.state !== 'loading')) return;
+      getCustomerActivity(no, fresh).then(
+        (a) => live && setCard((x) => (x ? { ...x, ...a } : x)),
+        (e) => live && setCard((x) => (x ? { ...x, history: { state: 'error', message: msg(e) }, invoices: { state: 'error', message: msg(e) } } : x)),
+      );
+    }, (e) => live && setErr(msg(e)));
+    return () => { live = false; };
+  }, [no, reload]);
+  return { card, err };
+}
+
+async function readCustomer(number: string, query: string): Promise<CustomerCard | null> {
   if (API_MODE) {
     try {
-      return await api<CustomerCard>(`/bc/customers/${encodeURIComponent(number)}`);
+      return await api<CustomerCard>(`/bc/customers/${encodeURIComponent(number)}${query}`);
     } catch (e) {
       if ((e as { status?: number }).status === 404) return null;
       throw e;

@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Search, Users } from 'lucide-react';
 import { useI18n } from '@/i18n';
 import { Empty } from '@/components/ui';
-import { BC_LIVE_ENV, IS_DEMO, listCustomers } from '../customers';
+import { BC_LIVE_ENV, IS_DEMO, listCustomers, prefetchCustomer } from '../customers';
 import type { CustomerRow } from '../customerTypes';
 import { RepFilter, useRepNames } from './SalesReps';
 
@@ -14,6 +14,12 @@ import { RepFilter, useRepNames } from './SalesReps';
 export function BcCustomersList({ autoFocus = false }: { autoFocus?: boolean }) {
   const { t, fmtMoney } = useI18n();
   const nav = useNavigate();
+  // A pointer resting on a row (150 ms) starts reading that customer, so the card is ready when clicked.
+  const hoverTimer = useRef<number | undefined>(undefined);
+  const hoverRow = (no: string) => {
+    window.clearTimeout(hoverTimer.current);
+    if (no) hoverTimer.current = window.setTimeout(() => prefetchCustomer(no), 150);
+  };
   const [q, setQ] = useState('');
   const [rep, setRep] = useState(() => sessionStorage.getItem('imago:customers:rep') ?? '');
   const repName = useRepNames();
@@ -94,7 +100,7 @@ export function BcCustomersList({ autoFocus = false }: { autoFocus?: boolean }) 
               </thead>
               <tbody>
                 {rows.map((r) => (
-                  <tr key={r.id} className="clickable" onClick={() => nav(`/sales/customers/${encodeURIComponent(r.number)}`)}>
+                  <tr key={r.id} className="clickable" onPointerEnter={() => hoverRow(r.number)} onPointerLeave={() => hoverRow('')} onClick={() => nav(`/sales/customers/${encodeURIComponent(r.number)}`)}>
                     <td className="mono">{r.number}</td>
                     <td>
                       {r.name}

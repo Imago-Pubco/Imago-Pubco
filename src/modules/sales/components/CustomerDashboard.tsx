@@ -171,7 +171,8 @@ export function CustomerDashboard({ no, card, creditLimit, balance }: Props) {
   const prevStartKey = monthKey(new Date(d.today.getFullYear(), d.today.getMonth() - period * 2 + 1, 1));
   const covered = all.length > 0 && all.length < INVOICE_MAX && oldest.slice(0, 7) <= prevStartKey;
   const delta = covered && d.prev > 0 ? ((d.sales - d.prev) / d.prev) * 100 : null;
-  const invoicesOk = card.invoices.state === 'ok';
+  const salesLoading = card.invoices.state === 'loading';
+  const invoicesOk = card.invoices.state === 'ok' || salesLoading;
   const used = creditLimit && creditLimit > 0 && balance !== null ? balance / creditLimit : null;
   const hist = card.history.data;
 
@@ -210,7 +211,7 @@ export function CustomerDashboard({ no, card, creditLimit, balance }: Props) {
   const nInv = (n: number) => `${n} ${t(n > 1 ? 'factures' : 'facture', n > 1 ? 'invoices' : 'invoice')}`;
 
   return (
-    <section className="cd" aria-label={t('Tableau de bord du client', 'Customer dashboard')}>
+    <section className={`cd${salesLoading ? ' cd-loading' : ''}`} aria-label={t('Tableau de bord du client', 'Customer dashboard')} aria-busy={salesLoading}>
       <div className="cd-filters" role="group" aria-label={t('Période', 'Period')}>
         <span className="small muted">{t('Période', 'Period')}</span>
         <div className="cd-seg">
@@ -222,6 +223,8 @@ export function CustomerDashboard({ no, card, creditLimit, balance }: Props) {
         </div>
         <span className="small faint">{t('Le solde et les retards sont calculés à ce jour.', 'Balance and late amounts are as of today.')}</span>
       </div>
+
+      {salesLoading && <p className="small muted cd-loading-note" role="status">{t('Chargement des ventes depuis Business Central…', 'Loading sales from Business Central…')}</p>}
 
       {!invoicesOk && (
         <p className="small cu-warn" role="alert">

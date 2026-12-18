@@ -1111,9 +1111,14 @@ export function apiRouter() {
   }));
   r.get('/bc/customers/:no', wrap(async (req, res) => {
     if (!customersRead(me(req))) return forbid(res);
-    const card = await bcCustomers.getCustomer(String(req.params.no), req.query.fresh === '1');
+    const card = await bcCustomers.getCustomer(String(req.params.no), req.query.fresh === '1', req.query.part === 'base' ? 'base' : 'all');
     if (!card) return res.status(404).json({ error: 'customer not found' });
     res.json(card);
+  }));
+  // The card's sales (history counts, five years of invoices): read apart so the card itself shows first.
+  r.get('/bc/customers/:no/activity', wrap(async (req, res) => {
+    if (!customersRead(me(req))) return forbid(res);
+    res.json(await bcCustomers.getCustomerActivity(String(req.params.no), req.query.fresh === '1'));
   }));
   // The card's click-through: a customer's documents of one kind, and one document with its lines. GET only.
   const docType = (req: Request) => {

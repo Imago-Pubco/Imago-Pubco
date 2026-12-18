@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { AlertTriangle, ArrowLeft } from 'lucide-react';
 import { useAuth } from '@/auth/AuthContext';
@@ -8,8 +8,8 @@ import { Empty, PageHeader } from '@/components/ui';
 import { CustomerDashboard } from '../components/CustomerDashboard';
 import { CustomerEditButton } from '../components/CustomerEditor';
 import { CustomerContacts } from '../components/CustomerContacts';
-import { IS_DEMO, getCustomer, probeCustomers } from '../customers';
-import { blockedValue, type CustomerCard as Card, type ProbeResult, type Rec, type Section, type SectionState } from '../customerTypes';
+import { IS_DEMO, probeCustomers, useCustomerCard } from '../customers';
+import { blockedValue, type ProbeResult, type Rec, type Section, type SectionState } from '../customerTypes';
 
 /** "creditLimit" / "Credit_Limit_LCY" → "Credit limit LCY": BC field names, made readable. */
 const humanize = (k: string) => {
@@ -81,25 +81,18 @@ const STATE_LABEL: Record<SectionState, { fr: string; en: string }> = {
   notFound: { fr: 'Introuvable dans cette version de l’API', en: 'Not found in this API version' },
   notConfigured: { fr: 'Non configuré (service web non publié)', en: 'Not configured (web service not published)' },
   error: { fr: 'Erreur', en: 'Error' },
+  loading: { fr: 'Chargement…', en: 'Loading…' },
 };
 
 export function CustomerCard() {
   const { no = '' } = useParams();
   const { t } = useI18n();
   const { can } = useAuth();
-  const [card, setCard] = useState<Card | null | undefined>(undefined);
-  const [err, setErr] = useState('');
   const [probe, setProbe] = useState<ProbeResult | null>(null);
   const [probing, setProbing] = useState(false);
+  const [probeErr, setProbeErr] = useState('');
   const [reload, setReload] = useState(0);
-
-  useEffect(() => {
-    let live = true;
-    if (!reload) setCard(undefined);
-    setErr('');
-    getCustomer(no).then((c) => live && setCard(c), (e) => live && setErr(e instanceof Error ? e.message : String(e)));
-    return () => { live = false; };
-  }, [no, reload]);
+  const { card, err } = useCustomerCard(no, reload);
 
   const back = (
     <Link to="/sales/customers" className="btn btn-ghost btn-sm">
@@ -128,7 +121,7 @@ export function CustomerCard() {
     [t('Adresses de livraison (service web)', 'Ship-to addresses (web service)'), card.shipTo],
     [t('Contacts (service web)', 'Contacts (web service)'), card.contactsOData],
   ];
-  const unreadable = sections.filter(([, s]) => s.state !== 'ok');
+  const unreadable = sections.filter(([, s]) => s.state !== 'ok' && s.state !== 'loading');
   const blocked = blockedValue(std.blocked);
   const contacts = [...(card.contacts.data ?? []), ...(card.contactsOData.data ?? [])];
 
@@ -210,9 +203,10 @@ export function CustomerCard() {
       {can('sales.settings') && (
         <Block title={t('Diagnostic de la connexion', 'Connection diagnostic')}>
           <p className="small muted" style={{ marginTop: 0 }}>{t('Teste chaque section sur un client réel et dit ce que la connexion peut lire.', 'Tries each section on a real customer and says what the connection can read.')}</p>
-          <button className="btn" disabled={probing} onClick={() => { setProbing(true); probeCustomers().then(setProbe, (e) => setErr(e instanceof Error ? e.message : String(e))).finally(() => setProbing(false)); }}>
+          <button className="btn" disabled={probing} onClick={() => { setProbing(true); setProbeErr(''); probeCustomers().then(setProbe, (e) => setProbeErr(e instanceof Error ? e.message : String(e))).finally(() => setProbing(false)); }}>
             {probing ? t('Test en cours…', 'Testing…') : t('Lancer le diagnostic', 'Run the diagnostic')}
           </button>
+          {probeErr && <p className="small cu-warn" role="alert">{probeErr}</p>}
           {probe && (
             <div className="table-wrap" style={{ marginTop: 12 }}>
               <p className="small muted">{probe.environment}{probe.customer ? ` · ${probe.customer}` : ''}</p>

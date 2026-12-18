@@ -33,7 +33,8 @@ export interface SalesRep {
   active: boolean;
 }
 
-export type SectionState = 'ok' | 'forbidden' | 'notFound' | 'notConfigured' | 'error';
+/** 'loading': not read yet (the card's sales come apart from the card, after it). */
+export type SectionState = 'ok' | 'forbidden' | 'notFound' | 'notConfigured' | 'error' | 'loading';
 export interface Section<T> {
   state: SectionState;
   /** HTTP status and BC message when it did not work: this is what to give to the BC administrator. */

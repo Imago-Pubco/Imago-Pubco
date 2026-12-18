@@ -1,11 +1,9 @@
-import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ExternalLink, Lock } from 'lucide-react';
 import { useI18n } from '@/i18n';
 import { Modal } from '@/components/ui';
 import { CustomerDashboard } from '@/modules/sales/components/CustomerDashboard';
-import { getCustomer } from '@/modules/sales/customers';
-import type { CustomerCard } from '@/modules/sales/customerTypes';
+import { useCustomerCard } from '@/modules/sales/customers';
 import '@/modules/sales/sales.css';
 
 const str = (v: unknown) => (v === undefined || v === null || v === '' ? '' : String(v));
@@ -13,16 +11,7 @@ const str = (v: unknown) => (v === undefined || v === null || v === '' ? '' : St
 /** A Business Central customer, as a dashboard: sales by month, credit, receivables aging, next due dates. Read only. */
 export function BcCustomerSheet({ no, name, onClose }: { no: string; name: string; onClose: () => void }) {
   const { t } = useI18n();
-  const [card, setCard] = useState<CustomerCard | null | undefined>(undefined);
-  const [err, setErr] = useState('');
-
-  useEffect(() => {
-    let live = true;
-    setCard(undefined);
-    setErr('');
-    getCustomer(no).then((c) => live && setCard(c), (e) => live && setErr(e instanceof Error ? e.message : String(e)));
-    return () => { live = false; };
-  }, [no]);
+  const { card, err } = useCustomerCard(no);
 
   const std = card?.standard.data ?? {};
   const num = (v: unknown) => (typeof v === 'number' ? v : null);
