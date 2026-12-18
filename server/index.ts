@@ -3,6 +3,7 @@
  * backed by PostgreSQL. Run with `node server/index.ts` (Node 24 runs TypeScript directly).
  */
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { apiRouter } from './api.ts';
@@ -17,6 +18,7 @@ import { migrate, pool } from './db.ts';
 import { broadcast } from './events.ts';
 import { syncMailbox } from './mailbox.ts';
 import { initialise } from './seed.ts';
+import { warmOrders } from './bcCustomers.ts';
 import { serveCommands, serveManifest, serveSignatureImage, sigCors } from './signatures.ts';
 import { configurePunch, punchApp, startPunch } from './punch/app.ts';
 
@@ -69,6 +71,25 @@ app.use((req, res, next) => {
 
 app.use('/api/sig', sigCors);
 app.use(loadSession);
+// API answers are compressed (gzip) when the browser accepts it: the orders and customer lists from Business Central
+// are large JSON, often several times smaller compressed. Small answers go as they are.
+app.use('/api', (req, res, next) => {
+  if (!/\bgzip\b/.test(String(req.headers['accept-encoding'] ?? ''))) return next();
+  const json = res.json.bind(res);
+  res.json = ((body: unknown) => {
+    const text = JSON.stringify(body);
+    if (text === undefined || text.length < 4096 || res.headersSent) return json(body);
+    zlib.gzip(text, { level: 6 }, (err, buf) => {
+      if (err) { res.type('application/json').send(text); return; }
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.setHeader('Content-Encoding', 'gzip');
+      res.setHeader('Vary', 'Accept-Encoding');
+      res.end(buf);
+    });
+    return res;
+  }) as typeof res.json;
+  next();
+});
 app.use('/api', apiRouter());
 
 // Punch card (Système 1): the iPad kiosk and its API under /pointage. The kiosk opens with its own link (key in
@@ -108,6 +129,12 @@ async function start() {
   await ensureMailTemplates();
   await purgeExpiredSessions();
   setInterval(() => purgeExpiredSessions().catch((e) => console.error('[sessions]', e)), 3600_000);
+
+  // Commandes: the orders overview is read in the background (start, then every 10 minutes), so the page opens at once.
+  if (config.bc.enabled) {
+    setTimeout(warmOrders, 10_000);
+    setInterval(warmOrders, 10 * 60_000);
+  }
 
   if (config.bc.enabled && config.bc.syncMinutes > 0) {
     setInterval(() => {

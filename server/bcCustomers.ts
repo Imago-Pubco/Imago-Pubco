@@ -41,6 +41,59 @@ export function assertCustomers() {
   if (!config.bc.enabled) throw new HttpError(503, 'Business Central is not configured on the server (.env).');
 }
 
+/* ---------- short-lived copies of BC reads (speed) ---------- */
+
+/**
+ * Keeps Business Central answers for a while, so a page opens without waiting for BC: a copy younger than `freshMs` is
+ * served as is; an older one (up to `maxMs`) is served at once while a new read runs behind it for the next opening;
+ * past `maxMs`, or when asked `fresh`, the page waits for a new read. One read per key at a time.
+ */
+function keeper<T>(freshMs: number, maxMs: number, limit = 300) {
+  const kept = new Map<string, { at: number; data: T }>();
+  const running = new Map<string, Promise<T>>();
+  const run = (key: string, load: () => Promise<T>) => {
+    let p = running.get(key);
+    if (!p) {
+      p = load()
+        .then((data) => {
+          kept.delete(key);
+          kept.set(key, { at: Date.now(), data });
+          while (kept.size > limit) kept.delete(kept.keys().next().value as string);
+          return data;
+        })
+        .finally(() => running.delete(key));
+      running.set(key, p);
+    }
+    return p;
+  };
+  return {
+    get(key: string, load: () => Promise<T>, fresh = false): Promise<T> {
+      const k = kept.get(key);
+      const age = k ? Date.now() - k.at : Infinity;
+      if (!fresh && k && age < freshMs) return Promise.resolve(k.data);
+      if (!fresh && k && age < maxMs) {
+        run(key, load).catch(() => undefined);
+        return Promise.resolve(k.data);
+      }
+      return run(key, load);
+    },
+    forget(key?: string) {
+      if (key === undefined) kept.clear();
+      else kept.delete(key);
+    },
+  };
+}
+
+/** Runs `fn` on every item, at most `n` at a time (BC serves about five requests at once per user and queues the rest). */
+async function mapLimit<T, R>(items: T[], n: number, fn: (x: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = new Array(items.length);
+  let i = 0;
+  await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => {
+    while (i < items.length) { const k = i++; out[k] = await fn(items[k]); }
+  }));
+  return out;
+}
+
 /* ---------- list ---------- */
 
 interface RawCustomer {
@@ -96,8 +149,40 @@ async function searchMerged<T>(s: string, field: string, numberField: string, sk
   return { rows: all.slice(skip, skip + top), hasMore: all.length > skip + top };
 }
 
-export async function listCustomers(q: string, skip: number, top: number, rep = ''): Promise<{ rows: CustomerRow[]; hasMore: boolean }> {
+const customerLists = keeper<{ rows: CustomerRow[]; hasMore: boolean }>(60_000, 15 * 60_000);
+const customerCards = keeper<CustomerCard | null>(2 * 60_000, 30 * 60_000);
+
+/** Ventes → Clients: one page of the list (kept a minute, see keeper). */
+export function listCustomers(q: string, skip: number, top: number, rep = '', fresh = false): Promise<{ rows: CustomerRow[]; hasMore: boolean }> {
   assertCustomers();
+  return customerLists.get(JSON.stringify([q.trim(), skip, top, rep]), () => readCustomers(q, skip, top, rep), fresh);
+}
+
+/** After a change pushed to BC: the customer's card and the lists are read again at the next opening. */
+export function forgetCustomer(no: string) {
+  customerCards.forget(no.trim());
+  customerLists.forget();
+}
+
+/**
+ * Only the columns the list shows: the Customer List page has many more, some computed by BC on every row (FlowFields),
+ * which made the list slow. If the published page lacks one of them, BC refuses the $select and the list is read whole.
+ */
+const LIST_SELECT = 'No,Name,City,County,Country_Region_Code,Phone_No,E_Mail,Currency_Code,Blocked,Balance_LCY,Balance_Due_LCY,Sales_LCY,Payments_LCY,Responsibility_Center,Location_Code,Contact,Salesperson_Code';
+let listSelectOk = true;
+async function listGet(url: string): Promise<Rec[]> {
+  if (listSelectOk) {
+    try {
+      return (await bcGet<{ value: Rec[] }>(`${url}&$select=${LIST_SELECT}`)).value;
+    } catch (e) {
+      if (!(e instanceof HttpError && e.status === 400 && /select|propert|field|column/i.test(e.message))) throw e;
+      listSelectOk = false;
+    }
+  }
+  return (await bcGet<{ value: Rec[] }>(url)).value;
+}
+
+async function readCustomers(q: string, skip: number, top: number, rep = ''): Promise<{ rows: CustomerRow[]; hasMore: boolean }> {
   const svc = config.bc.customers.odataList;
   // A representative narrows every request (an "and" on another field is accepted, unlike "or").
   // "__none" = the customers without a representative.
@@ -109,8 +194,8 @@ export async function listCustomers(q: string, skip: number, top: number, rep = 
     const s = q.trim();
     const root = `${await odataRoot()}/${encodeURIComponent(svc)}`;
     const page = s
-      ? await searchMerged<Rec>(s, 'Name', 'No', skip, top, async (filter, n) => (await bcGet<{ value: Rec[] }>(`${root}?$orderby=No&$top=${n}${filt(withRep('Salesperson_Code', filter))}`)).value, (c) => String(c.No ?? ''))
-      : await (async () => { const v = (await bcGet<{ value: Rec[] }>(`${root}?$orderby=No&$top=${top + 1}&$skip=${skip}${filt(withRep('Salesperson_Code', ''))}`)).value; return { rows: v.slice(0, top), hasMore: v.length > top }; })();
+      ? await searchMerged<Rec>(s, 'Name', 'No', skip, top, async (filter, n) => listGet(`${root}?$orderby=No&$top=${n}${filt(withRep('Salesperson_Code', filter))}`), (c) => String(c.No ?? ''))
+      : await (async () => { const v = await listGet(`${root}?$orderby=No&$top=${top + 1}&$skip=${skip}${filt(withRep('Salesperson_Code', ''))}`); return { rows: v.slice(0, top), hasMore: v.length > top }; })();
     const num = (v: unknown) => (typeof v === 'number' ? v : null);
     const text = (v: unknown) => (typeof v === 'string' ? v : '');
     const rows = page.rows.map((c): CustomerRow => ({
@@ -189,8 +274,13 @@ export async function odataFind(service: string, filter: string): Promise<Record
   return odataList(service, filter) as Promise<Record<string, unknown>[]>;
 }
 
-export async function getCustomer(number: string): Promise<CustomerCard | null> {
+/** One customer's card (kept 2 minutes; an older copy, up to 30 minutes, opens at once while BC is read again). */
+export function getCustomer(number: string, fresh = false): Promise<CustomerCard | null> {
   assertCustomers();
+  return customerCards.get(number.trim(), () => readCustomer(number), fresh);
+}
+
+async function readCustomer(number: string): Promise<CustomerCard | null> {
   const std = await section(async () => {
     const r = await bcGet<{ value: Rec[] }>(`${apiRoot()}/customers?$filter=${encodeURIComponent(`number eq ${lit(number.trim())}`)}`);
     if (!r.value[0]) throw new HttpError(404, 'Customer not found');
@@ -271,7 +361,7 @@ export async function probe(): Promise<ProbeResult> {
   const first = await section(async () => (await bcGet<{ value: RawCustomer[] }>(`${apiRoot()}/customers?$top=1`)).value[0]);
   const lines: ProbeLine[] = [{ section: 'API v2.0 · customers', state: first.state, http: first.http, message: first.message, fields: first.data ? Object.keys(first.data).length : undefined }];
   if (!first.data) return { environment: config.bc.environment, dedicatedApp: usesDedicatedApp(), lines };
-  const card = await getCustomer(first.data.number);
+  const card = await getCustomer(first.data.number, true);
   if (card) {
     const add = (name: string, s: Section<unknown>) =>
       lines.push({
@@ -374,23 +464,23 @@ async function bcGetAll(url: string, max: number): Promise<{ rows: Rec[]; trunca
 }
 
 const ORDER_MAX = 5000;
-let overviewCache: { at: number; data: OrdersOverview } | null = null;
-let overviewRun: Promise<OrdersOverview> | null = null;
+const overviewKeeper = keeper<OrdersOverview>(2 * 60_000, 30 * 60_000, 1);
 
 /**
  * Ventes → Commandes: every open sales order with its line quantities (shipped, invoiced), the invoices linked to each,
  * and the orders invoiced this month (BC deletes a fully shipped and invoiced order, so those come from the invoices).
- * Kept 2 minutes so the tiles, filters and sorting do not re-read BC on each click; `fresh` reads again.
+ * Kept 2 minutes; an older copy (up to 30 minutes) opens at once while BC is read again; the server also reads it every
+ * 10 minutes in the background (warmOrders), so the page rarely waits. `fresh` (the Actualiser button) reads again.
  */
 export function ordersOverview(fresh = false): Promise<OrdersOverview> {
   assertCustomers();
-  if (!fresh && overviewCache && Date.now() - overviewCache.at < 120_000) return Promise.resolve(overviewCache.data);
-  if (!overviewRun) {
-    overviewRun = readOverview()
-      .then((data) => { overviewCache = { at: Date.now(), data }; return data; })
-      .finally(() => { overviewRun = null; });
-  }
-  return overviewRun;
+  return overviewKeeper.get('all', readOverview, fresh);
+}
+
+/** Background read of the orders overview (server start, then every 10 minutes), so the Commandes page opens at once. */
+export function warmOrders() {
+  if (!config.bc.enabled) return;
+  overviewKeeper.get('all', readOverview, true).catch((e: unknown) => console.error('[bc] orders overview:', e instanceof Error ? e.message : e));
 }
 
 async function readOverview(): Promise<OrdersOverview> {
@@ -399,12 +489,24 @@ async function readOverview(): Promise<OrdersOverview> {
   const lineSel = 'lineType,quantity,shippedQuantity,invoicedQuantity,unitPrice,discountPercent';
   const orderSel = 'number,orderDate,requestedDeliveryDate,customerNumber,customerName,externalDocumentNumber,salesperson,status,fullyShipped,totalAmountExcludingTax,totalAmountIncludingTax,currencyCode';
   const orders = await bcGetAll(`${apiRoot()}/salesOrders?$select=${orderSel}&$expand=salesOrderLines($select=${lineSel})&$orderby=orderDate desc,number desc`, ORDER_MAX);
-  // Invoices that belong to an order, from the oldest open order (or the start of the month) on.
-  const oldest = orders.rows.reduce((m, o) => (t0(o.orderDate) && t0(o.orderDate) < m ? t0(o.orderDate) : m), monthStart);
+  // Invoices of this month, plus those of the open orders already partly invoiced (only those can have invoices): reading
+  // every invoice since the oldest open order made the page slow when an old order stayed open.
   const invSel = 'number,invoiceDate,orderNumber,customerNumber,customerName,salesperson,externalDocumentNumber,totalAmountExcludingTax,totalAmountIncludingTax,remainingAmount,status,currencyCode';
   const warnings: string[] = [];
-  const invoices = await bcGetAll(`${apiRoot()}/salesInvoices?$select=${invSel}&$filter=${encodeURIComponent(`invoiceDate ge ${oldest} and orderNumber ne ''`)}&$orderby=invoiceDate desc`, ORDER_MAX * 2)
-    .catch((e: unknown) => { warnings.push(`Factures / Invoices: ${e instanceof Error ? e.message : String(e)}`); return { rows: [] as Rec[], truncated: false }; });
+  const fail = (e: unknown) => { warnings.push(`Factures / Invoices: ${e instanceof Error ? e.message : String(e)}`); return { rows: [] as Rec[], truncated: false }; };
+  const partly = orders.rows
+    .filter((o) => (Array.isArray(o.salesOrderLines) ? (o.salesOrderLines as Rec[]) : []).some((l) => n0(l.invoicedQuantity) > 0))
+    .map((o) => t0(o.number));
+  const invUrl = (filter: string) => `${apiRoot()}/salesInvoices?$select=${invSel}&$filter=${encodeURIComponent(filter)}&$orderby=invoiceDate desc`;
+  const [monthInv, linkedInv] = await Promise.all([
+    bcGetAll(invUrl(`invoiceDate ge ${monthStart} and orderNumber ne ''`), ORDER_MAX).catch(fail),
+    mapLimit(partly, 4, (no) => bcGetAll(invUrl(`orderNumber eq ${lit(no)}`), 200).catch(fail)),
+  ]);
+  const seenInv = new Set<string>();
+  const invoices = {
+    rows: [monthInv, ...linkedInv].flatMap((r) => r.rows).filter((i) => !seenInv.has(t0(i.number)) && (seenInv.add(t0(i.number)), true)),
+    truncated: monthInv.truncated,
+  };
 
   const ref = (i: Rec): InvoiceRef => ({ number: t0(i.number), date: t0(i.invoiceDate), total: n0(i.totalAmountExcludingTax), totalIncl: n0(i.totalAmountIncludingTax), remaining: n0(i.remainingAmount), status: t0(i.status) });
   const byOrder = new Map<string, Rec[]>();

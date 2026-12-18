@@ -1061,7 +1061,10 @@ export function apiRouter() {
     const a = me(req);
     if (!a.can('bc.push')) return forbid(res);
     if (req.body?.confirm !== true) return res.status(400).json({ error: 'confirmation required' });
-    res.json(await bcPush.applyCustomerEdit(String(req.params.no), req.body?.fields, a.user.id));
+    const result = await bcPush.applyCustomerEdit(String(req.params.no), req.body?.fields, a.user.id);
+    // The card and the lists show the change at once (no kept copy from before the push).
+    bcCustomers.forgetCustomer(String(req.params.no));
+    res.json(result);
   }));
   r.post('/bc/test', wrap(async (req, res) => {
     if (!me(req).canAny('admin.system', 'accounting.settings')) return forbid(res);
@@ -1087,7 +1090,7 @@ export function apiRouter() {
     if (!customersRead(me(req))) return forbid(res);
     const top = Math.min(Math.max(Number(req.query.top) || 50, 1), 200);
     const skip = Math.max(Number(req.query.skip) || 0, 0);
-    res.json(await bcCustomers.listCustomers(String(req.query.q ?? ''), skip, top, String(req.query.rep ?? '').trim().slice(0, 20)));
+    res.json(await bcCustomers.listCustomers(String(req.query.q ?? ''), skip, top, String(req.query.rep ?? '').trim().slice(0, 20), req.query.fresh === '1'));
   }));
   // Declared before :no. The salesperson codes used on customers, to fill Ventes → Clients → Représentants.
   r.get('/bc/customers/salespeople', wrap(async (req, res) => {
@@ -1101,7 +1104,7 @@ export function apiRouter() {
   }));
   r.get('/bc/customers/:no', wrap(async (req, res) => {
     if (!customersRead(me(req))) return forbid(res);
-    const card = await bcCustomers.getCustomer(String(req.params.no));
+    const card = await bcCustomers.getCustomer(String(req.params.no), req.query.fresh === '1');
     if (!card) return res.status(404).json({ error: 'customer not found' });
     res.json(card);
   }));
