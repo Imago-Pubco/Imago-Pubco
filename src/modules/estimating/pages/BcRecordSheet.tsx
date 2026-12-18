@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Lock } from 'lucide-react';
+import { Download, Lock, Paperclip } from 'lucide-react';
 import { api } from '@/data/db';
 import { useI18n } from '@/i18n';
 import { Modal } from '@/components/ui';
@@ -10,6 +10,8 @@ export interface BcRecordData {
   lines: Rec[];
   extra?: Rec;
   vendorName?: string;
+  attachments?: { id: string; fileName: string; extension: string; byteSize: number; createdAt: string }[];
+  glEntries?: Rec[];
   notes: string[];
 }
 
@@ -98,6 +100,56 @@ export function BcRecordSheet({ kind, id, title, facts, onClose }: { kind: strin
                   </tbody>
                 </table>
               </div>
+            </>
+          )}
+          {data.attachments !== undefined && (
+            <>
+              <h3 className="bc-h"><Paperclip size={14} aria-hidden="true" /> {t('Pièces jointes', 'Attachments')} <span className="faint">({data.attachments.length})</span></h3>
+              {data.attachments.length === 0 ? (
+                <p className="faint small" style={{ margin: '0 0 16px' }}>{t('Aucune pièce jointe dans Business Central.', 'No attachment in Business Central.')}</p>
+              ) : (
+                <div className="table-wrap" style={{ marginBottom: 16 }}>
+                  <table className="table">
+                    <thead><tr><th>{t('Nom', 'Name')}</th><th>{t('Extension', 'Extension')}</th><th className="num">{t('Taille', 'Size')}</th><th>{t('Modifié', 'Modified')}</th><th /></tr></thead>
+                    <tbody>
+                      {data.attachments.map((a) => (
+                        <tr key={a.id}>
+                          <td>{a.fileName}</td>
+                          <td className="muted">{a.extension.replace(/^\./, '').toUpperCase()}</td>
+                          <td className="num muted">{a.byteSize >= 1048576 ? `${(a.byteSize / 1048576).toFixed(1)} Mo` : `${Math.max(1, Math.round(a.byteSize / 1024))} Ko`}</td>
+                          <td className="muted">{isDate(a.createdAt) ? fmtDate(a.createdAt) : ''}</td>
+                          <td><a className="btn btn-sm" href={`/api/bc/attachments/${a.id}/content`} download={a.fileName}><Download size={14} /> {t('Télécharger', 'Download')}</a></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </>
+          )}
+          {data.glEntries !== undefined && (
+            <>
+              <h3 className="bc-h">{t('Écritures comptables liées', 'Related G/L entries')} <span className="faint">({data.glEntries.length})</span></h3>
+              {data.glEntries.length === 0 ? (
+                <p className="faint small" style={{ margin: '0 0 16px' }}>{t('Aucune écriture (document non comptabilisé).', 'No entry (the document is not posted).')}</p>
+              ) : (
+                <div className="table-wrap" style={{ marginBottom: 16 }}>
+                  <table className="table">
+                    <thead><tr><th>{t('Compte', 'G/L account')}</th><th>{t('Description', 'Description')}</th><th className="num">{t('Débit', 'Debit')}</th><th className="num">{t('Crédit', 'Credit')}</th><th>{t('Date', 'Posting date')}</th></tr></thead>
+                    <tbody>
+                      {data.glEntries.map((g, i) => (
+                        <tr key={String(g.entryNumber ?? g.id ?? i)}>
+                          <td className="mono">{String(g.accountNumber ?? '')}</td>
+                          <td>{String(g.description ?? '')}</td>
+                          <td className="num">{typeof g.debitAmount === 'number' && g.debitAmount ? fmtMoney(g.debitAmount) : ''}</td>
+                          <td className="num">{typeof g.creditAmount === 'number' && g.creditAmount ? fmtMoney(g.creditAmount) : ''}</td>
+                          <td className="muted">{isDate(g.postingDate) ? fmtDate(g.postingDate) : ''}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </>
           )}
           {data.extra && (

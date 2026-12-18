@@ -1045,6 +1045,16 @@ export function apiRouter() {
     if (!card) return res.status(404).json({ error: 'vendor not found' });
     res.json({ ...card, environment: config.bc.environment });
   }));
+  // A file attached to a BC document: read from BC and sent as it is (GET only). Shown as a download, never run in the page.
+  r.get('/bc/attachments/:id/content', wrap(async (req, res) => {
+    if (!bcData(me(req))) return forbid(res);
+    const f = await bc.getAttachmentContent(String(req.params.id));
+    if (!f) return res.status(404).json({ error: 'attachment not found in Business Central' });
+    res.setHeader('Content-Type', f.contentType);
+    res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(f.fileName)}`);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.send(f.bytes);
+  }));
   r.get('/bc/item-categories', wrap(async (req, res) => (bcData(me(req)) ? res.json(await bc.listItemCategories()) : forbid(res))));
   // Push to BC: the only way Imago writes to Business Central. Needs the bc.push right; preview reads BC, apply writes the ticked records.
   const pushKind = (req: Request) => {

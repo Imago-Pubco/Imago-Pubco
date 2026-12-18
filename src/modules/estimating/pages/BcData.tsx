@@ -36,6 +36,8 @@ interface Row {
   postingDate?: string;
   requestedDate?: string;
   amount?: number;
+  dueDate?: string;
+  remaining?: number;
 }
 
 const KINDS = [
@@ -77,7 +79,7 @@ const month = (d?: string) => (d ? d.slice(0, 7) : NONE);
 /** The real value of a column, to sort on (the displayed value of an amount is a range, of a date a month). */
 const RAW: Record<string, (r: Row) => number | string | undefined> = {
   unitCost: (r) => r.unitCost, unitPrice: (r) => r.unitPrice, inventory: (r) => r.inventory, available: (r) => r.availableInventory, reorder: (r) => r.reorderPoint,
-  amount: (r) => r.amount, total: (r) => r.total, date: (r) => r.date, postingDate: (r) => r.postingDate, requestedDate: (r) => r.requestedDate,
+  amount: (r) => r.amount, remaining: (r) => r.remaining, dueDate: (r) => r.dueDate, total: (r) => r.total, date: (r) => r.date, postingDate: (r) => r.postingDate, requestedDate: (r) => r.requestedDate,
 };
 
 interface Fmt {
@@ -128,6 +130,22 @@ function columnsOf(kind: Kind, f: Fmt): Col[] {
       dateCol('postingDate', 'Date de comptabilisation', 'Posting Date', (r) => r.postingDate),
       status,
       dateCol('requestedDate', 'Date de réception demandée', 'Requested Receipt Date', (r) => r.requestedDate),
+    ];
+  }
+  if (kind === 'purchaseInvoices') {
+    // The columns of the Purchase Invoices list in Business Central, in its order.
+    return [
+      { ...no, fr: 'N°', en: 'No.' },
+      { key: 'name', fr: 'N° facture fournisseur', en: 'Vendor Invoice No.', plain: true, get: (r) => r.name },
+      { key: 'vendorNo', fr: 'N° fournisseur', en: 'Vendor No.', cls: 'mono', get: (r) => r.vendorNo || NONE },
+      { key: 'party', fr: 'Fournisseur', en: 'Vendor', get: (r) => r.party || NONE },
+      { key: 'currency', fr: 'Devise', en: 'Currency Code', get: (r) => r.currency || NONE },
+      { key: 'amount', fr: 'Montant', en: 'Amount', num: true, get: (r) => total(r.amount), render: (r) => (r.amount != null ? f.money(r.amount) : ''), order: TOTAL_ORDER },
+      { key: 'total', fr: 'Montant taxes incl.', en: 'Amount Including Tax', num: true, get: (r) => total(r.total), render: (r) => (r.total != null ? f.money(r.total) : ''), order: TOTAL_ORDER },
+      dateCol('date', 'Date de facture', 'Invoice Date', (r) => r.date),
+      { key: 'dueDate', fr: 'Échéance', en: 'Due Date', cls: 'muted', desc: true, get: (r) => month(r.dueDate), render: (r) => (r.dueDate ? f.date(r.dueDate) : '') },
+      { key: 'remaining', fr: 'Solde', en: 'Remaining Amount', num: true, get: (r) => total(r.remaining), render: (r) => (r.remaining != null ? f.money(r.remaining) : ''), order: TOTAL_ORDER },
+      status,
     ];
   }
   return [

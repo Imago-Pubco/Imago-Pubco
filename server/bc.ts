@@ -361,6 +361,9 @@ export interface BcRow {
   requestedDate?: string;
   /** Total without tax (`total` is with tax). */
   amount?: number;
+  /** Purchase invoices: due date and what is still to pay. */
+  dueDate?: string;
+  remaining?: number;
   modifiedAt: string;
 }
 
@@ -414,7 +417,7 @@ const SOURCES: Record<BcKind, { path: string; order?: string; map: (r: Raw) => B
   purchaseInvoices: {
     path: 'purchaseInvoices',
     order: 'invoiceDate desc',
-    map: (r) => ({ id: s(r.id), no: s(r.number), name: s(r.vendorInvoiceNumber), party: s(r.vendorName), date: s(r.invoiceDate), status: s(r.status), total: n(r.totalAmountIncludingTax), currency: s(r.currencyCode), modifiedAt: s(r.lastModifiedDateTime) }),
+    map: (r) => ({ id: s(r.id), no: s(r.number), name: s(r.vendorInvoiceNumber), party: s(r.vendorName), vendorNo: s(r.vendorNumber), date: s(r.invoiceDate), status: s(r.status), total: n(r.totalAmountIncludingTax), amount: n(r.totalAmountExcludingTax), dueDate: s(r.dueDate), remaining: n(r.remainingAmount), currency: s(r.currencyCode), modifiedAt: s(r.lastModifiedDateTime) }),
   },
 };
 
@@ -553,6 +556,9 @@ export interface BcRecord {
   /** Items: the row of the Item List web service, as it is. */
   extra?: Raw;
   vendorName?: string;
+  /** Files attached to the document in BC (Attachments), and its general-ledger entries (Related G/L Entries). */
+  attachments?: { id: string; fileName: string; extension: string; byteSize: number; createdAt: string }[];
+  glEntries?: Raw[];
   notes: string[];
 }
 
@@ -577,6 +583,23 @@ export async function getBcRecord(kind: BcKind, id: string): Promise<BcRecord | 
   if (kind === 'purchaseOrders' && lines.length) {
     const loc = await locationCodes();
     out.lines = out.lines.map((l) => ({ ...l, locationCode: l.locationId ? loc.get(s(l.locationId)) ?? '' : '' }));
+  }
+  if (kind === 'purchaseInvoices' || kind === 'purchaseOrders' || kind === 'salesInvoices' || kind === 'salesOrders' || kind === 'salesQuotes') {
+    // Attachments and the posted G/L entries are separate BC entities: a part BC refuses is left empty, with a note.
+    try {
+      const att = await getAll<Raw>(`${company()}/attachments?$filter=${encodeURIComponent(`parentId eq ${id}`)}`, 100);
+      out.attachments = att.map((a) => ({ id: s(a.id), fileName: s(a.fileName), extension: s(a.fileExtension), byteSize: n(a.byteSize) ?? 0, createdAt: s(a.lastModifiedDateTime) }));
+    } catch (e) {
+      notes.push(`Attachments could not be read: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    if (kind === 'purchaseInvoices' || kind === 'salesInvoices') {
+      try {
+        const gl = await getAll<Raw>(`${company()}/generalLedgerEntries?$filter=${encodeURIComponent(`documentNumber eq ${lit(s(rec.number))}`)}`, 200);
+        out.glEntries = gl.map((g) => Object.fromEntries(Object.entries(g).filter(([k]) => !k.startsWith('@'))));
+      } catch (e) {
+        notes.push(`G/L entries could not be read: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    }
   }
   if (kind === 'items') {
     const service = config.bc.odataItemList;
@@ -703,4 +726,22 @@ export async function getVendorCard(no: string): Promise<VendorCard | null> {
     capped: { invoices: invRows.length > VENDOR_DOC_MAX, orders: ordRows.length > VENDOR_DOC_MAX },
     notes,
   };
+}
+
+/** The bytes of one file attached in BC. GET only; refused when it is larger than 25 MB. */
+export async function getAttachmentContent(id: string): Promise<{ bytes: Buffer; fileName: string; contentType: string } | null> {
+  assertBc();
+  if (!GUID.test(id)) throw new HttpError(400, 'Invalid id');
+  let meta: Raw;
+  try {
+    meta = await get<Raw>(`${company()}/attachments(${id})`);
+  } catch (e) {
+    if (e instanceof HttpError && e.status === 404) return null;
+    throw e;
+  }
+  if ((n(meta.byteSize) ?? 0) > 25 * 1024 * 1024) throw new HttpError(413, 'This attachment is larger than 25 MB: open it in Business Central.');
+  const res = await msFetch(SCOPE, `${company()}/attachments(${id})/attachmentContent`);
+  const ext = s(meta.fileExtension).replace(/^\./, '').toLowerCase();
+  const types: Record<string, string> = { pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', txt: 'text/plain', csv: 'text/csv', xml: 'application/xml' };
+  return { bytes: Buffer.from(await res.arrayBuffer()), fileName: s(meta.fileName) || `attachment.${ext}`, contentType: types[ext] ?? 'application/octet-stream' };
 }
