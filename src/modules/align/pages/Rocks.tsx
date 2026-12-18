@@ -85,8 +85,8 @@ export function Rocks() {
     <Page wide>
       <PageHeader
         eyebrow="Align"
-        title="Rocks"
-        subtitle={t('Les objectifs de l’entreprise pour le trimestre.', 'The company goals for the quarter.')}
+        title={t('Trimestre', 'Quarter')}
+        subtitle={t('Les Rocks : les objectifs de l’entreprise pour le trimestre.', 'The Rocks: the company goals for the quarter.')}
         actions={
           canManage ? (
             <button className="btn btn-primary" onClick={() => setCreating(true)}>

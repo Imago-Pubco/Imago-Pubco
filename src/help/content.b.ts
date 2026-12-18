@@ -443,11 +443,36 @@ export const HELP_B: HelpTopic[] = [
     keywords: ['stratégie', 'strategy', 'plan', 'vision 4d', 'bhag', 'valeurs', 'liste de vérification', 'checklist', 'imprimer'],
   },
   {
+    id: 'align.annual',
+    module: 'align',
+    path: '/align/annual',
+    permission: 'align.access',
+    title: { fr: 'Annuel', en: 'Annual' },
+    summary: {
+      fr: 'Les grandes priorités de l’année (les « Initiatives clés » de Stratégie), chacune avec la liste déroulante de ses priorités trimestrielles, elles-mêmes avec la liste déroulante de leurs priorités hebdomadaires (les actions du plan d’action).',
+      en: 'The year’s big priorities (the Strategy “Key initiatives”), each with a drop-down of its quarterly priorities, each with a drop-down of its weekly priorities (the plan d’action items).',
+    },
+    tips: [
+      { fr: 'Une priorité trimestrielle est reliée à une grande priorité annuelle par son Rock : « Initiative clé liée » dans la fiche du Rock (Align › Trimestre).', en: 'A quarterly priority is linked to a big annual priority through its Rock: “Linked key initiative” on the Rock (Align › Quarter).' },
+      { fr: 'Les flèches à côté de l’année affichent une autre année. Les priorités non reliées sont regroupées à la fin.', en: 'The arrows next to the year show another year. Unlinked priorities are grouped at the end.' },
+    ],
+    howTo: [
+      {
+        q: { fr: 'Comment relier une priorité trimestrielle à une grande priorité annuelle ?', en: 'How do I link a quarterly priority to a big annual priority?' },
+        a: {
+          fr: 'Dans Align › Trimestre, ouvrez le Rock de la priorité, « Modifier », choisissez « Initiative clé liée », puis « Enregistrer ». Toutes les priorités de ce Rock apparaissent alors sous cette grande priorité dans Annuel.',
+          en: 'In Align › Quarter, open the priority’s Rock, “Modifier”, choose “Initiative clé liée”, then “Enregistrer”. All the Rock’s priorities then show under that big priority in Annual.',
+        },
+      },
+    ],
+    keywords: ['annuel', 'année', 'annual', 'initiative', 'grandes priorités', 'trimestre', 'hebdomadaire'],
+  },
+  {
     id: 'align.rocks',
     module: 'align',
     path: '/align/rocks',
     permission: 'align.access',
-    title: { fr: 'Rocks', en: 'Rocks' },
+    title: { fr: 'Trimestre (Rocks)', en: 'Quarter (Rocks)' },
     summary: {
       fr: 'Liste des Rocks (objectifs trimestriels de l’entreprise) avec leur progression, filtrables par « Mes Rocks » et par trimestre.',
       en: 'List of Rocks (quarterly company goals) with their progress, filterable by “Mes Rocks” and by quarter.',

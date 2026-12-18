@@ -2345,3 +2345,190 @@ a.align-dash-title:hover {
   color: var(--muted, inherit);
   text-decoration: line-through;
 }
+
+/* ---------- Under a priority: the drop-down of its linked plan d'action ---------- */
+.align-prio-plan-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-sunken);
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.align-prio-plan-toggle:hover {
+  border-color: var(--accent, currentColor);
+}
+.align-prio-plan-chev {
+  transition: transform 0.15s;
+  transform: rotate(-90deg);
+}
+.align-prio-plan.open .align-prio-plan-chev {
+  transform: none;
+}
+.align-prio-plan-n {
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--surface, transparent);
+  font-size: 11.5px;
+}
+.align-prio-plan.open {
+  flex-basis: 100%;
+}
+.align-prio-plan-body {
+  margin-top: 6px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.align-prio-plan-body ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.align-prio-plan-body li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--border);
+}
+.align-prio-plan-body li:last-child {
+  border-bottom: 0;
+}
+.align-prio-plan-body li.is-done .align-prio-plan-title {
+  text-decoration: line-through;
+  color: var(--muted, inherit);
+}
+.align-prio-plan-title {
+  flex: 1;
+  min-width: 0;
+}
+.align-prio-plan-add {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+.align-prio-plan-add .input {
+  flex: 1;
+  height: 30px;
+}
+.align-prio-plan-week {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+/* ---------- Align › Annuel: annual priority ▸ quarterly priorities ▸ weekly priorities ---------- */
+.align-yr-card.is-unlinked {
+  border-style: dashed;
+}
+.align-yr-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+}
+.align-yr-toggle {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.align-yr-toggle:hover {
+  background: var(--bg-sunken);
+}
+.align-yr-chev {
+  transition: transform 0.15s;
+  transform: rotate(-90deg);
+}
+.align-yr-drop.open > .align-yr-head .align-yr-chev {
+  transform: none;
+}
+.align-yr-line {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.align-yr-title {
+  font-size: 16px;
+  font-weight: 700;
+}
+.align-yr-ptitle {
+  font-weight: 600;
+}
+.align-yr-ptitle.is-done {
+  text-decoration: line-through;
+  color: var(--muted, inherit);
+}
+.align-yr-q {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--accent-soft, var(--bg-sunken));
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.align-yr-count {
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--muted, inherit);
+}
+.align-yr-bar {
+  width: 90px;
+}
+.align-yr-late {
+  color: var(--err);
+  font-weight: 600;
+}
+.align-yr-body {
+  margin: 4px 0 4px 13px;
+  padding-left: 14px;
+  border-left: 2px solid var(--border);
+}
+.align-yr-body .align-yr-drop {
+  border-bottom: 1px solid var(--border);
+}
+.align-yr-body .align-yr-drop:last-child {
+  border-bottom: 0;
+}
+.align-yr-rocks {
+  margin: 2px 0 6px;
+}
+.align-yr-empty {
+  margin: 6px 0;
+}
+.align-yr-weekly {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.align-yr-weekly li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0;
+}
+.align-yr-weekly li.is-done .align-yr-wtitle {
+  text-decoration: line-through;
+  color: var(--muted, inherit);
+}
+.align-yr-week {
+  white-space: nowrap;
+}
+.align-yr-wtitle {
+  flex: 1;
+  min-width: 0;
+}

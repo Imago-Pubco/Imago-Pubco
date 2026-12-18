@@ -1,9 +1,10 @@
 import { Route, Routes } from 'react-router-dom';
-import { Compass, LayoutDashboard, ListTodo, Mountain, Presentation, Target, Users } from 'lucide-react';
+import { CalendarRange, Compass, LayoutDashboard, ListTodo, Mountain, Presentation, Target, Users } from 'lucide-react';
 import type { ModuleDef } from '../types';
 import { Dashboard } from './pages/Dashboard';
 import { Strategy } from './pages/Strategy';
 import { Rocks } from './pages/Rocks';
+import { Annual } from './pages/Annual';
 import { RockDetail } from './pages/RockDetail';
 import { Huddles } from './pages/Huddles';
 import { HuddleMeeting } from './pages/HuddleMeeting';
@@ -18,6 +19,7 @@ function AlignRoutes() {
     <Routes>
       <Route index element={<Dashboard />} />
       <Route path="strategy" element={<Strategy />} />
+      <Route path="annual" element={<Annual />} />
       <Route path="rocks" element={<Rocks />} />
       <Route path="rocks/:id" element={<RockDetail />} />
       <Route path="huddles" element={<Huddles />} />
@@ -53,7 +55,8 @@ export const alignModule: ModuleDef = {
   nav: [
     { path: '', label: { fr: 'Tableau de bord', en: 'Dashboard' }, icon: LayoutDashboard },
     { path: 'strategy', label: { fr: 'Stratégie', en: 'Strategy' }, icon: Compass },
-    { path: 'rocks', label: { fr: 'Rocks', en: 'Rocks' }, icon: Mountain },
+    { path: 'annual', label: { fr: 'Annuel', en: 'Annual' }, icon: CalendarRange },
+    { path: 'rocks', label: { fr: 'Trimestre', en: 'Quarter' }, icon: Mountain },
     { path: 'huddles', label: { fr: 'Huddles', en: 'Huddles' }, icon: Presentation },
     { path: 'tasks', label: { fr: 'Tâches hebdo', en: 'Weekly tasks' }, icon: ListTodo },
     { path: 'team', label: { fr: 'Équipe', en: 'Team' }, icon: Users },
