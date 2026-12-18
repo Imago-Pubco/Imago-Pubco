@@ -140,7 +140,7 @@ const searchClauses = (s: string, field: string, numberField: string) =>
   caseVariants(s).flatMap((v) => [`startswith(${numberField},${lit(v)})`, `contains(${field},${lit(v)})`]);
 
 /** Runs one request per clause, then merges: no duplicates, ordered by number, then the page asked for. */
-async function searchMerged<T>(s: string, field: string, numberField: string, skip: number, top: number, get: (filter: string, top: number) => Promise<T[]>, key: (r: T) => string): Promise<{ rows: T[]; hasMore: boolean }> {
+export async function searchMerged<T>(s: string, field: string, numberField: string, skip: number, top: number, get: (filter: string, top: number) => Promise<T[]>, key: (r: T) => string): Promise<{ rows: T[]; hasMore: boolean }> {
   const want = Math.min(skip + top + 1, 1000);
   const lists = await Promise.all(searchClauses(s, field, numberField).map((c) => get(c, want)));
   const byKey = new Map<string, T>();
@@ -161,6 +161,7 @@ export function listCustomers(q: string, skip: number, top: number, rep = '', fr
 /** After a change pushed to BC: the customer's card and the lists are read again at the next opening. */
 export function forgetCustomer(no: string) {
   customerCards.forget(no.trim());
+  customerActivity.forget(no.trim());
   customerLists.forget();
 }
 
@@ -274,37 +275,40 @@ export async function odataFind(service: string, filter: string): Promise<Record
   return odataList(service, filter) as Promise<Record<string, unknown>[]>;
 }
 
-/** One customer's card (kept 2 minutes; an older copy, up to 30 minutes, opens at once while BC is read again). */
-export function getCustomer(number: string, fresh = false): Promise<CustomerCard | null> {
+type Activity = Pick<CustomerCard, 'history' | 'invoices'>;
+const customerActivity = keeper<Activity>(2 * 60_000, 30 * 60_000);
+
+/**
+ * One customer's card. `part: 'base'` is the card without its sales (history counts and five years of invoices), which
+ * come apart from getCustomerActivity: the card shows first, the dashboard fills in after. Both are kept 2 minutes; an
+ * older copy (up to 30 minutes) opens at once while BC is read again.
+ */
+export function getCustomer(number: string, fresh = false, part: 'all' | 'base' = 'all'): Promise<CustomerCard | null> {
   assertCustomers();
-  return customerCards.get(number.trim(), () => readCustomer(number), fresh);
+  const no = number.trim();
+  const base = customerCards.get(no, () => readCustomer(no), fresh);
+  if (part === 'base') return base;
+  return Promise.all([base, getCustomerActivity(no, fresh)]).then(([card, act]) => (card ? { ...card, ...act } : null));
 }
 
-async function readCustomer(number: string): Promise<CustomerCard | null> {
-  const std = await section(async () => {
-    const r = await bcGet<{ value: Rec[] }>(`${apiRoot()}/customers?$filter=${encodeURIComponent(`number eq ${lit(number.trim())}`)}`);
-    if (!r.value[0]) throw new HttpError(404, 'Customer not found');
-    return r.value[0];
-  });
-  if (std.state === 'notFound') return null;
-  const c = std.data ?? {};
-  const id = String(c.id ?? '');
-  const byId = (path: string, key: unknown) =>
-    section(async () => {
-      if (!key || key === '00000000-0000-0000-0000-000000000000') return null;
-      return bcGet<Rec>(`${apiRoot()}/${path}(${String(key)})`);
-    });
-  const cfg = config.bc.customers;
+/** The customer's sales: document counts and the invoices of the last five years (plus older open ones). */
+export function getCustomerActivity(number: string, fresh = false): Promise<Activity> {
+  assertCustomers();
+  const no = number.trim();
+  return customerActivity.get(no, () => readActivity(no), fresh);
+}
+
+async function readActivity(number: string): Promise<Activity> {
   // Counts only (ids, capped at 500): the tiles of the BC "Sell-to Customer Sales History" panel.
   const count = async (entity: string) =>
     (await bcGet<{ value: unknown[] }>(`${apiRoot()}/${entity}?$select=id&$top=500&$filter=${encodeURIComponent(`customerNumber eq ${lit(number.trim())}`)}`)).value.length;
-  const history = section(async () => {
+  const historySection = section(async () => {
     const [quotes, orders, invoices, creditMemos, shipments] = await Promise.all(['salesQuotes', 'salesOrders', 'salesInvoices', 'salesCreditMemos', 'salesShipments'].map(count));
     return { quotes, orders, invoices, creditMemos, shipments };
   });
   // Invoices since January 1st five years ago (the dashboard compares years), plus every older invoice still open
   // (for the receivables); only the few fields the dashboard needs.
-  const invoices = section(async (): Promise<InvoiceLite[]> => {
+  const invoicesSection = section(async (): Promise<InvoiceLite[]> => {
     const since = `${new Date().getFullYear() - INVOICE_YEARS}-01-01`;
     const sel = '$select=number,invoiceDate,dueDate,totalAmountExcludingTax,totalAmountIncludingTax,remainingAmount,status,currencyCode&$orderby=invoiceDate desc';
     const cust = `customerNumber eq ${lit(number.trim())}`;
@@ -322,7 +326,26 @@ async function readCustomer(number: string): Promise<CustomerCard | null> {
       remaining: n(i.remainingAmount), status: s(i.status), currency: s(i.currencyCode) || config.bc.localCurrency,
     }));
   });
-  const [currency, paymentTerms, paymentMethod, shipmentMethod, financial, contacts, card, shipTo, contactsOData, hist, invs] = await Promise.all([
+  const [history, invoices] = await Promise.all([historySection, invoicesSection]);
+  return { history, invoices };
+}
+
+async function readCustomer(number: string): Promise<CustomerCard | null> {
+  const std = await section(async () => {
+    const r = await bcGet<{ value: Rec[] }>(`${apiRoot()}/customers?$filter=${encodeURIComponent(`number eq ${lit(number.trim())}`)}`);
+    if (!r.value[0]) throw new HttpError(404, 'Customer not found');
+    return r.value[0];
+  });
+  if (std.state === 'notFound') return null;
+  const c = std.data ?? {};
+  const id = String(c.id ?? '');
+  const byId = (path: string, key: unknown) =>
+    section(async () => {
+      if (!key || key === '00000000-0000-0000-0000-000000000000') return null;
+      return bcGet<Rec>(`${apiRoot()}/${path}(${String(key)})`);
+    });
+  const cfg = config.bc.customers;
+  const [currency, paymentTerms, paymentMethod, shipmentMethod, financial, contacts, card, shipTo, contactsOData] = await Promise.all([
     byId('currencies', c.currencyId),
     byId('paymentTerms', c.paymentTermsId),
     byId('paymentMethods', c.paymentMethodId),
@@ -332,8 +355,6 @@ async function readCustomer(number: string): Promise<CustomerCard | null> {
     cfg.odataCard ? section(async () => (await odataList(cfg.odataCard, `No eq ${lit(number.trim())}`))[0] ?? null) : Promise.resolve(notConfigured('BC_ODATA_CUSTOMER_CARD')),
     cfg.odataShipTo ? section(() => odataList(cfg.odataShipTo, `Customer_No eq ${lit(number.trim())}`)) : Promise.resolve(notConfigured('BC_ODATA_SHIPTO')),
     cfg.odataContacts ? section(() => odataList(cfg.odataContacts, `Company_No eq ${lit(number.trim())}`)) : Promise.resolve(notConfigured('BC_ODATA_CONTACTS')),
-    history,
-    invoices,
   ]);
   return {
     environment: config.bc.environment,
@@ -345,8 +366,9 @@ async function readCustomer(number: string): Promise<CustomerCard | null> {
     shipmentMethod,
     financial,
     contacts,
-    history: hist,
-    invoices: invs,
+    // Read apart (readActivity), so the card shows without waiting for five years of invoices.
+    history: { state: 'loading' },
+    invoices: { state: 'loading' },
     card,
     shipTo,
     contactsOData,

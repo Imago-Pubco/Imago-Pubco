@@ -9,6 +9,7 @@
  */
 import { config } from './config.ts';
 import { HttpError, msFetch, type MsAuth } from './ms.ts';
+import { searchMerged } from './bcCustomers.ts';
 import type { BcItemCategory, BcItemFilters, BcItemRow, BcItemsPage } from '../src/modules/database/bcItemTypes.ts';
 
 const SCOPE = 'https://api.businesscentral.dynamics.com/.default';
@@ -71,16 +72,24 @@ const toRow = (i: RawItem): BcItemRow => ({
 
 const TYPES = new Set(['Inventory', 'Service', 'Non-Inventory']);
 
-/** Search by number (starts with) or description (contains), with optional filters. */
+/**
+ * Search by number (starts with) or description (contains), with optional filters. BC refuses "or" between two different
+ * fields, and its filters match letter case exactly: searchMerged sends one request per field and letter case, then merges.
+ */
 export async function listItems(q: string, skip: number, top: number, f: BcItemFilters = {}): Promise<BcItemsPage> {
   assertItems();
   const parts: string[] = [];
   const s = q.trim();
-  if (s) parts.push(`(startswith(number,${lit(s)}) or contains(displayName,${lit(s)}))`);
   if (f.type && TYPES.has(f.type)) parts.push(`type eq ${lit(f.type)}`);
   if (f.category) parts.push(`itemCategoryCode eq ${lit(f.category)}`);
   if (f.inStock) parts.push('inventory gt 0');
   if (f.hideBlocked) parts.push('blocked eq false');
+  const url = (filter: string[], n: number, from: number) =>
+    `${apiRoot()}/items?$orderby=number&$top=${n}&$skip=${from}${filter.length ? `&$filter=${encodeURIComponent(filter.join(' and '))}` : ''}`;
+  if (s) {
+    const page = await searchMerged<RawItem>(s, 'displayName', 'number', skip, top, async (clause, n) => (await bcGet<{ value: RawItem[] }>(url([clause, ...parts], n, 0))).value, (i) => i.number);
+    return { rows: page.rows.map(toRow), hasMore: page.hasMore };
+  }
   const params = ['$orderby=number', `$top=${top + 1}`, `$skip=${skip}`];
   if (parts.length) params.push(`$filter=${encodeURIComponent(parts.join(' and '))}`);
   const r = await bcGet<{ value: RawItem[] }>(`${apiRoot()}/items?${params.join('&')}`);
