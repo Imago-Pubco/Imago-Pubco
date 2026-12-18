@@ -36,7 +36,7 @@
   height: var(--topbar-h);
   display: flex;
   align-items: center;
-  padding: 0 18px;
+  padding: 0 20px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.07);
   flex-shrink: 0;
 }
@@ -277,7 +277,8 @@
 .scroll {
   height: 100%;
   overflow-y: auto;
-  overflow-x: hidden;
+  /* A window too narrow for the page: a horizontal scrollbar instead of squeezed or hidden content (see .module-frame). */
+  overflow-x: auto;
 }
 .module-frame {
   min-height: 100%;
@@ -815,7 +816,7 @@
 .wordmark-text span {
   font-weight: 300;
 }
-/* Pubco's white logo, with the tagline in light grey underneath. */
+/* Pubco's white logo: it sets the sidebar's standard width (156 px + 2 × 20 px). */
 .wordmark-pubco {
   flex-direction: column;
   align-items: flex-start;
@@ -824,6 +825,7 @@
 .wordmark-logo {
   display: block;
   width: 156px;
+  max-width: 100%;
   height: auto;
 }
 .wordmark-tagline {
@@ -934,5 +936,13 @@ html:has(.shell) body {
 @media (max-width: 900px) {
   .side-resize {
     display: none;
+  }
+}
+
+/* Narrow window: every page keeps a usable width and the workspace scrolls sideways (horizontal scrollbar) instead of
+   squeezing it. Phones (under 600 px) keep their own one-column layout. */
+@media (min-width: 600px) {
+  .module-frame {
+    min-width: 760px;
   }
 }

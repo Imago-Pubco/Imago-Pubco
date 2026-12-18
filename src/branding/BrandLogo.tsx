@@ -5,7 +5,6 @@ import { LOGO_FILTER } from './brandingSchema';
 import pubcoLogoWhite from './pubco-logo-white.png';
 import pubcoLogoBlack from './pubco-logo-black.png';
 import pubcoIconWhite from './pubco-icon-white.png';
-import { useI18n } from '@/i18n';
 
 export function BrandLogo({ size = 32, flutter }: { size?: number; flutter?: boolean }) {
   const { branding } = useBranding();
@@ -15,15 +14,11 @@ export function BrandLogo({ size = 32, flutter }: { size?: number; flutter?: boo
   return <Butterfly size={size} flutter={flutter} />;
 }
 
-/** The sidebar's brand line, fixed in both languages. */
-const BRAND_LINE = { fr: 'Créons de la valeur pour votre marque', en: 'Creating Value for Your Brand' };
-
 /**
- * The sidebar's top: Pubco's white logo and brand line. Locked: it does not follow Administration → Image de marque
+ * The sidebar's top: Pubco's white logo (no tagline: the sidebar is as wide as the logo). Locked: it does not follow Administration → Image de marque
  * (uploaded logo, app name or tagline), so it always shows the real Pubco logo. Collapsed, the white butterfly alone.
  */
 export function BrandWordmark({ compact }: { compact?: boolean }) {
-  const { lang } = useI18n();
   if (compact) {
     return (
       <div className="wordmark wordmark-pubco wordmark-compact">
@@ -34,7 +29,6 @@ export function BrandWordmark({ compact }: { compact?: boolean }) {
   return (
     <div className="wordmark wordmark-pubco">
       <img src={pubcoLogoWhite} alt="PUBCO" className="wordmark-logo" />
-      <span className="wordmark-tagline">{BRAND_LINE[lang]}</span>
     </div>
   );
 }

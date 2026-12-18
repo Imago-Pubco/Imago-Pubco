@@ -20,11 +20,11 @@ import { menuModules, pinnedBottomModules, resolveSections, saveMenuLayout, useM
 import { applyTheme, useTheme } from './theme';
 import './shell.css';
 
-/** Sidebar width (px): standard, and the range the drag handle allows. */
-const SIDE_DEFAULT = 248;
-const SIDE_MIN = 200;
+/** Sidebar width (px): standard = the Pubco logo (156 px) and its margins; the range the drag handle allows. */
+const SIDE_DEFAULT = 196;
+const SIDE_MIN = 180;
 const SIDE_MAX = 380;
-const SIDE_KEY = 'imago:nav:width';
+const SIDE_KEY = 'imago:nav:w';
 const clampSide = (w: number) => Math.round(Math.min(SIDE_MAX, Math.max(SIDE_MIN, w)));
 const subPath = (m: ModuleDef, path: string) => `${m.path}${path ? '/' + path : ''}`;
 
@@ -120,6 +120,11 @@ export function AppShell() {
 
   useEffect(() => {
     setMobileOpen(false);
+  }, [location.pathname]);
+  // Each page opens at its left edge: a field focused on opening (search boxes) could scroll a narrow window sideways.
+  useEffect(() => {
+    const id = requestAnimationFrame(() => scrollRef.current?.scrollTo({ left: 0 }));
+    return () => cancelAnimationFrame(id);
   }, [location.pathname]);
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: 0 });
