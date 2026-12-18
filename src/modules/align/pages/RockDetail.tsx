@@ -66,12 +66,12 @@ export function RockDetail() {
     return (
       <Page>
         <Link to="/align/rocks" className="small muted rock-back">
-          <ArrowLeft size={14} /> Rocks
+          <ArrowLeft size={14} /> {t('Trimestre', 'Quarter')}
         </Link>
-        <PageHeader eyebrow="Align" title={loading ? '…' : t('Rock introuvable', 'Rock not found')} />
+        <PageHeader eyebrow="Align" title={loading ? '…' : t('Objectif trimestriel introuvable', 'Quarterly goal not found')} />
         {!loading && (
           <div className="card">
-            <Empty icon={<ArrowLeft size={36} />} title={t('Ce Rock n’existe pas ou a été supprimé.', 'This Rock does not exist or was deleted.')} />
+            <Empty icon={<ArrowLeft size={36} />} title={t('Cet objectif trimestriel n’existe pas ou a été supprimé.', 'This quarterly goal does not exist or was deleted.')} />
           </div>
         )}
       </Page>
@@ -81,7 +81,7 @@ export function RockDetail() {
   const archive = async () => {
     try {
       await rocks.update(rock.id, { archived: !rock.archived });
-      toast(rock.archived ? t('Rock réactivé', 'Rock restored') : t('Rock archivé', 'Rock archived'));
+      toast(rock.archived ? t('Objectif trimestriel réactivé', 'Quarterly goal restored') : t('Objectif trimestriel archivé', 'Quarterly goal archived'));
     } catch (e) {
       toast(errorText(e), 'err');
     }
@@ -90,14 +90,14 @@ export function RockDetail() {
   const remove = async () => {
     const ok = window.confirm(
       t(
-        `Supprimer le Rock « ${rock.title} » ? Ses priorités seront conservées, mais ne seront plus rattachées à un Rock. Action irréversible.`,
-        `Delete the Rock "${rock.title}"? Its priorities are kept but no longer linked to a Rock. This cannot be undone.`,
+        `Supprimer l’objectif trimestriel « ${rock.title} » ? Ses priorités seront conservées, mais ne seront plus rattachées à un objectif trimestriel. Action irréversible.`,
+        `Delete the quarterly goal "${rock.title}"? Its priorities are kept but no longer linked to a quarterly goal. This cannot be undone.`,
       ),
     );
     if (!ok) return;
     try {
       await rocks.remove(rock.id);
-      toast(t('Rock supprimé', 'Rock deleted'));
+      toast(t('Objectif trimestriel supprimé', 'Quarterly goal deleted'));
       navigate('/align/rocks');
     } catch (e) {
       toast(errorText(e), 'err');
@@ -113,7 +113,7 @@ export function RockDetail() {
   return (
     <Page wide>
       <Link to="/align/rocks" className="small muted rock-back">
-        <ArrowLeft size={14} /> Rocks
+        <ArrowLeft size={14} /> {t('Trimestre', 'Quarter')}
       </Link>
       <PageHeader
         eyebrow={`Align · ${quarterLabel(rock.quarter)}`}
@@ -206,7 +206,7 @@ export function RockDetail() {
         </div>
 
         {!linkedCount ? (
-          <Empty icon={<Plus size={36} />} title={t('Aucune priorité pour ce Rock', 'No priorities for this Rock')}>
+          <Empty icon={<Plus size={36} />} title={t('Aucune priorité pour cet objectif trimestriel', 'No priorities for this quarterly goal')}>
             {canPriorities && (
               <button className="btn btn-primary btn-sm" onClick={() => setAdding(true)}>
                 <Plus size={14} /> {t('Priorité', 'Priority')}

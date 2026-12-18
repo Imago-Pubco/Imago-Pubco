@@ -86,11 +86,11 @@ export function Rocks() {
       <PageHeader
         eyebrow="Align"
         title={t('Trimestre', 'Quarter')}
-        subtitle={t('Les Rocks : les objectifs de l’entreprise pour le trimestre.', 'The Rocks: the company goals for the quarter.')}
+        subtitle={t('Les objectifs trimestriels : les objectifs de l’entreprise pour le trimestre.', 'The quarterly goals: the company goals for the quarter.')}
         actions={
           canManage ? (
             <button className="btn btn-primary" onClick={() => setCreating(true)}>
-              <Plus size={16} /> Rock
+              <Plus size={16} /> {t('Objectif trimestriel', 'Quarterly goal')}
             </button>
           ) : undefined
         }
@@ -120,7 +120,7 @@ export function Rocks() {
         <span className="spacer" />
         <label className="check">
           <input type="checkbox" checked={mineOnly} onChange={(e) => setMineOnly(e.target.checked)} />
-          {t('Mes Rocks', 'My Rocks')}
+          {t('Mes objectifs trimestriels', 'My quarterly goals')}
         </label>
         <label className="check">
           <input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} />
@@ -131,10 +131,10 @@ export function Rocks() {
       <div className="rock-board">
         {!visible.length && (
           <div className="card rock-empty">
-            <Empty icon={<Mountain size={36} />} title={t('Aucun Rock pour ce trimestre', 'No Rock for this quarter')}>
+            <Empty icon={<Mountain size={36} />} title={t('Aucun objectif trimestriel pour ce trimestre', 'No quarterly goal for this quarter')}>
               {canManage && (
                 <button className="btn btn-primary btn-sm" onClick={() => setCreating(true)}>
-                  <Plus size={14} /> Rock
+                  <Plus size={14} /> {t('Objectif trimestriel', 'Quarterly goal')}
                 </button>
               )}
             </Empty>

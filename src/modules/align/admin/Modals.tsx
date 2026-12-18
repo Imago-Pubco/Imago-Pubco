@@ -50,10 +50,10 @@ export function ArchiveModal({ parts, checklistCount, onClose, onConfirm }: Arch
         )}
         {parts.rocks && (
           <p style={{ margin: 0 }}>
-            <strong>{t('Rocks du trimestre : AJOUTÉS seulement s’ils manquent.', 'Rocks of the quarter: ADDED only when missing.')}</strong>{' '}
+            <strong>{t('Objectifs du trimestre : AJOUTÉS seulement s’ils manquent.', 'Quarterly goals: ADDED only when missing.')}</strong>{' '}
             {t(
-              'Un Rock dont le titre existe déjà n’est ni modifié ni doublé. Les autres Rocks et leurs priorités sont gardés.',
-              'A Rock whose title already exists is neither changed nor duplicated. Other Rocks and their priorities are kept.',
+              'Un objectif trimestriel dont le titre existe déjà n’est ni modifié ni doublé. Les autres objectifs trimestriels et leurs priorités sont gardés.',
+              'A quarterly goal whose title already exists is neither changed nor duplicated. Other quarterly goals and their priorities are kept.',
             )}
           </p>
         )}
@@ -164,8 +164,8 @@ export function RestoreModal({ snapshots, backup, busy, onClose, onConfirm }: Re
               'backup',
               t('Sauvegarde avant le dernier import KPI', 'Backup before the last KPI import'),
               t(
-                `Prise le ${fmtDate(backup.at, true)}. Restaure seulement les Rocks, priorités, notes et huddles.`,
-                `Taken on ${fmtDate(backup.at, true)}. Restores only Rocks, priorities, notes and huddles.`,
+                `Prise le ${fmtDate(backup.at, true)}. Restaure seulement les objectifs trimestriels, priorités, notes et huddles.`,
+                `Taken on ${fmtDate(backup.at, true)}. Restores only quarterly goals, priorities, notes and huddles.`,
               ),
             )}
         </div>

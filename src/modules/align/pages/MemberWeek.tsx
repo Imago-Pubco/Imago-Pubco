@@ -545,7 +545,7 @@ export function MemberWeek() {
         </Collapsible>
 
         <Collapsible
-          id="member.priorities" info={{ what: t("Les priorités de la personne pour le trimestre de la semaine : la personne met à jour la santé, le statut et l'avancement ; tous peuvent ajouter des suivis.", "The person's priorities for the week's quarter: they update health, status and progress; anyone can add follow-ups."), source: t("Align › Rocks (priorités assignées à cette personne).", "Align › Rocks (priorities assigned to this person).") }}
+          id="member.priorities" info={{ what: t("Les priorités de la personne pour le trimestre de la semaine : la personne met à jour la santé, le statut et l'avancement ; tous peuvent ajouter des suivis.", "The person's priorities for the week's quarter: they update health, status and progress; anyone can add follow-ups."), source: t("Align › Trimestre (priorités assignées à cette personne).", "Align › Quarter (priorities assigned to this person).") }}
           title={t('Priorités du trimestre', 'Quarter priorities')}
           icon={<ListChecks size={16} />}
           count={openPrioCount}
@@ -615,7 +615,7 @@ export function MemberWeek() {
           )}
         </Collapsible>
 
-        <Collapsible id="member.plan" info={{ what: t("Le plan d'action de la semaine : actions hebdo ou actions Rock. Une action peut être assignée à n'importe quel membre (par défaut, celui qui la crée).", "The week's action plan: weekly or Rock actions. An action can be assigned to any member (by default, its creator)."), source: t("Align › Tâches hebdo, semaine choisie, assignées à cette personne.", "Align › Weekly tasks, selected week, assigned to this person.") }} title={t("Plan d'action de la semaine", 'Action plan for the week')} icon={<ListTodo size={16} />} count={openTaskCount}>
+        <Collapsible id="member.plan" info={{ what: t("Le plan d'action de la semaine : actions hebdo ou actions objectif trimestriel. Une action peut être assignée à n'importe quel membre (par défaut, celui qui la crée).", "The week's action plan: weekly or quarterly goal actions. An action can be assigned to any member (by default, its creator)."), source: t("Align › Tâches hebdo, semaine choisie, assignées à cette personne.", "Align › Weekly tasks, selected week, assigned to this person.") }} title={t("Plan d'action de la semaine", 'Action plan for the week')} icon={<ListTodo size={16} />} count={openTaskCount}>
           <TaskComposer key={userId} ownerId={userId} week={week} huddleId={huddleId} rocks={quarterRocks} priorities={activePriorities} nextOrder={nextOrder} preferredIds={nav.ids} />
           {toCarry.length > 0 && (
             <div className="align-carry-box">

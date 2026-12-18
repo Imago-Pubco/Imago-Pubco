@@ -23,21 +23,21 @@ export function RocksProgress({
     <section className="card align-dash-card">
       <div className="card-head">
         <h3 className="align-dash-h">
-          {t('Progression des Rocks', 'Rocks progress')}
+          {t('Progression des objectifs trimestriels', 'Quarterly goals progress')}
           <InfoTip
-            what={t('Chaque Rock du trimestre : % = priorités terminées ÷ priorités du Rock. Survolez une barre pour voir ses priorités ; cliquez pour le détail.', 'Each Rock of the quarter: % = completed priorities ÷ the Rock’s priorities. Hover a bar to see its priorities; click for details.')}
-            source={t('Align › Rocks (Rocks du trimestre et leurs priorités).', 'Align › Rocks (the quarter’s Rocks and their priorities).')}
+            what={t('Chaque objectif du trimestre : % = priorités terminées ÷ priorités de l’objectif trimestriel. Survolez une barre pour voir ses priorités ; cliquez pour le détail.', 'Each quarterly goal: % = completed priorities ÷ the quarterly goal’s priorities. Hover a bar to see its priorities; click for details.')}
+            source={t('Align › Trimestre (objectifs du trimestre et leurs priorités).', 'Align › Quarter (the quarter’s quarterly goals and their priorities).')}
           />
         </h3>
         <Link to="/align/rocks" className="small">
-          {t('Tous les Rocks', 'All Rocks')}
+          {t('Tous les objectifs trimestriels', 'All quarterly goals')}
         </Link>
       </div>
       {rows.length === 0 ? (
         <div className="card-pad">
-          <Empty icon={<Mountain size={28} />} title={t('Aucun Rock pour ce trimestre', 'No Rocks for this quarter')}>
+          <Empty icon={<Mountain size={28} />} title={t('Aucun objectif trimestriel pour ce trimestre', 'No quarterly goals for this quarter')}>
             <Link to="/align/rocks" className="btn btn-sm btn-primary" style={{ marginTop: 10 }}>
-              {t('Gérer les Rocks', 'Manage Rocks')}
+              {t('Gérer les objectifs trimestriels', 'Manage quarterly goals')}
             </Link>
           </Empty>
         </div>

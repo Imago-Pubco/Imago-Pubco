@@ -94,7 +94,7 @@ export function Settings() {
       const bits: string[] = [];
       if (r.strategy) bits.push(t('plan stratégique remplacé', 'strategic plan replaced'));
       if (r.checklist !== undefined) bits.push(t(`${r.checklist} points de liste de vérification`, `${r.checklist} checklist points`));
-      if (r.rocks !== undefined) bits.push(t(`${r.rocks} Rock(s) ajouté(s)`, `${r.rocks} Rock(s) added`));
+      if (r.rocks !== undefined) bits.push(t(`${r.rocks} objectif(s) trimestriel(s) ajouté(s)`, `${r.rocks} objectif(s) trimestriel(s) added`));
       return t(`Archive rechargée : ${bits.join(', ')}`, `Archive reloaded: ${bits.join(', ')}`);
     });
   };

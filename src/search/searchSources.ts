@@ -61,7 +61,7 @@ export const SEARCH_SOURCES: SearchSource[] = [
   { collection: 'pm.projects', kind: { fr: 'Projet', en: 'Project' }, url: (d) => `/tools/pm/projects/${id(d)}`, title: generic, sub: (d) => pick(d, 'clientName', 'status', 'description') },
   { collection: 'pm.clients', kind: { fr: 'Client (projets)', en: 'Client (projects)' }, url: () => '/tools/pm/clients', title: generic },
   { collection: 'pm.tasks', kind: { fr: 'Tâche de projet', en: 'Project task' }, url: (d) => (d.projectId ? `/tools/pm/projects/${encodeURIComponent(str(d.projectId))}` : '/tools/pm/tasks'), title: generic, sub: (d) => pick(d, 'status', 'description') },
-  { collection: 'align.rocks', kind: { fr: 'Rock', en: 'Rock' }, url: (d) => `/align/rocks/${id(d)}`, title: generic, sub: (d) => pick(d, 'description', 'status') },
+  { collection: 'align.rocks', kind: { fr: 'Objectif trimestriel', en: 'Quarterly goal' }, url: (d) => `/align/rocks/${id(d)}`, title: generic, sub: (d) => pick(d, 'description', 'status') },
   { collection: 'align.tasks', kind: { fr: 'Tâche hebdo', en: 'Weekly task' }, url: () => '/align/tasks', title: generic },
   { collection: 'align.huddles', kind: { fr: 'Huddle', en: 'Huddle' }, url: (d) => `/align/huddles/${id(d)}`, title: generic },
   { collection: 'cmp.frameworks', kind: { fr: 'Référentiel de conformité', en: 'Compliance framework' }, url: (d) => `/compliance/frameworks/${id(d)}`, title: generic },

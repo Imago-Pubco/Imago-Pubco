@@ -104,15 +104,15 @@ export function TaskComposer({ ownerId, week, huddleId, rocks, priorities = [], 
           className={kind === 'rock' ? 'on' : ''}
           aria-pressed={kind === 'rock'}
           disabled={noRock}
-          title={noRock ? t('Aucun Rock ce trimestre', 'No Rock this quarter') : t('Action qui fait avancer un Rock', 'Action that moves a Rock forward')}
+          title={noRock ? t('Aucun objectif trimestriel ce trimestre', 'No quarterly goal this quarter') : t('Action qui fait avancer un objectif trimestriel', 'Action that moves a quarterly goal forward')}
           onClick={() => setKind('rock')}
         >
-          Rock
+          {t('Trimestriel', 'Quarterly')}
         </button>
       </div>
       {kind === 'rock' && (
-        <select className="select align-composer-rock" required aria-label="Rock" value={rockId} onChange={(e) => setRockId(e.target.value)}>
-          <option value="">{t('Choisir un Rock…', 'Choose a Rock…')}</option>
+        <select className="select align-composer-rock" required aria-label="Objectif trimestriel" value={rockId} onChange={(e) => setRockId(e.target.value)}>
+          <option value="">{t('Choisir un objectif trimestriel…', 'Choose a quarterly goal…')}</option>
           {rocks.map((r) => (
             <option key={r.id} value={r.id}>
               {r.title}

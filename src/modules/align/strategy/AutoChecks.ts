@@ -64,17 +64,17 @@ export function computeAutoChecks({ quarter, rocks, priorities, notes, thrusts, 
   return [
     {
       id: 'rock-owner',
-      label: { fr: 'Chaque Rock a un responsable', en: 'Every Rock has an owner' },
+      label: { fr: 'Chaque objectif trimestriel a un responsable', en: 'Every quarterly goal has an owner' },
       offenders: qRocks.filter((r) => !r.ownerId).map(rockLink),
     },
     {
       id: 'rock-priority',
-      label: { fr: 'Chaque Rock a au moins une priorité', en: 'Every Rock has at least one priority' },
+      label: { fr: 'Chaque objectif trimestriel a au moins une priorité', en: 'Every quarterly goal has at least one priority' },
       offenders: qRocks.filter((r) => !qPrios.some((p) => p.rockId === r.id)).map(rockLink),
     },
     {
       id: 'rock-thrust',
-      label: { fr: 'Chaque Rock est lié à un grand axe stratégique', en: 'Every Rock is linked to a key thrust' },
+      label: { fr: 'Chaque objectif trimestriel est lié à un grand axe stratégique', en: 'Every quarterly goal is linked to a key thrust' },
       offenders: qRocks.filter((r) => r.thrust === null || r.thrust >= thrusts.length).map(rockLink),
     },
     {
@@ -109,7 +109,7 @@ export function computeAutoChecks({ quarter, rocks, priorities, notes, thrusts, 
     },
     {
       id: 'thrust-coverage',
-      label: { fr: 'Chaque grand axe a au moins un Rock ce trimestre', en: 'Every key thrust has at least one Rock this quarter' },
+      label: { fr: 'Chaque grand axe a au moins un objectif trimestriel ce trimestre', en: 'Every key thrust has at least one quarterly goal this quarter' },
       offenders: thrusts
         .map((text, i) => ({ text, i }))
         .filter(({ i }) => !qRocks.some((r) => r.thrust === i))
@@ -117,7 +117,7 @@ export function computeAutoChecks({ quarter, rocks, priorities, notes, thrusts, 
     },
     {
       id: 'unlinked',
-      label: { fr: 'Aucune priorité sans Rock pour ce trimestre', en: 'No priority without a Rock for this quarter' },
+      label: { fr: 'Aucune priorité sans objectif trimestriel pour ce trimestre', en: 'No priority without a quarterly goal for this quarter' },
       offenders: unlinked.map((p) => ({ label: p.title, to: '/align/rocks' })),
     },
   ];

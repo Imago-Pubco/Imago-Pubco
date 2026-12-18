@@ -44,7 +44,7 @@ export function RockUnlinkedModal({ priorities, rocks, canLink, onOpen, onClose 
                 <th>{t('Responsable', 'Owner')}</th>
                 <th>{t('Échéance', 'Due date')}</th>
                 <th>{t('Statut', 'Status')}</th>
-                {canLink && <th>{t('Rattacher à un Rock', 'Link to a Rock')}</th>}
+                {canLink && <th>{t('Rattacher à un objectif trimestriel', 'Link to a quarterly goal')}</th>}
               </tr>
             </thead>
             <tbody>
@@ -62,7 +62,7 @@ export function RockUnlinkedModal({ priorities, rocks, canLink, onOpen, onClose 
                   </td>
                   {canLink && (
                     <td>
-                      <select className="select" aria-label={t('Rock', 'Rock')} value="" onChange={(e) => link(p, e.target.value)}>
+                      <select className="select" aria-label={t('Objectif trimestriel', 'Quarterly goal')} value="" onChange={(e) => link(p, e.target.value)}>
                         <option value="">{t('— Choisir —', '— Choose —')}</option>
                         {rocks.map((r) => (
                           <option key={r.id} value={r.id}>

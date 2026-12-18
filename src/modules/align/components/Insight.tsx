@@ -124,7 +124,7 @@ export function PriorityListModal({
               <tr>
                 <th>{t('Personne', 'Person')}</th>
                 <th>{t('Priorité', 'Priority')}</th>
-                <th>Rock</th>
+                <th>{t('Objectif trimestriel', 'Quarterly goal')}</th>
                 <th>{t('Statut', 'Status')}</th>
                 <th>{t('Avancement', 'Progress')}</th>
                 <th>{t('Échéance', 'Due')}</th>
@@ -163,7 +163,7 @@ export function PriorityListModal({
                           {rockById.get(p.rockId)?.title ?? '—'}
                         </Link>
                       ) : (
-                        t('Sans Rock', 'No Rock')
+                        t('Sans objectif trimestriel', 'No quarterly goal')
                       )}
                     </td>
                     <td className="small align-nowrap" title={t(HEALTH_LABEL[p.health])}>

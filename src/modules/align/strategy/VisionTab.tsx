@@ -155,7 +155,7 @@ export function VisionTab({ saved, plan, canManage, quarterRocks, quarter }: Pro
                 ))}
               </ul>
             ) : (
-              <span className="muted small">{t('Aucun Rock pour ce trimestre.', 'No Rock for this quarter.')}</span>
+              <span className="muted small">{t('Aucun objectif trimestriel pour ce trimestre.', 'No quarterly goal for this quarter.')}</span>
             )}
           </VisionCard>
         </div>

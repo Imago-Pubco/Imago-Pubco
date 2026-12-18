@@ -173,7 +173,7 @@ const HABITS: [string, string[]][] = [
   ['9. Tous les employés peuvent dire, chiffres à l’appui, s’ils ont eu une bonne journée ou une bonne semaine.', [
     '1 ou 2 indicateurs clés (KPI) sont rapportés chaque semaine pour chaque rôle ou personne.',
     'Chaque employé a 1 nombre critique aligné sur celui de l’entreprise pour le trimestre (ligne de mire claire).',
-    'Chaque personne ou équipe a de 3 à 5 priorités (Rocks) alignées sur celles de l’entreprise.',
+    'Chaque personne ou équipe a de 3 à 5 priorités (objectifs trimestriels) alignées sur celles de l’entreprise.',
     'Chaque dirigeant et cadre a un coach (ou un pair) qui le tient responsable de ses changements de comportement.',
   ]],
   ['10. Les plans et les résultats de l’entreprise sont visibles de tous.', [

@@ -80,7 +80,7 @@ export function RockFormModal({ rock, defaultQuarter, nextOrder, thrusts, people
       } else {
         await rocks.insert({ id: uid('rock_'), ...fields, order: nextOrder, archived: false, sourceId: null });
       }
-      toast(t('Rock enregistré', 'Rock saved'));
+      toast(t('Objectif trimestriel enregistré', 'Quarterly goal saved'));
       onClose();
     } catch (e) {
       toast(errorText(e), 'err');
@@ -93,7 +93,7 @@ export function RockFormModal({ rock, defaultQuarter, nextOrder, thrusts, people
     <Modal
       open
       onClose={onClose}
-      title={rock ? t('Modifier le Rock', 'Edit Rock') : t('Nouveau Rock', 'New Rock')}
+      title={rock ? t('Modifier l’objectif trimestriel', 'Edit quarterly goal') : t('Nouvel objectif trimestriel', 'New quarterly goal')}
       footer={
         <>
           <button className="btn" onClick={onClose}>{t('Annuler', 'Cancel')}</button>

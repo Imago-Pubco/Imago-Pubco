@@ -56,7 +56,7 @@ export function PrioritiesProgress({
           {t('Progression des priorités', 'Priorities progress')}
           <InfoTip
             what={t('Les priorités du trimestre réparties par statut et par santé. Survolez une couleur pour voir lesquelles ; cliquez pour le détail.', 'The quarter’s priorities by status and by health. Hover a colour to see which ones; click for details.')}
-            source={t('Align › Rocks : priorités liées à un Rock du trimestre ou à échéance dans le trimestre.', 'Align › Rocks: priorities linked to a Rock of the quarter or due in the quarter.')}
+            source={t('Align › Trimestre : priorités liées à un objectif du trimestre ou à échéance dans le trimestre.', 'Align › Quarter: priorities linked to a quarterly goal or due in the quarter.')}
           />
         </h3>
         <span className="small muted">
@@ -67,7 +67,7 @@ export function PrioritiesProgress({
         <div className="card-pad">
           <Empty icon={<ListChecks size={28} />} title={t('Aucune priorité pour ce trimestre', 'No priorities for this quarter')}>
             <Link to="/align/rocks" className="btn btn-sm" style={{ marginTop: 10 }}>
-              {t('Voir les Rocks', 'View Rocks')}
+              {t('Voir les objectifs trimestriels', 'View quarterly goals')}
             </Link>
           </Empty>
         </div>

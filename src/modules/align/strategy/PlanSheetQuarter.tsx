@@ -61,7 +61,7 @@ export function PlanSheetQuarter({ plan, editing, onChange, quarter, rocks }: Pr
       </div>
 
       <div className="align-plan-row align-plan-row--2">
-        <Panel title={`${t('Priorités de l’entreprise (Rocks)', 'Company priorities (Rocks)')} · ${quarterLabel(quarter)}`}>
+        <Panel title={`${t('Priorités de l’entreprise (objectifs trimestriels)', 'Company priorities (quarterly goals)')} · ${quarterLabel(quarter)}`}>
           {rocks.length ? (
             <ul className="align-plan-rocks">
               {rocks.map(({ rock, pct, owner }) => (
@@ -78,9 +78,9 @@ export function PlanSheetQuarter({ plan, editing, onChange, quarter, rocks }: Pr
               ))}
             </ul>
           ) : (
-            <p className="muted small">{t('Aucun Rock pour ce trimestre.', 'No Rock for this quarter.')}</p>
+            <p className="muted small">{t('Aucun objectif trimestriel pour ce trimestre.', 'No quarterly goal for this quarter.')}</p>
           )}
-          {editing && <p className="faint small align-plan-hint">{t('Les Rocks se gèrent dans l’onglet Rocks.', 'Rocks are managed in the Rocks page.')}</p>}
+          {editing && <p className="faint small align-plan-hint">{t('Les objectifs trimestriels se gèrent dans l’onglet objectifs trimestriels.', 'Quarterly goals are managed in the quarterly goals page.')}</p>}
         </Panel>
 
         <Panel title={t('Thème du trimestre', 'Quarter theme')}>

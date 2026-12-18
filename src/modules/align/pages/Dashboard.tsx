@@ -80,14 +80,14 @@ export function Dashboard() {
       <KpiGrid>
         <HoverList
           className="align-kpi-hover"
-          title={t('Rocks du trimestre', 'Rocks of the quarter')}
+          title={t('Objectifs du trimestre', 'Quarterly goals')}
           items={model.rockRows.map((r) => ({ key: r.rock.id, label: r.rock.title, meta: `${r.pct} % · ${r.done}/${r.total}` }))}
-          onOpen={() => open(t(`Priorités des Rocks · ${ql}`, `Rocks' priorities · ${ql}`), rockPrios, t('Moyenne de progression des Rocks : priorités terminées ÷ priorités de chaque Rock.', 'Average Rock progress: completed priorities ÷ each Rock’s priorities.'))}
+          onOpen={() => open(t(`Priorités des objectifs trimestriels · ${ql}`, `Objectifs trimestriels' priorities · ${ql}`), rockPrios, t('Moyenne de progression des objectifs trimestriels : priorités terminées ÷ priorités de chaque objectif trimestriel.', 'Average quarterly goal progress: completed priorities ÷ each quarterly goal’s priorities.'))}
         >
           <Kpi
-            label={t('Progression des Rocks', 'Rocks progress')}
+            label={t('Progression des objectifs trimestriels', 'Quarterly goals progress')}
             value={`${k.rockAvg}%`}
-            hint={t(`${k.rocksDone} / ${k.rocksTotal} Rocks terminés`, `${k.rocksDone} / ${k.rocksTotal} Rocks completed`)}
+            hint={t(`${k.rocksDone} / ${k.rocksTotal} objectifs trimestriels terminés`, `${k.rocksDone} / ${k.rocksTotal} objectifs trimestriels completed`)}
             tone="accent"
           />
         </HoverList>

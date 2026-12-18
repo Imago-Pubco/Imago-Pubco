@@ -92,8 +92,8 @@ export function WeeklyTasks() {
         eyebrow="Align"
         title={t('Tâches hebdo', 'Weekly tasks')}
         subtitle={t(
-          'Le plan d’action de la semaine : des actions hebdomadaires et des actions qui font avancer un Rock.',
-          'The week’s action plan: weekly actions and actions that move a Rock forward.',
+          'Le plan d’action de la semaine : des actions hebdomadaires et des actions qui font avancer un objectif trimestriel.',
+          'The week’s action plan: weekly actions and actions that move a quarterly goal forward.',
         )}
       />
       <WeekPicker week={week} onChange={setWeek} />
@@ -122,7 +122,7 @@ export function WeeklyTasks() {
         <select className="select" style={{ width: 190 }} aria-label={t('Type d’action', 'Action type')} value={kind} onChange={(e) => setKind(e.target.value as KindFilter)}>
           <option value="all">{t('Toutes les actions', 'All actions')}</option>
           <option value="weekly">{t('Actions hebdo', 'Weekly actions')}</option>
-          <option value="rock">{t('Actions Rock', 'Rock actions')}</option>
+          <option value="rock">{t('Actions objectif trimestriel', 'Quarterly goal actions')}</option>
         </select>
         <label className="row small" style={{ gap: 6 }}>
           <input type="checkbox" checked={hideDone} onChange={(e) => setHideDone(e.target.checked)} />
@@ -134,7 +134,7 @@ export function WeeklyTasks() {
         <Kpi label={t('Actions', 'Actions')} value={scope.length} icon={<ListChecks size={16} />} />
         <Kpi label={t('Terminées', 'Done')} value={doneCount} tone="ok" icon={<CheckCircle2 size={16} />} />
         <Kpi label={t('Avancement', 'Done %')} value={`${pct} %`} tone="accent" icon={<Percent size={16} />} />
-        <Kpi label={t('Actions Rock', 'Rock actions')} value={rockCount} icon={<Mountain size={16} />} />
+        <Kpi label={t('Actions objectif trimestriel', 'Quarterly goal actions')} value={rockCount} icon={<Mountain size={16} />} />
       </KpiGrid>
 
       {loading && <div className="small muted" style={{ marginTop: 12 }}>…</div>}

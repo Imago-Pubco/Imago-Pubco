@@ -64,7 +64,7 @@ function QuarterPriority({ p, rock, actions, rocksById }: { p: AlignPriority; ro
           {q && <span className="align-yr-q">{quarterLabel(q)}</span>}
           <span className={`align-yr-ptitle${p.status === 'completed' ? ' is-done' : ''}`}>{p.title}</span>
           {rock && (
-            <Link to={`/align/rocks/${rock.id}`} className="align-chip is-rock" title={`Rock · ${rock.title}`}>
+            <Link to={`/align/rocks/${rock.id}`} className="align-chip is-rock" title={`Objectif trimestriel · ${rock.title}`}>
               <Mountain size={12} /> <span>{rock.title}</span>
             </Link>
           )}
@@ -145,7 +145,7 @@ export function Annual() {
       <p className="small muted" style={{ marginTop: 0 }}>
         {t('Les grandes priorités annuelles sont les « Initiatives clés » (1 an) de ', 'The big annual priorities are the “Key initiatives” (1 year) of ')}
         <Link to="/align/strategy">{t('Stratégie', 'Strategy')}</Link>
-        {t(" ; une priorité trimestrielle y est reliée par son Rock (« Initiative clé liée », dans ", '; a quarterly priority is linked through its Rock (“Linked key initiative”, in ')}
+        {t(" ; une priorité trimestrielle y est reliée par son objectif trimestriel (« Initiative clé liée », dans ", '; a quarterly priority is linked through its quarterly goal (“Linked key initiative”, in ')}
         <Link to="/align/rocks">{t('Trimestre', 'Quarter')}</Link>
         {t(') ; les priorités hebdomadaires sont les actions du plan d’action reliées à la priorité.', '); the weekly priorities are the plan d’action items linked to the priority.')}
       </p>
@@ -194,7 +194,7 @@ export function Annual() {
                     list.map((p) => <QuarterPriority key={p.id} p={p} rock={p.rockId ? rocksById.get(p.rockId) : undefined} actions={actionsBy.get(p.id) ?? []} rocksById={rocksById} />)
                   ) : (
                     <p className="small faint align-yr-empty">
-                      {t(`Aucune priorité trimestrielle reliée en ${year}. Reliez un Rock à cette initiative (« Initiative clé liée ») et ajoutez-y des priorités.`, `No quarterly priority linked in ${year}. Link a Rock to this initiative (“Linked key initiative”) and add priorities to it.`)}
+                      {t(`Aucune priorité trimestrielle reliée en ${year}. Reliez un objectif trimestriel à cette initiative (« Initiative clé liée ») et ajoutez-y des priorités.`, `No quarterly priority linked in ${year}. Link a quarterly goal to this initiative (“Linked key initiative”) and add priorities to it.`)}
                     </p>
                   )}
                 </Drop>

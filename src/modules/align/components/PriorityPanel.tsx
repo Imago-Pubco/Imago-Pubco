@@ -210,7 +210,7 @@ function PriorityEditor({
     >
       <div className="stack" style={{ gap: 20 }}>
         <div className="row row-wrap small muted" style={{ gap: 14 }}>
-          <span>{rock ? `${rock.title} · ${quarterLabel(rock.quarter)}` : t('Non rattachée à un Rock', 'Not linked to a Rock')}</span>
+          <span>{rock ? `${rock.title} · ${quarterLabel(rock.quarter)}` : t('Non rattachée à un objectif trimestriel', 'Not linked to a quarterly goal')}</span>
           <span>{t('Responsable', 'Owner')} : {userName(p.ownerId ?? undefined)}</span>
           {!manage && !isOwner && <span className="badge">{t('Lecture seule', 'Read only')}</span>}
         </div>
@@ -242,7 +242,7 @@ function PriorityEditor({
               <input className="input" type="date" value={draft.dueDate} disabled={!canEditDetails} onChange={(e) => set('dueDate', e.target.value)} />
             </label>
             <label className="field">
-              <span>Rock</span>
+              <span>{t('Objectif trimestriel', 'Quarterly goal')}</span>
               <select className="select" value={draft.rockId} disabled={!canEditDetails} onChange={(e) => set('rockId', e.target.value)}>
                 <option value="">{t('— Aucun (non rattachée) —', '— None (unlinked) —')}</option>
                 {rockOptions.map((r) => (

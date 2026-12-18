@@ -61,7 +61,7 @@ export const REPLACE_RIGHTS = ['align.data', 'align.rocks.manage', 'align.priori
 
 /** The nine Align collections, in display order. */
 export const ALIGN_COUNT_ITEMS: { key: string; label: L }[] = [
-  { key: 'align.rocks', label: { fr: 'Rocks', en: 'Rocks' } },
+  { key: 'align.rocks', label: { fr: 'Objectifs trimestriels', en: 'Quarterly goals' } },
   { key: 'align.priorities', label: { fr: 'Priorités', en: 'Priorities' } },
   { key: 'align.notes', label: { fr: 'Notes et suivis', en: 'Notes and follow-ups' } },
   { key: 'align.huddles', label: { fr: 'Huddles', en: 'Huddles' } },

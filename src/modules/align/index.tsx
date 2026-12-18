@@ -37,7 +37,7 @@ export const alignModule: ModuleDef = {
   id: 'align',
   path: '/align',
   name: { fr: 'Align', en: 'Align' },
-  tagline: { fr: 'Stratégie, Rocks et priorités de l’entreprise', en: 'Company strategy, Rocks and priorities' },
+  tagline: { fr: 'Stratégie, objectifs trimestriels et priorités de l’entreprise', en: 'Company strategy, quarterly goals and priorities' },
   icon: Target,
   accent: '#7c3aed',
   entryPermission: 'align.access',
@@ -46,7 +46,7 @@ export const alignModule: ModuleDef = {
       key: 'align.access',
       label: { fr: 'Accéder (tout voir, mettre à jour ses priorités, écrire des notes et des suivis)', en: 'Access (see everything, update one’s priorities, write notes and follow-ups)' },
     },
-    { key: 'align.rocks.manage', label: { fr: 'Gérer les Rocks', en: 'Manage Rocks' } },
+    { key: 'align.rocks.manage', label: { fr: 'Gérer les objectifs trimestriels', en: 'Manage quarterly goals' } },
     { key: 'align.priorities.manage', label: { fr: 'Gérer et assigner toutes les priorités', en: 'Manage and assign all priorities' } },
     { key: 'align.strategy.manage', label: { fr: 'Modifier la stratégie (plan, Vision 4D, liste de vérification)', en: 'Edit the strategy (plan, 4D Vision, checklist)' } },
     { key: 'align.huddles.manage', label: { fr: 'Gérer les huddles', en: 'Manage huddles' } },
@@ -65,6 +65,6 @@ export const alignModule: ModuleDef = {
   settings: {
     permission: 'align.data',
     component: Settings,
-    summary: { fr: 'Importer les Rocks, priorités et huddles depuis l’outil KPI', en: 'Import Rocks, priorities and huddles from the KPI tool' },
+    summary: { fr: 'Importer les objectifs trimestriels, priorités et huddles depuis l’outil KPI', en: 'Import quarterly goals, priorities and huddles from the KPI tool' },
   },
 };

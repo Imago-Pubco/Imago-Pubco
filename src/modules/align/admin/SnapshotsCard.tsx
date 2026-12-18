@@ -72,7 +72,7 @@ export function SnapshotsCard({ snapshots, backup, busy, canTake, canRestore, on
 
       {!canRestore && (
         <p className="faint small" style={{ margin: 0 }}>
-          {t('La restauration est réservée aux personnes qui gèrent les Rocks, les priorités, les huddles et le plan.', 'Restoring is reserved to people who manage Rocks, priorities, huddles and the plan.')}
+          {t('La restauration est réservée aux personnes qui gèrent les objectifs trimestriels, les priorités, les huddles et le plan.', 'Restoring is reserved to people who manage quarterly goals, priorities, huddles and the plan.')}
         </p>
       )}
       <div className="row row-wrap">

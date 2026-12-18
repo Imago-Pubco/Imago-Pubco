@@ -1,5 +1,5 @@
 import { useMemo, useState, type KeyboardEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { CalendarClock, Pencil, Plus, Presentation, Trash2, UserRound, Users, Video } from 'lucide-react';
 import { useAuth } from '@/auth/AuthContext';
 import { useCollection } from '@/data/db';
@@ -23,6 +23,7 @@ export function Huddles() {
   const { rows: huddles, loading } = useCollection(alignHuddles);
   const { rows: allUsers } = useCollection(users);
   const [showInactive, setShowInactive] = useState(false);
+  const [params] = useSearchParams();
   // undefined = form closed, null = new huddle, otherwise the huddle being edited.
   const [editing, setEditing] = useState<AlignHuddle | null | undefined>(undefined);
 
@@ -60,12 +61,21 @@ export function Huddles() {
     }
   };
 
+  // The menu opens the huddle directly: the only active one, or else the only one the person belongs to. The list
+  // (to create or manage huddles) stays at ?liste=1, linked from the huddle page.
+  if (!loading && params.get('liste') !== '1') {
+    const active = huddles.filter((h) => h.active);
+    const mine = active.filter((h) => h.ownerId === user!.id || h.memberIds.includes(user!.id));
+    const pick = active.length === 1 ? active[0] : mine.length === 1 ? mine[0] : null;
+    if (pick) return <Navigate to={`/align/huddles/${pick.id}`} replace />;
+  }
+
   return (
     <Page>
       <PageHeader
         eyebrow="Align"
         title="Huddles"
-        subtitle={t('Réunions d’équipe qui font le suivi des Rocks et des priorités.', 'Team meetings that follow up on Rocks and priorities.')}
+        subtitle={t('Réunions d’équipe qui font le suivi des objectifs trimestriels et des priorités.', 'Team meetings that follow up on quarterly goals and priorities.')}
         actions={
           <>
             <label className="check">

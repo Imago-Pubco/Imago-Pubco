@@ -23,7 +23,7 @@ export function MyPriorities({
   return (
     <section className="card align-dash-card">
       <div className="card-head">
-        <h3 className="align-dash-h">{t('Mes priorités', 'My priorities')} <InfoTip what={t("Vos priorités non terminées, toutes périodes, la plus urgente en premier.", "Your priorities not completed yet, all periods, most urgent first.")} source={t("Align › Rocks (priorités qui vous sont assignées).", "Align › Rocks (priorities assigned to you).")} /></h3>
+        <h3 className="align-dash-h">{t('Mes priorités', 'My priorities')} <InfoTip what={t("Vos priorités non terminées, toutes périodes, la plus urgente en premier.", "Your priorities not completed yet, all periods, most urgent first.")} source={t("Align › Trimestre (priorités qui vous sont assignées).", "Align › Quarter (priorities assigned to you).")} /></h3>
         <span className="small muted">{items.length}</span>
       </div>
       {items.length === 0 ? (
@@ -45,7 +45,7 @@ export function MyPriorities({
                   <div className="row" style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
                     <div style={{ minWidth: 0 }}>
                       <div className="align-dash-title">{p.title}</div>
-                      <div className="small muted">{rock ? rock.title : t('Sans Rock', 'No Rock')}</div>
+                      <div className="small muted">{rock ? rock.title : t('Sans objectif trimestriel', 'No quarterly goal')}</div>
                     </div>
                     <HealthDot health={p.health} className="align-dash-dot" />
                   </div>

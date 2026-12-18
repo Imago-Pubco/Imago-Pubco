@@ -136,8 +136,8 @@ export function Hierarchy({
   return (
     <section className="card align-dash-card">
       <div className="card-head">
-        <h3 className="align-dash-h">{t('Plan hiérarchique', 'Hierarchical plan')} <InfoTip what={t("Comment tout s'aligne : axes stratégiques → initiatives de l'année → Rocks du trimestre → priorités des personnes.", "How it all lines up: key thrusts → one-year initiatives → the quarter's Rocks → people's priorities.")} source={t("Align › Stratégie (plan stratégique d'une page) et Align › Rocks.", "Align › Strategy (one-page strategic plan) and Align › Rocks.")} /></h3>
-        <span className="small muted">{t('Raison d’être → axes → Rocks → priorités', 'Purpose → thrusts → Rocks → priorities')}</span>
+        <h3 className="align-dash-h">{t('Plan hiérarchique', 'Hierarchical plan')} <InfoTip what={t("Comment tout s'aligne : axes stratégiques → initiatives de l'année → objectifs du trimestre → priorités des personnes.", "How it all lines up: key thrusts → one-year initiatives → the quarter's goals → people's priorities.")} source={t("Align › Stratégie (plan stratégique d'une page) et Align › Trimestre.", "Align › Strategy (one-page strategic plan) and Align › Quarter.")} /></h3>
+        <span className="small muted">{t('Raison d’être → axes → objectifs trimestriels → priorités', 'Purpose → thrusts → quarterly goals → priorities')}</span>
       </div>
       <div className="card-pad align-tree-wrap">
         <ul className="align-tree align-tree-root">
@@ -163,12 +163,12 @@ export function Hierarchy({
                       <span>{text}</span>
                     </>
                   }
-                  meta={<span className="small muted">{`${rows.length} Rock(s)`}</span>}
+                  meta={<span className="small muted">{`${rows.length} objectif(s) trimestriel(s)`}</span>}
                 >
                   {rows.length > 0 ? (
                     rows.map((r) => <RockNode key={r.rock.id} row={r} {...common} />)
                   ) : (
-                    <TreeNode label={<span className="small faint">{t('Aucun Rock rattaché à cet axe', 'No Rock linked to this thrust')}</span>} />
+                    <TreeNode label={<span className="small faint">{t('Aucun objectif trimestriel rattaché à cet axe', 'No quarterly goal linked to this thrust')}</span>} />
                   )}
                 </TreeNode>
               );
@@ -176,7 +176,7 @@ export function Hierarchy({
 
             {unattached.length > 0 && (
               <TreeNode
-                label={<span className="align-dash-title">{t('Rocks non rattachés à un axe', 'Rocks not linked to a thrust')}</span>}
+                label={<span className="align-dash-title">{t('Objectifs trimestriels non rattachés à un axe', 'Quarterly goals not linked to a thrust')}</span>}
                 meta={<span className="small muted">{unattached.length}</span>}
               >
                 {unattached.map((r) => (
@@ -187,7 +187,7 @@ export function Hierarchy({
 
             {model.unlinked.length > 0 && (
               <TreeNode
-                label={<span className="align-dash-title">{t('Priorités sans Rock', 'Priorities without a Rock')}</span>}
+                label={<span className="align-dash-title">{t('Priorités sans objectif trimestriel', 'Priorities without a quarterly goal')}</span>}
                 meta={<span className="small muted">{model.unlinked.length}</span>}
                 defaultOpen={false}
               >
@@ -201,8 +201,8 @@ export function Hierarchy({
 
         {model.rockRows.length === 0 && model.unlinked.length === 0 && (
           <div className="small muted" style={{ marginTop: 12 }}>
-            {t('Aucun Rock pour ce trimestre.', 'No Rocks for this quarter.')}{' '}
-            <Link to="/align/rocks">{t('Ajouter des Rocks', 'Add Rocks')}</Link>
+            {t('Aucun objectif trimestriel pour ce trimestre.', 'No quarterly goals for this quarter.')}{' '}
+            <Link to="/align/rocks">{t('Ajouter des objectifs trimestriels', 'Add quarterly goals')}</Link>
           </div>
         )}
       </div>

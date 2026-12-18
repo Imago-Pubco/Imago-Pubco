@@ -366,8 +366,8 @@ export const HELP_B: HelpTopic[] = [
       en: 'Import KPI tool data into Align, reload an archive, take or restore snapshots, or erase Align data.',
     },
     tips: [
-      { fr: '« Importer… » remplace les Rocks, priorités, notes et huddles actuels ; le plan et la liste de vérification sont conservés. Une sauvegarde est gardée. Tapez REMPLACER pour confirmer.', en: '“Importer…” replaces current Rocks, priorities, notes and huddles; the plan and checklist are kept. A backup is kept. Type REMPLACER to confirm.' },
-      { fr: 'Restaurer une archive ou un instantané, ou recharger l’archive, exige les cinq permissions Align (données, Rocks, priorités, huddles, stratégie).', en: 'Restoring an archive or snapshot, or reloading the archive, needs all five Align permissions (data, Rocks, priorities, huddles, strategy).' },
+      { fr: '« Importer… » remplace les objectifs trimestriels, priorités, notes et huddles actuels ; le plan et la liste de vérification sont conservés. Une sauvegarde est gardée. Tapez REMPLACER pour confirmer.', en: '“Importer…” replaces current quarterly goals, priorities, notes and huddles; the plan and checklist are kept. A backup is kept. Type REMPLACER to confirm.' },
+      { fr: 'Restaurer une archive ou un instantané, ou recharger l’archive, exige les cinq permissions Align (données, objectifs trimestriels, priorités, huddles, stratégie).', en: 'Restoring an archive or snapshot, or reloading the archive, needs all five Align permissions (data, quarterly goals, priorities, huddles, strategy).' },
       { fr: 'Trois emplacements d’instantanés ; « Écraser et prendre l’instantané » remplace le plus ancien.', en: 'Three snapshot slots; “Écraser et prendre l’instantané” replaces the oldest.' },
       { fr: '« Effacer toutes les données Align » exige de taper EFFACER ; les instantanés sont conservés.', en: '“Effacer toutes les données Align” requires typing EFFACER; snapshots are kept.' },
     ],
@@ -375,8 +375,8 @@ export const HELP_B: HelpTopic[] = [
       {
         q: { fr: 'Comment importer les données de l’outil KPI ?', en: 'How do I import data from the KPI tool?' },
         a: {
-          fr: 'Cliquez « Importer… », tapez REMPLACER, puis « Remplacer ». Le serveur exige aussi les droits Rocks, priorités, huddles et KPI.',
-          en: 'Click “Importer…”, type REMPLACER, then “Remplacer”. The server also requires the Rocks, priorities, huddles and KPI rights.',
+          fr: 'Cliquez « Importer… », tapez REMPLACER, puis « Remplacer ». Le serveur exige aussi les droits objectifs trimestriels, priorités, huddles et KPI.',
+          en: 'Click “Importer…”, type REMPLACER, then “Remplacer”. The server also requires the quarterly goals, priorities, huddles and KPI rights.',
         },
       },
     ],
@@ -391,12 +391,12 @@ export const HELP_B: HelpTopic[] = [
     permission: 'align.access',
     title: { fr: 'Tableau de bord Align', en: 'Align dashboard' },
     summary: {
-      fr: 'Vue d’ensemble du trimestre : progression des Rocks et état des priorités de l’entreprise. Chaque tuile ouvre le détail. La page est en lecture seule.',
-      en: 'Quarter overview: Rock progress and the state of company priorities. Each tile opens its detail. The page is read-only.',
+      fr: 'Vue d’ensemble du trimestre : progression des objectifs trimestriels et état des priorités de l’entreprise. Chaque tuile ouvre le détail. La page est en lecture seule.',
+      en: 'Quarter overview: Quarterly goal progress and the state of company priorities. Each tile opens its detail. The page is read-only.',
     },
     tips: [
       { fr: 'Les flèches changent de trimestre ; « Trimestre actuel » revient au trimestre en cours.', en: 'The arrows change the quarter; “Trimestre actuel” goes back to the current quarter.' },
-      { fr: 'Tuiles : « Progression des Rocks », « Priorités terminées », « Priorités bloquées », « Priorités en retard », « Mes priorités ».', en: 'Tiles: “Progression des Rocks”, “Priorités terminées”, “Priorités bloquées”, “Priorités en retard”, “Mes priorités”.' },
+      { fr: 'Tuiles : « Progression des objectifs trimestriels », « Priorités terminées », « Priorités bloquées », « Priorités en retard », « Mes priorités ».', en: 'Tiles: “Progression des objectifs trimestriels”, “Priorités terminées”, “Priorités bloquées”, “Priorités en retard”, “Mes priorités”.' },
       { fr: 'Une priorité est « terminée » à 100 %.', en: 'A priority is “terminée” at 100%.' },
     ],
     howTo: [
@@ -422,7 +422,7 @@ export const HELP_B: HelpTopic[] = [
       { fr: 'Le plan peut être imprimé par tous (« Imprimer »).', en: 'Anyone can print the plan (“Imprimer”).' },
       { fr: 'Les dates des cibles, objectifs et thème du trimestre doivent être au format AAAA-MM-JJ ; sinon l’enregistrement est refusé.', en: 'Dates for targets, objectives and the quarter theme must be in YYYY-MM-DD format, otherwise saving is refused.' },
       { fr: 'La liste de vérification propose « Charger la liste Align (40 points) » seulement si elle est vide.', en: 'The checklist offers “Charger la liste Align (40 points)” only when it is empty.' },
-      { fr: 'Les Rocks et initiatives affichés dans la Vision 4D sont en lecture seule.', en: 'Rocks and initiatives shown in the Vision 4D tab are read-only.' },
+      { fr: 'Les objectifs trimestriels et initiatives affichés dans la Vision 4D sont en lecture seule.', en: 'Quarterly goals and initiatives shown in the Vision 4D tab are read-only.' },
     ],
     howTo: [
       {
@@ -453,15 +453,15 @@ export const HELP_B: HelpTopic[] = [
       en: 'The year’s big priorities (the Strategy “Key initiatives”), each with a drop-down of its quarterly priorities, each with a drop-down of its weekly priorities (the plan d’action items).',
     },
     tips: [
-      { fr: 'Une priorité trimestrielle est reliée à une grande priorité annuelle par son Rock : « Initiative clé liée » dans la fiche du Rock (Align › Trimestre).', en: 'A quarterly priority is linked to a big annual priority through its Rock: “Linked key initiative” on the Rock (Align › Quarter).' },
+      { fr: 'Une priorité trimestrielle est reliée à une grande priorité annuelle par son objectif trimestriel : « Initiative clé liée » dans la fiche de l’objectif trimestriel (Align › Trimestre).', en: 'A quarterly priority is linked to a big annual priority through its quarterly goal: “Linked key initiative” on the quarterly goal (Align › Quarter).' },
       { fr: 'Les flèches à côté de l’année affichent une autre année. Les priorités non reliées sont regroupées à la fin.', en: 'The arrows next to the year show another year. Unlinked priorities are grouped at the end.' },
     ],
     howTo: [
       {
         q: { fr: 'Comment relier une priorité trimestrielle à une grande priorité annuelle ?', en: 'How do I link a quarterly priority to a big annual priority?' },
         a: {
-          fr: 'Dans Align › Trimestre, ouvrez le Rock de la priorité, « Modifier », choisissez « Initiative clé liée », puis « Enregistrer ». Toutes les priorités de ce Rock apparaissent alors sous cette grande priorité dans Annuel.',
-          en: 'In Align › Quarter, open the priority’s Rock, “Modifier”, choose “Initiative clé liée”, then “Enregistrer”. All the Rock’s priorities then show under that big priority in Annual.',
+          fr: 'Dans Align › Trimestre, ouvrez l’objectif trimestriel de la priorité, « Modifier », choisissez « Initiative clé liée », puis « Enregistrer ». Toutes les priorités de cet objectif trimestriel apparaissent alors sous cette grande priorité dans Annuel.',
+          en: 'In Align › Quarter, open the priority’s quarterly goal, “Modifier”, choose “Initiative clé liée”, then “Enregistrer”. All the quarterly goal’s priorities then show under that big priority in Annual.',
         },
       },
     ],
@@ -472,23 +472,23 @@ export const HELP_B: HelpTopic[] = [
     module: 'align',
     path: '/align/rocks',
     permission: 'align.access',
-    title: { fr: 'Trimestre (Rocks)', en: 'Quarter (Rocks)' },
+    title: { fr: 'Trimestre (objectifs trimestriels)', en: 'Quarter (quarterly goals)' },
     summary: {
-      fr: 'Liste des Rocks (objectifs trimestriels de l’entreprise) avec leur progression, filtrables par « Mes Rocks » et par trimestre.',
-      en: 'List of Rocks (quarterly company goals) with their progress, filterable by “Mes Rocks” and by quarter.',
+      fr: 'Liste des objectifs trimestriels (objectifs trimestriels de l’entreprise) avec leur progression, filtrables par « Mes objectifs trimestriels » et par trimestre.',
+      en: 'List of quarterly goals (quarterly company goals) with their progress, filterable by “Mes objectifs trimestriels” and by quarter.',
     },
     tips: [
-      { fr: 'La progression d’un Rock = priorités terminées ÷ priorités non archivées rattachées à ce Rock.', en: 'A Rock’s progress = finished priorities ÷ non-archived priorities linked to it.' },
-      { fr: '« + Rock » exige la permission « Gérer les Rocks ».', en: '“+ Rock” requires “Manage Rocks”.' },
-      { fr: 'La carte « Priorités non rattachées » liste les priorités sans Rock. « Rattacher à un Rock » exige « Gérer et assigner toutes les priorités ».', en: 'The “Priorités non rattachées” card lists priorities with no Rock. “Rattacher à un Rock” requires “Manage and assign all priorities”.' },
-      { fr: '« Afficher les archivés » montre les Rocks archivés.', en: '“Afficher les archivés” shows archived Rocks.' },
+      { fr: 'La progression d’un objectif trimestriel = priorités terminées ÷ priorités non archivées rattachées à cet objectif trimestriel.', en: 'A quarterly goal’s progress = finished priorities ÷ non-archived priorities linked to it.' },
+      { fr: '« + Objectif trimestriel » exige la permission « Gérer les objectifs trimestriels ».', en: '“+ Objectif trimestriel” requires “Manage objectifs trimestriels”.' },
+      { fr: 'La carte « Priorités non rattachées » liste les priorités sans objectif trimestriel. « Rattacher à un objectif trimestriel » exige « Gérer et assigner toutes les priorités ».', en: 'The “Priorités non rattachées” card lists priorities with no quarterly goal. “Rattacher à un objectif trimestriel” requires “Manage and assign all priorities”.' },
+      { fr: '« Afficher les archivés » montre les objectifs trimestriels archivés.', en: '“Afficher les archivés” shows archived quarterly goals.' },
     ],
     howTo: [
       {
-        q: { fr: 'Comment créer un Rock ?', en: 'How do I create a Rock?' },
+        q: { fr: 'Comment créer un objectif trimestriel ?', en: 'How do I create a quarterly goal?' },
         a: {
-          fr: 'Cliquez « + Rock ». Saisissez « Titre » (obligatoire), « Description », « Responsable » (par défaut vous), « Trimestre », éventuellement « Priorité stratégique liée » et « Initiative clé liée », puis « Enregistrer ».',
-          en: 'Click “+ Rock”. Enter “Titre” (required), “Description”, “Responsable” (defaults to you), “Trimestre”, optionally “Priorité stratégique liée” and “Initiative clé liée”, then “Enregistrer”.',
+          fr: 'Cliquez « + Objectif trimestriel ». Saisissez « Titre » (obligatoire), « Description », « Responsable » (par défaut vous), « Trimestre », éventuellement « Priorité stratégique liée » et « Initiative clé liée », puis « Enregistrer ».',
+          en: 'Click “+ Objectif trimestriel”. Enter “Titre” (required), “Description”, “Responsable” (defaults to you), “Trimestre”, optionally “Priorité stratégique liée” and “Initiative clé liée”, then “Enregistrer”.',
         },
       },
     ],
@@ -499,20 +499,20 @@ export const HELP_B: HelpTopic[] = [
     module: 'align',
     path: '/align/rocks/:id',
     permission: 'align.access',
-    title: { fr: 'Détail du Rock', en: 'Rock detail' },
+    title: { fr: 'Détail de l’objectif trimestriel', en: 'Quarterly goal detail' },
     summary: {
-      fr: 'Un Rock et la liste de ses priorités : modifier, archiver, supprimer le Rock, et ajouter ou suivre les priorités.',
-      en: 'One Rock and its priorities: edit, archive or delete the Rock, and add or follow priorities.',
+      fr: 'Un objectif trimestriel et la liste de ses priorités : modifier, archiver, supprimer l’objectif trimestriel, et ajouter ou suivre les priorités.',
+      en: 'One quarterly goal and its priorities: edit, archive or delete the quarterly goal, and add or follow priorities.',
     },
     tips: [
-      { fr: '« Modifier », « Archiver » / « Réactiver » et « Supprimer » exigent « Gérer les Rocks ». Archiver ne demande pas de confirmation.', en: '“Modifier”, “Archiver” / “Réactiver” and “Supprimer” require “Manage Rocks”. Archiving asks for no confirmation.' },
-      { fr: 'Supprimer un Rock conserve ses priorités, qui ne sont plus rattachées à un Rock.', en: 'Deleting a Rock keeps its priorities, which are no longer attached to a Rock.' },
+      { fr: '« Modifier », « Archiver » / « Réactiver » et « Supprimer » exigent « Gérer les objectifs trimestriels ». Archiver ne demande pas de confirmation.', en: '“Modifier”, “Archiver” / “Réactiver” and “Supprimer” require “Manage objectifs trimestriels”. Archiving asks for no confirmation.' },
+      { fr: 'Supprimer un objectif trimestriel conserve ses priorités, qui ne sont plus rattachées à un objectif trimestriel.', en: 'Deleting a quarterly goal keeps its priorities, which are no longer attached to a quarterly goal.' },
       { fr: 'Le responsable d’une priorité ne modifie que Statut, Santé, Avancement (%) et le blocage. Les gestionnaires modifient tous les champs ; les autres voient une lecture seule.', en: 'A priority’s owner only changes Statut, Santé, Avancement (%) and the blocker. Managers edit every field; others see read-only.' },
       { fr: '« Ajouter un suivi » est ouvert à tous.', en: '“Ajouter un suivi” is open to everyone.' },
     ],
     howTo: [
       {
-        q: { fr: 'Comment ajouter une priorité à un Rock ?', en: 'How do I add a priority to a Rock?' },
+        q: { fr: 'Comment ajouter une priorité à un objectif trimestriel ?', en: 'How do I add a priority to a quarterly goal?' },
         a: {
           fr: 'Cliquez « Priorité » (permission « Gérer et assigner toutes les priorités »). Saisissez « Titre », « Responsable », « Échéance », puis « Ajouter ».',
           en: 'Click “Priorité” (permission “Manage and assign all priorities”). Enter “Titre”, “Responsable”, “Échéance”, then “Ajouter”.',
@@ -532,6 +532,7 @@ export const HELP_B: HelpTopic[] = [
       en: 'List of huddles (recurring team meetings): open this week’s meeting or edit the setup (frequency, members, video link).',
     },
     tips: [
+      { fr: 'Le menu « Huddles » ouvre directement le huddle quand il n’y en a qu’un actif (ou un seul dont vous êtes membre). « Tous les huddles », dans le huddle, montre la liste pour en créer ou en gérer (permission « Gérer les huddles »).', en: 'The “Huddles” menu opens the huddle directly when there is only one active (or only one you belong to). “Tous les huddles”, in the huddle, shows the list to create or manage them (“Manage huddles” right).' },
       { fr: 'Créer un huddle (« Huddle ») exige « Gérer les huddles ».', en: 'Creating a huddle (“Huddle”) requires “Manage huddles”.' },
       { fr: 'Les icônes Modifier et Supprimer apparaissent aux gestionnaires et au responsable du huddle.', en: 'The Modifier and Supprimer icons show to managers and the huddle owner.' },
       { fr: 'Le lien de visioconférence doit commencer par http:// ou https://.', en: 'The video link must start with http:// or https://.' },
@@ -555,8 +556,8 @@ export const HELP_B: HelpTopic[] = [
     permission: 'align.access',
     title: { fr: 'Réunion huddle', en: 'Huddle meeting' },
     summary: {
-      fr: 'La réunion d’un huddle pour une semaine : ordre du jour, Rocks, plan d’action de la semaine et points de chaque membre.',
-      en: 'A huddle meeting for one week: agenda, Rocks, the week’s action plan and each member’s points.',
+      fr: 'La réunion d’un huddle pour une semaine : ordre du jour, objectifs trimestriels, plan d’action de la semaine et points de chaque membre.',
+      en: 'A huddle meeting for one week: agenda, quarterly goals, the week’s action plan and each member’s points.',
     },
     tips: [
       { fr: 'L’ordre du jour est propre à chaque semaine. Sinon, le dernier ordre du jour est repris.', en: 'The agenda is kept per week. Otherwise the last agenda is carried over.' },
@@ -568,8 +569,8 @@ export const HELP_B: HelpTopic[] = [
       {
         q: { fr: 'Comment ajouter une action à la semaine ?', en: 'How do I add an action for the week?' },
         a: {
-          fr: 'Dans « Plan d’action de la semaine », saisissez dans « Nouvelle action… », choisissez « Assigné à », « Hebdo » ou « Rock » et la priorité trimestrielle que l’action fait avancer, puis validez avec le bouton d’ajout. Sans priorité, l’action va dans le « Parking lot » (non prioritaire). Les actions sont regroupées sous chaque priorité, avec sa date ultime ; glissez une action d’un groupe à l’autre pour changer sa priorité.',
-          en: 'In “Plan d’action de la semaine”, type in “Nouvelle action…”, choose “Assigné à”, “Hebdo” or “Rock” and the quarterly priority the action moves forward, then use the add button. Without a priority, the action goes to the “Parking lot” (not a priority). Actions are grouped under each priority, with its deadline; drag an action from one group to another to change its priority.',
+          fr: 'Dans « Plan d’action de la semaine », saisissez dans « Nouvelle action… », choisissez « Assigné à », « Hebdo » ou « Objectif trimestriel » et la priorité trimestrielle que l’action fait avancer, puis validez avec le bouton d’ajout. Sans priorité, l’action va dans le « Parking lot » (non prioritaire). Les actions sont regroupées sous chaque priorité, avec sa date ultime ; glissez une action d’un groupe à l’autre pour changer sa priorité.',
+          en: 'In “Plan d’action de la semaine”, type in “Nouvelle action…”, choose “Assigné à”, “Hebdo” or “Objectif trimestriel” and the quarterly priority the action moves forward, then use the add button. Without a priority, the action goes to the “Parking lot” (not a priority). Actions are grouped under each priority, with its deadline; drag an action from one group to another to change its priority.',
         },
       },
     ],
@@ -586,7 +587,7 @@ export const HELP_B: HelpTopic[] = [
       en: 'Each person’s actions for the week, in “Mes tâches” or “Toute l’équipe” view.',
     },
     tips: [
-      { fr: 'Filtres : « Toutes les actions », « Actions hebdo », « Actions Rock », « Masquer les terminées ».', en: 'Filters: “Toutes les actions”, “Actions hebdo”, “Actions Rock”, “Masquer les terminées”.' },
+      { fr: 'Filtres : « Toutes les actions », « Actions hebdo », « Actions objectif trimestriel », « Masquer les terminées ».', en: 'Filters: “Toutes les actions”, “Actions hebdo”, “Actions objectif trimestriel”, “Masquer les terminées”.' },
       { fr: 'Une action reportée une fois à une autre semaine est en jaune (« Reportée ×1 ») ; reportée deux fois ou plus, elle clignote en rouge. Une action non terminée depuis 14 jours est aussi en jaune, depuis 21 jours en rouge.', en: 'An action carried over once to another week is yellow (“Reportée ×1”); carried over twice or more, it flashes red. An action open for 14 days is also yellow, for 21 days red.' },
       { fr: '« Modifier » et « Supprimer » sont réservés au propriétaire, à son créateur et aux gestionnaires des priorités. La suppression demande confirmation.', en: '“Modifier” and “Supprimer” are reserved to the owner, its creator and priority managers. Deletion asks for confirmation.' },
       { fr: '« Ajouter pour… » (pour une autre personne) n’apparaît qu’aux gestionnaires des priorités.', en: '“Ajouter pour…” (for another person) only appears to priority managers.' },
@@ -595,8 +596,8 @@ export const HELP_B: HelpTopic[] = [
       {
         q: { fr: 'Comment ajouter une action ?', en: 'How do I add an action?' },
         a: {
-          fr: 'Saisissez dans « Nouvelle action… », choisissez « Assigné à » et « Hebdo » ou « Rock », puis validez avec le bouton d’ajout.',
-          en: 'Type in “Nouvelle action…”, choose “Assigné à” and “Hebdo” or “Rock”, then use the add button.',
+          fr: 'Saisissez dans « Nouvelle action… », choisissez « Assigné à » et « Hebdo » ou « Objectif trimestriel », puis validez avec le bouton d’ajout.',
+          en: 'Type in “Nouvelle action…”, choose “Assigné à” and “Hebdo” or “Objectif trimestriel”, then use the add button.',
         },
       },
     ],

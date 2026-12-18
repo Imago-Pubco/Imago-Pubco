@@ -11,7 +11,7 @@ export const sortTasks = (a: AlignTask, b: AlignTask) => a.order - b.order || a.
 
 export const TASK_KIND_LABEL: Record<TaskKind, L> = {
   weekly: { fr: 'Action hebdo', en: 'Weekly action' },
-  rock: { fr: 'Action Rock', en: 'Rock action' },
+  rock: { fr: 'Action objectif trimestriel', en: 'Quarterly goal action' },
 };
 
 /** The day an action started: its first creation day (kept across postponements), else when it was stored, else its week. */

@@ -2,7 +2,7 @@ import { counted } from '../tasks/taskLib';
 import { hasRichContent } from '@/components/richtext/sanitize';
 import { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ChevronDown, Compass, Settings, Users, Video } from 'lucide-react';
+import { ChevronDown, Compass, LayoutList, Settings, Users, Video } from 'lucide-react';
 import { useAuth } from '@/auth/AuthContext';
 import { useCollection } from '@/data/db';
 import { users } from '@/data/stores';
@@ -224,13 +224,18 @@ export function HuddleMeeting() {
                 <Settings size={16} /> {t('Paramètres', 'Settings')}
               </button>
             )}
+            {can('align.huddles.manage') && (
+              <Link className="btn btn-ghost" to="/align/huddles?liste=1" title={t('Créer ou gérer les huddles', 'Create or manage huddles')}>
+                <LayoutList size={16} /> {t('Tous les huddles', 'All huddles')}
+              </Link>
+            )}
           </>
         }
       />
 
       <div className="row row-wrap" style={{ gap: 10, marginBottom: 16 }}>
         <WeekPicker week={week} onChange={setWeek} />
-        <span className="badge" title={t('Trimestre des Rocks et priorités', 'Quarter of the Rocks and priorities')}>
+        <span className="badge" title={t('Trimestre des objectifs trimestriels et priorités', 'Quarter of the quarterly goals and priorities')}>
           {quarterLabel(quarter)}
         </span>
       </div>
@@ -238,10 +243,10 @@ export function HuddleMeeting() {
       <HuddleDescription huddle={huddle} week={week} weeks={allWeeks} canEdit={canSettings} />
 
       {/* Rocks overview (company-wide, for the quarter of the week) */}
-      <Collapsible id="huddle.rocks" info={{ what: t("Les Rocks (objectifs de l'entreprise) du trimestre et leur progression : priorités terminées ÷ priorités totales.", "The quarter's Rocks (company goals) and their progress: completed priorities ÷ total priorities."), source: t("Align › Rocks, trimestre de la semaine choisie.", "Align › Rocks, quarter of the selected week.") }} title={t('Rocks', 'Rocks')} icon={<Compass size={18} />} count={rockRows.length}>
+      <Collapsible id="huddle.rocks" info={{ what: t("Les objectifs trimestriels (objectifs de l'entreprise) du trimestre et leur progression : priorités terminées ÷ priorités totales.", "The quarter's goals (company goals) and their progress: completed priorities ÷ total priorities."), source: t("Align › Trimestre, trimestre de la semaine choisie.", "Align › Quarter, quarter of the selected week.") }} title={t('Objectifs trimestriels', 'Quarterly goals')} icon={<Compass size={18} />} count={rockRows.length}>
         {!rockRows.length ? (
-          <Empty icon={<Compass size={32} />} title={t('Aucun Rock pour ce trimestre', 'No Rock for this quarter')}>
-            <Link to="/align/rocks">{t('Voir les Rocks', 'View Rocks')}</Link>
+          <Empty icon={<Compass size={32} />} title={t('Aucun objectif trimestriel pour ce trimestre', 'No quarterly goal for this quarter')}>
+            <Link to="/align/rocks">{t('Voir les objectifs trimestriels', 'View quarterly goals')}</Link>
           </Empty>
         ) : (
           <ul className="align-rock-list">
@@ -276,7 +281,7 @@ export function HuddleMeeting() {
               <li className="align-rock-row">
                 <span className="row align-rock-head">
                   <PrioToggle open={shownRocks.includes('none')} count={prioritiesByRock.get('none')!.length} onClick={() => toggleRock('none')} />
-                  <strong>{t('Sans Rock', 'No Rock')}</strong>
+                  <strong>{t('Sans objectif trimestriel', 'No quarterly goal')}</strong>
                 </span>
                 {shownRocks.includes('none') && (
                   <RockPriorities huddleId={huddle.id} week={week} priorities={prioritiesByRock.get('none')!} prioById={prioById} userById={userById} userName={userName} />

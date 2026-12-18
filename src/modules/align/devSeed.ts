@@ -49,7 +49,7 @@ export async function ensureAlignSeeded(force = false) {
   ];
 
   const H: AlignHuddle[] = [
-    { id: 'hud_demo1', name: 'Huddle de direction', description: 'Revue hebdomadaire des Rocks et des priorités.', ownerId: 'u_admin', memberIds: ['u_admin', 'u_compta', 'u_prod'], cadence: 'weekly', dayOfWeek: 1, startTime: '08:30', endTime: '09:00', videoUrl: '', active: true, sourceId: null },
+    { id: 'hud_demo1', name: 'Huddle de direction', description: 'Revue hebdomadaire des objectifs trimestriels et des priorités.', ownerId: 'u_admin', memberIds: ['u_admin', 'u_compta', 'u_prod'], cadence: 'weekly', dayOfWeek: 1, startTime: '08:30', endTime: '09:00', videoUrl: '', active: true, sourceId: null },
   ];
 
   // Weekly layer: this week's and last week's action plans, check-ins and the huddle's description.

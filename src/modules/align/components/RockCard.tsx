@@ -69,8 +69,8 @@ export function RockUnlinkedCard({ count, onOpen }: { count: number; onOpen: () 
       </div>
       <p className="rock-card-desc small">
         {t(
-          'Priorités du trimestre qui ne sont liées à aucun Rock. Rattachez-les pour qu’elles comptent dans la progression.',
-          'Priorities of the quarter not linked to any Rock. Link them so they count toward progress.',
+          'Priorités du trimestre qui ne sont liées à aucun objectif trimestriel. Rattachez-les pour qu’elles comptent dans la progression.',
+          'Priorities of the quarter not linked to any quarterly goal. Link them so they count toward progress.',
         )}
       </p>
       <div className="row" style={{ justifyContent: 'space-between', marginTop: 'auto' }}>

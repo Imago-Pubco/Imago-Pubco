@@ -160,8 +160,8 @@ export function TaskList({ tasks: rows, rockById, priorityById, showOwner = fals
               )}
               {stale !== 'none' && <StaleBadge task={task} level={stale} />}
               {task.kind === 'rock' && (
-                <span className="align-chip is-rock" title={`Rock · ${rock?.title ?? ''}`}>
-                  <Mountain size={12} /> <span>{rock?.title ?? t('Rock introuvable', 'Rock not found')}</span>
+                <span className="align-chip is-rock" title={`Objectif trimestriel · ${rock?.title ?? ''}`}>
+                  <Mountain size={12} /> <span>{rock?.title ?? t('Objectif trimestriel introuvable', 'Quarterly goal not found')}</span>
                 </span>
               )}
               {priority && (
@@ -345,9 +345,9 @@ function TaskEditModal({
         </div>
         {kind === 'rock' && (
           <label className="field">
-            <span>Rock</span>
+            <span>{t('Objectif trimestriel', 'Quarterly goal')}</span>
             <select className="select" required value={rockId} onChange={(e) => setRockId(e.target.value)}>
-              <option value="">{t('Choisir un Rock…', 'Choose a Rock…')}</option>
+              <option value="">{t('Choisir un objectif trimestriel…', 'Choose a quarterly goal…')}</option>
               {rockOptions.map((r) => (
                 <option key={r.id} value={r.id}>
                   {r.title}

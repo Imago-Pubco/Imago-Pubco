@@ -108,7 +108,7 @@ export function HuddleTasks({
 
   return (
     <Collapsible
-      id="huddle.tasks" info={{ what: t("Les actions de la semaine (lundi au vendredi) des membres : actions hebdo et actions qui font avancer un Rock. Ajoutez-en une et assignez-la à un membre. Les actions non terminées des semaines passées sont dans la section repliable : glissez-les sur une personne ou reportez-les à cette semaine.", "The members' actions for the week (Monday to Friday): weekly actions and actions that move a Rock forward. Add one and assign it to a member. Unfinished actions of past weeks are in the collapsible section: drag them onto a person or move them to this week."), source: t("Align › Tâches hebdo (plans d'action de la semaine choisie).", "Align › Weekly tasks (action plans of the selected week).") }}
+      id="huddle.tasks" info={{ what: t("Les actions de la semaine (lundi au vendredi) des membres : actions hebdo et actions qui font avancer un objectif trimestriel. Ajoutez-en une et assignez-la à un membre. Les actions non terminées des semaines passées sont dans la section repliable : glissez-les sur une personne ou reportez-les à cette semaine.", "The members' actions for the week (Monday to Friday): weekly actions and actions that move a quarterly goal forward. Add one and assign it to a member. Unfinished actions of past weeks are in the collapsible section: drag them onto a person or move them to this week."), source: t("Align › Tâches hebdo (plans d'action de la semaine choisie).", "Align › Weekly tasks (action plans of the selected week).") }}
       title={t('Plan d’action de la semaine', 'Action plan for the week')}
       icon={<ListTodo size={18} />}
       count={openCount}

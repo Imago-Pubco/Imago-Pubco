@@ -130,7 +130,7 @@ export function PriorityRow({ priority: p, rockTitle, blockerTitle, blocked, ove
         </span>
       </div>
       <div className="align-prow-meta small muted">
-        {rockTitle ?? t('Sans Rock', 'No Rock')} ·{' '}
+        {rockTitle ?? t('Sans objectif trimestriel', 'No quarterly goal')} ·{' '}
         {can('align.priorities.manage') ? (
           <label className="align-prow-due">
             {t('Date ultime', 'Deadline')}

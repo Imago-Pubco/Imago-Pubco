@@ -68,18 +68,18 @@ export function ArchiveCard({ archive, canReplace, busy, onAsk }: ArchiveCardPro
       <ul className="small" style={{ margin: 0, paddingLeft: 18 }}>
         <li>{t('le plan stratégique complet', 'the full strategic plan')}</li>
         <li>{t(`la liste de vérification, ${archive.checklist} points`, `the checklist, ${archive.checklist} points`)}</li>
-        <li>{t(`${archive.rocks} Rocks du trimestre`, `${archive.rocks} Rocks of the quarter`)}</li>
+        <li>{t(`${archive.rocks} objectifs du trimestre`, `${archive.rocks} quarterly goals`)}</li>
       </ul>
 
       <div className="stack" style={{ gap: 6 }}>
         {box('strategy', t('Plan stratégique (remplace le plan actuel)', 'Strategic plan (replaces the current plan)'))}
         {box('checklist', t('Liste de vérification (remplace la liste actuelle)', 'Checklist (replaces the current list)'))}
-        {box('rocks', t('Rocks du trimestre (ajoute seulement ceux qui manquent)', 'Rocks of the quarter (adds only the missing ones)'))}
+        {box('rocks', t('Objectifs du trimestre (ajoute seulement ceux qui manquent)', 'Quarterly goals (adds only the missing ones)'))}
       </div>
 
       {!canReplace && (
         <p className="faint small" style={{ margin: 0 }}>
-          {t('Réservé aux personnes qui gèrent les Rocks, les priorités, les huddles et le plan.', 'Reserved to people who manage Rocks, priorities, huddles and the plan.')}
+          {t('Réservé aux personnes qui gèrent les objectifs trimestriels, les priorités, les huddles et le plan.', 'Reserved to people who manage quarterly goals, priorities, huddles and the plan.')}
         </p>
       )}
       <div>
@@ -107,13 +107,13 @@ export function DangerCard({ disabled, canReplace, onOpen }: DangerCardProps) {
       </div>
       <p className="muted" style={{ margin: 0 }}>
         {t(
-          'Efface toutes les données Align de l’application (Rocks, priorités, notes et suivis, huddles, plan stratégique, liste de vérification). Les instantanés et la sauvegarde sont conservés.',
-          'Erases all Align data in the app (Rocks, priorities, notes and follow-ups, huddles, strategic plan, checklist). Snapshots and the backup are kept.',
+          'Efface toutes les données Align de l’application (objectifs trimestriels, priorités, notes et suivis, huddles, plan stratégique, liste de vérification). Les instantanés et la sauvegarde sont conservés.',
+          'Erases all Align data in the app (quarterly goals, priorities, notes and follow-ups, huddles, strategic plan, checklist). Snapshots and the backup are kept.',
         )}
       </p>
       {!canReplace && (
         <p className="faint small" style={{ margin: 0 }}>
-          {t('Réservé aux personnes qui gèrent les Rocks, les priorités, les huddles et le plan.', 'Reserved to people who manage Rocks, priorities, huddles and the plan.')}
+          {t('Réservé aux personnes qui gèrent les objectifs trimestriels, les priorités, les huddles et le plan.', 'Reserved to people who manage quarterly goals, priorities, huddles and the plan.')}
         </p>
       )}
       <div>

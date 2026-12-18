@@ -64,7 +64,7 @@ export function InitiativesPanel({ items, editing, quarter, stats, onChange }: P
             {item.quarter && <span className="badge badge-accent align-plan-badge">{quarterLabel(item.quarter)}</span>}
             <div className="align-init-stats small">
               <span>
-                {t('Rocks liés', 'Linked Rocks')} : {s?.rocks ?? 0}
+                {t('Objectifs trimestriels liés', 'Linked quarterly goals')} : {s?.rocks ?? 0}
               </span>
               <span>
                 {quarterLabel(quarter)} · {s?.priorities ?? 0} {t('priorités', 'priorities')}
