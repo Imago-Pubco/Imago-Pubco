@@ -1471,8 +1471,8 @@ textarea.qh-input { height: auto; padding: 8px 10px; resize: vertical; line-heig
 @media (max-width: 700px) { .opx-top, .opx-grid { grid-template-columns: 1fr; } .opx-side { border-left: 0; padding-left: 0; } }
 
 /* Operations list: one grid for the header and every line, so the columns line up (qty, waste, speed, crew, cost, margin, sell) */
-.ops-cols { display: grid; grid-template-columns: 20px minmax(150px, 1fr) 92px 68px 104px 84px 100px 76px 100px 34px 34px; align-items: center; column-gap: 8px; }
-.ops-cols.ro { grid-template-columns: minmax(150px, 1fr) 92px 68px 104px 84px 100px 76px 100px 34px 34px; }
+.ops-cols { display: grid; grid-template-columns: 20px minmax(130px, 1fr) 80px 56px 86px 66px 88px 58px 88px 30px 30px; align-items: center; column-gap: 6px; min-width: 700px; }
+.ops-cols.ro { grid-template-columns: minmax(130px, 1fr) 80px 56px 86px 66px 88px 58px 88px 30px 30px; }
 .ops-card .prod-row { padding-block: 10px; }
 .ops-card .ops-cols > .num, .ops-colhead > .num { text-align: center; justify-self: stretch; font-variant-numeric: tabular-nums; }
 .ops-card .ops-cols > .prod-open { justify-self: stretch; text-align: left; min-width: 0; }
@@ -1519,3 +1519,6 @@ textarea.qh-input { height: auto; padding: 8px 10px; resize: vertical; line-heig
 .comp-q { position: relative; display: block; }
 .comp-q .csh-reset { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); background: none; border: 0; padding: 0; cursor: pointer; font-size: 14px; line-height: 1; }
 .comp-q .input.csh-over { padding-right: 22px; }
+.prod-grid > .prod-card:nth-child(2) { grid-column: 1 / -1; }
+.prod-card .prod-body { overflow-x: auto; }
+.ops-cols .prod-open { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Box, Copy, FilePenLine, GripVertical, Handshake, Layers, Paperclip, Plus, SlidersHorizontal, Trash2, Truck, X } from 'lucide-react';
+import { Box, Copy, Factory, FilePenLine, GripVertical, Handshake, Layers, Paperclip, Plus, SlidersHorizontal, Trash2, Truck, X } from 'lucide-react';
 import { uid, useCollection } from '@/data/db';
 import { useI18n } from '@/i18n';
 import { Modal, useToast } from '@/components/ui';
@@ -1231,8 +1231,6 @@ export function ProductionPanels({ item, onChange, qty, editable }: { item: Esti
   const { t, fmtMoney } = useI18n();
   const comps = item.components ?? [];
   const ops = item.operations ?? [];
-  const subOps = ops.filter((o) => o.kind === 'external');
-  const inOps = ops.filter((o) => o.kind !== 'external');
   const packs = item.packaging ?? [];
   const shipping = item.shipping ?? { pickup: false, shipments: [] };
   const [editing, setEditing] = useState<{ c: ItemComponent; isNew: boolean } | null>(null);
@@ -1337,17 +1335,12 @@ export function ProductionPanels({ item, onChange, qty, editable }: { item: Esti
       </Card>
 
       <Card
-        icon={<Handshake size={16} />}
-        title={t('Sous-traitance', 'Subcontracting')}
-        total={fmtMoney(subOps.reduce((s, o) => s + opCost(o, qty), 0))}
+        icon={<Factory size={16} />}
+        title={t('Opérations globales', 'Global operations')}
+        total={fmtMoney(ops.reduce((s, o) => s + opCost(o, qty), 0))}
         action={add(() => setOpAsk((n) => n + 1))}
       >
-        <OperationsEditor value={ops} onChange={(operations) => onChange({ operations })} qty={qty} editable={editable} pickRequest={opAsk} hideAdd onlyKind="external" emptyText={t('Aucune sous-traitance.', 'No subcontracting.')} />
-        {inOps.length > 0 && (
-          <div className="prod-note">
-            {inOps.length} {t('opération(s) interne(s) du gabarit', 'internal operation(s) from the template')} · {fmtMoney(inOps.reduce((s, o) => s + opCost(o, qty), 0))} — {t('comptées dans le prix, visibles dans la grille de chiffrage', 'counted in the price, shown in the costing grid')}
-          </div>
-        )}
+        <OperationsEditor compact value={ops} onChange={(operations) => onChange({ operations })} qty={qty} editable={editable} pickRequest={opAsk} hideAdd emptyText={t('Aucune opération globale : découpage, collage, finition, sous-traitance…', 'No global operation: cutting, gluing, finishing, subcontracting…')} />
       </Card>
 
       <Card
