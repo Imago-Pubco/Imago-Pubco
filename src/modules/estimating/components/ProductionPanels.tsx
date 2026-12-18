@@ -1174,7 +1174,7 @@ export function ComponentModal({
 
 /* ---------------------------------------------------------------- the four cards */
 
-function Card({ icon, title, total, action, extra, children }: { icon: ReactNode; title: string; total: string; action?: ReactNode; extra?: ReactNode; children: ReactNode }) {
+function Card({ icon, title, total, action, extra, children }: { icon: ReactNode; title: string; total?: string; action?: ReactNode; extra?: ReactNode; children: ReactNode }) {
   return (
     <section className="card prod-card">
       <div className="card-head row">
@@ -1182,7 +1182,7 @@ function Card({ icon, title, total, action, extra, children }: { icon: ReactNode
         <strong className="prod-title">{title}</strong>
         <span className="spacer" />
         {extra}
-        <strong className="prod-total">{total}</strong>
+        {total !== undefined && <strong className="prod-total">{total}</strong>}
         {action}
       </div>
       <div className="prod-body">{children}</div>
@@ -1235,6 +1235,9 @@ export function ProductionPanels({ item, onChange, qty, editable }: { item: Esti
   const packs = item.packaging ?? [];
   const shipping = item.shipping ?? { pickup: false, shipments: [] };
   const [editing, setEditing] = useState<{ c: ItemComponent; isNew: boolean } | null>(null);
+  const { rows: mats } = useCollection(materials);
+  const { rows: presses } = useCollection(estPresses);
+  const compReorder = useReorder(comps, (components) => onChange({ components }), comps.map((c) => c.id), editable);
   const [destPick, setDestPick] = useState(false);
   const [shipEdit, setShipEdit] = useState<string | null>(null);
   /** Header "Ajouter" buttons ask the lists below to open their picker. */
@@ -1245,7 +1248,6 @@ export function ProductionPanels({ item, onChange, qty, editable }: { item: Esti
     ensureCatalogs().catch(() => {});
   }, []);
 
-  const compCost = (c: ItemComponent) => prepressTotals(c.prepress).cost + c.operations.reduce((s, o) => s + opCost(o, qty), 0) + c.packaging.reduce((s, p) => s + packCost(p, qty), 0);
   const setShipping = (p: Partial<typeof shipping>) => onChange({ shipping: { ...shipping, ...p } });
   const patchShipment = (id: string, p: Partial<ItemShipment>) => setShipping({ shipments: shipping.shipments.map((s) => (s.id === id ? { ...s, ...p } : s)) });
   const saveComponent = (c: ItemComponent) => {
@@ -1269,25 +1271,46 @@ export function ProductionPanels({ item, onChange, qty, editable }: { item: Esti
       <Card
         icon={<Layers size={16} />}
         title={t('Composantes', 'Components')}
-        total={fmtMoney(comps.reduce((s, c) => s + compCost(c), 0))}
         action={add(() => setEditing({ c: blankComponent(), isNew: true }))}
       >
         {comps.length === 0 && <div className="prod-empty">{t('Aucune composante : couvercle, base, livret, insertion…', 'No component: lid, base, booklet, insert…')}</div>}
-        {comps.map((c) => (
-          <div
-            key={c.id}
-            className="prod-row prod-lined clickable"
-            style={{ gridTemplateColumns: 'minmax(0,1fr) auto' }}
-            role="button"
-            tabIndex={0}
-            title={`${c.finished.h || c.finished.w ? `${c.finished.h} × ${c.finished.w} po · ` : ''}${c.printProcess === 'none' ? t('Sans impression', 'No print') : `${c.printProcess} ${c.inksFront}/${c.inksBack}`} · ${c.operations.length} ${t('op.', 'op.')} · ${c.packaging.length} ${t('emb.', 'pkg.')}`}
-            onClick={() => setEditing({ c, isNew: false })}
-            onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), setEditing({ c, isNew: false }))}
-          >
-            <span className="prod-name">{c.name}</span>
-            <strong className="num">{fmtMoney(compCost(c))}</strong>
+        {comps.length > 0 && (
+          <div className={`prod-row ops-colhead comp-cols ${editable ? '' : 'ro'}`} aria-hidden="true">
+            {editable && <span />}
+            <span />
+            <span>{t('Format fini (po)', 'Finished size (in)')}</span>
+            <span>{t('Matériau', 'Material')}</span>
+            <span>{t('Impression', 'Print')}</span>
+            <span className="num">{t('Ups', 'Ups')}</span>
+            <span className="num">{t('Opér.', 'Ops')}</span>
           </div>
-        ))}
+        )}
+        {comps.map((c) => {
+          const press = presses.find((p) => p.id === c.pressId);
+          const mat = mats.find((m) => m.id === c.materialId);
+          const dim = [c.finished.h, c.finished.w, c.finished.d].filter((n, i) => n > 0 || i < 2);
+          const size = c.finished.h || c.finished.w ? dim.map((n) => +n.toFixed(3)).join(' × ') : '—';
+          const print = c.printProcess === 'none' ? t('Sans impression', 'No print') : [press?.name ?? c.printProcess, `${c.inksFront}/${c.inksBack}`].join(' · ');
+          return (
+            <div
+              key={c.id}
+              {...compReorder.row(c.id)}
+              className={`prod-row prod-lined clickable comp-cols ${editable ? '' : 'ro'} ${compReorder.row(c.id).className}`}
+              role="button"
+              tabIndex={0}
+              onClick={() => setEditing({ c, isNew: false })}
+              onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget && (e.preventDefault(), setEditing({ c, isNew: false }))}
+            >
+              {compReorder.grip(c.id, t('Déplacer la composante (glisser, ou flèches haut/bas)', 'Move the component (drag, or up/down arrows)'))}
+              <span className="prod-name">{c.name}</span>
+              <span className="comp-cell">{size}</span>
+              <span className="comp-cell" title={mat?.name}>{mat?.name ?? '—'}</span>
+              <span className="comp-cell" title={print}>{print}</span>
+              <span className="num">{c.ups || '—'}</span>
+              <span className="num">{c.operations.length}</span>
+            </div>
+          );
+        })}
       </Card>
 
       <Card

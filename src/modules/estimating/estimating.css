@@ -1493,3 +1493,12 @@ textarea.qh-input { height: auto; padding: 8px 10px; resize: vertical; line-heig
 .opx-ro .csh-auto .input { width: 100%; text-align: center; }
 .opx-ro .csh-auto .input.csh-over { padding-right: 26px; }
 .opx-ro .csh-reset { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); background: none; border: 0; padding: 0; cursor: pointer; font-size: 14px; line-height: 1; }
+
+/* Components card: reorderable rows with the useful facts (no prices) */
+.comp-cols { display: grid; grid-template-columns: 20px minmax(120px, 1.2fr) minmax(100px, 1fr) minmax(110px, 1.2fr) minmax(110px, 1.2fr) 52px 52px; align-items: center; column-gap: 12px; }
+.comp-cols.ro { grid-template-columns: minmax(120px, 1.2fr) minmax(100px, 1fr) minmax(110px, 1.2fr) minmax(110px, 1.2fr) 52px 52px; }
+.comp-cols .comp-cell { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); }
+.comp-cols .num { text-align: center; }
+.comp-cols.ops-colhead { padding-block: 4px 8px !important; }
+.comp-cols.ops-colhead .num { justify-self: stretch; }
+.prod-grid > .prod-card:first-child { grid-column: 1 / -1; }
