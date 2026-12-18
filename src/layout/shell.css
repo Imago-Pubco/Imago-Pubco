@@ -271,7 +271,8 @@
   position: relative;
   flex: 1;
   min-height: 0;
-  overflow: hidden;
+  /* clip, not hidden: a hidden box can still be scrolled by the browser (focus), which shifts the page up. */
+  overflow: clip;
 }
 .scroll {
   height: 100%;
@@ -882,4 +883,56 @@
 }
 :root[data-theme='dark'] .pubco-logo-dark {
   display: block !important;
+}
+
+/* The page itself never scrolls while the application is shown (only its panes do), and the shell follows the visible height. */
+html:has(.shell),
+html:has(.shell) body {
+  overflow: hidden;
+}
+@supports (height: 100dvh) {
+  .shell,
+  .main {
+    height: 100dvh;
+  }
+}
+
+/* Right edge of the open sidebar: drag to adjust its width (double-click: standard width). */
+.side-resize {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 6px;
+  cursor: col-resize;
+  z-index: 3;
+  touch-action: none;
+}
+.side-resize::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: 2px;
+  background: transparent;
+  transition: background 0.15s;
+}
+.side-resize:hover::after,
+.side-resize:focus-visible::after,
+.shell.resizing .side-resize::after {
+  background: var(--accent);
+}
+.side-resize:focus-visible {
+  outline: none;
+}
+.shell.resizing {
+  transition: none;
+  cursor: col-resize;
+  user-select: none;
+}
+@media (max-width: 900px) {
+  .side-resize {
+    display: none;
+  }
 }

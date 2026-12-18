@@ -7,8 +7,8 @@ import type { L } from '@/i18n';
 
 /**
  * Pubco's standard menu, the same for everyone: Admin (Align, RH, Gestion O365), Ventes (CRM, Estimation), Studio
- * (Function Fox), Production (Achats, Projet, Expédition), Comptabilité, Base de données (temporaire), Développement
- * (Punch card, Test Dynamics), Archive temporaire. Support TI ('it') is not here: it is pinned at the bottom of the
+ * (Function Fox), Production (Achats, Projet, Expédition), Comptabilité, Base de données, Développement
+ * (Punch card, Test Dynamics), Archive. Support TI ('it') is not here: it is pinned at the bottom of the
  * sidebar, like "Tableau de bord" at the top.
  */
 export const DEFAULT_SECTIONS: { id: string; label: L | null; moduleIds: string[] }[] = [
@@ -17,9 +17,9 @@ export const DEFAULT_SECTIONS: { id: string; label: L | null; moduleIds: string[
   { id: 'studio', label: { fr: 'Studio', en: 'Studio' }, moduleIds: ['tools.pm'] },
   { id: 'production', label: { fr: 'Production', en: 'Production' }, moduleIds: ['purchasing', 'workorders', 'shipping'] },
   { id: 'accounting', label: { fr: 'Comptabilité', en: 'Accounting' }, moduleIds: ['accounting'] },
-  { id: 'database', label: { fr: 'Base de données (temporaire)', en: 'Database (temporary)' }, moduleIds: ['database'] },
+  { id: 'database', label: { fr: 'Base de données', en: 'Database' }, moduleIds: ['database'] },
   { id: 'dev', label: { fr: 'Développement', en: 'Development' }, moduleIds: ['punchcard', 'bctest'] },
-  { id: 'archive', label: { fr: 'Archive temporaire', en: 'Archive (temporary)' }, moduleIds: ['tools'] },
+  { id: 'archive', label: { fr: 'Archive', en: 'Archive' }, moduleIds: ['tools'] },
 ];
 
 /** Standard menu names, where they differ from the module's own name. */
@@ -33,4 +33,6 @@ export const RENAMED_SECTIONS: Record<string, string> = {
   admin: 'Outils administratifs',
   production: 'Outils de production',
   studio: 'Outils studio',
+  database: 'Base de données (temporaire)',
+  archive: 'Archive temporaire',
 };

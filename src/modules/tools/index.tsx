@@ -28,7 +28,7 @@ function ToolsRoutes() {
 }
 
 /**
- * KPI tool (sidebar section "Archive temporaire"): indicators, priorities, huddles, teams. Module id "tools" is kept for its data and rights.
+ * KPI tool (sidebar section "Archive"): indicators, priorities, huddles, teams. Module id "tools" is kept for its data and rights.
  * Function Fox (project management) lives under /tools/pm but is its own module (src/modules/tools/pm/index.tsx).
  */
 export const toolsModule: ModuleDef = {
@@ -44,7 +44,7 @@ export const toolsModule: ModuleDef = {
     { key: 'tools.kpi.access', label: { fr: 'Outils : utiliser l’outil KPI (indicateurs, priorités, huddles)', en: 'Tools: use the KPI tool (indicators, priorities, huddles)' } },
     { key: 'tools.kpi.data', label: { fr: 'Outils : gérer les données KPI (importer, instantanés, restaurer, tout effacer)', en: 'Tools: manage KPI data (import, snapshots, restore, erase all)' } },
   ],
-  // The module is the KPI tool itself (sidebar: Archive temporaire): its screens are listed directly.
+  // The module is the KPI tool itself (sidebar: Archive): its screens are listed directly.
   nav: [
     { path: 'kpi', label: { fr: 'Tableau de bord', en: 'Dashboard' }, icon: LayoutDashboard, permission: 'tools.kpi.access' },
     { path: 'kpi/indicators', label: { fr: 'Indicateurs', en: 'Indicators' }, icon: Target, permission: 'tools.kpi.access' },

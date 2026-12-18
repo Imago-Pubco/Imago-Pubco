@@ -3,8 +3,12 @@
  * (played once, then held on its last frame: the logo with the blue neons on), and the bilingual brand line at the
  * bottom. With "reduce motion" turned on in the system, the last frame is shown still. A custom logo or app name set in
  * Administration → Image de marque replaces the Pubco logo.
+ *
+ * Phones: iOS and Android only start a video by themselves when it is muted from the start, and React does not write the
+ * "muted" attribute (only the property), so the video is muted and started by hand. When the phone still refuses (iPhone
+ * Low Power Mode, data saver), the last frame is shown and the video starts at the first touch.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '@/i18n';
 import { BrandLogo } from '@/branding/BrandLogo';
 import { useBranding } from '@/branding/BrandingContext';
@@ -30,6 +34,26 @@ export function LoginBrandPanel() {
   const { branding } = useBranding();
   const { lang } = useI18n();
   const reduced = usePrefersReducedMotion();
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const [blocked, setBlocked] = useState(false);
+
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v || reduced) return;
+    v.muted = true;
+    v.defaultMuted = true;
+    v.setAttribute('muted', '');
+    v.setAttribute('playsinline', '');
+    v.setAttribute('webkit-playsinline', '');
+    let done = false;
+    const start = () => v.play().then(() => { done = true; setBlocked(false); }, () => setBlocked(true));
+    // Retry at the first touch or key press anywhere on the page (allowed even in Low Power Mode).
+    const retry = () => { if (!done) start(); };
+    start();
+    window.addEventListener('pointerdown', retry, { once: true });
+    window.addEventListener('keydown', retry, { once: true });
+    return () => { window.removeEventListener('pointerdown', retry); window.removeEventListener('keydown', retry); };
+  }, [reduced]);
   const pubco = !branding.logo && branding.appName.trim().toUpperCase() === 'PUBCO';
   const [main, alt] = lang === 'fr' ? [LINE.fr, LINE.en] : [LINE.en, LINE.fr];
 
@@ -47,7 +71,11 @@ export function LoginBrandPanel() {
       </div>
 
       <div className="login-film" aria-hidden="true">
-        {reduced ? <img src={introEnd} alt="" /> : <video src={introVideo} autoPlay muted playsInline preload="auto" />}
+        {reduced ? (
+          <img src={introEnd} alt="" />
+        ) : (
+          <video ref={videoRef} src={introVideo} autoPlay muted playsInline preload="auto" disablePictureInPicture poster={blocked ? introEnd : undefined} />
+        )}
       </div>
 
       <div className="login-tag">

@@ -910,13 +910,13 @@ export const HELP_B: HelpTopic[] = [
       en: 'KPI tool home: it shows the same dashboard as the KPI menu’s “Tableau de bord”.',
     },
     tips: [
-      { fr: 'La section du menu s’appelle « Archive temporaire » par défaut.', en: 'The menu section is called “Archive temporaire” by default.' },
+      { fr: 'La section du menu s’appelle « Archive » par défaut.', en: 'The menu section is called “Archive” by default.' },
       { fr: 'Le bouton « Visite guidée » des pages KPI lance une visite pas à pas.', en: 'The “Visite guidée” button on KPI pages starts a step-by-step tour.' },
     ],
     howTo: [
       {
         q: { fr: 'Où se trouve l’outil KPI ?', en: 'Where is the KPI tool?' },
-        a: { fr: 'Dans le menu latéral, section « Archive temporaire » (par défaut), puis KPI.', en: 'In the sidebar, under “Archive temporaire” (by default), then KPI.' },
+        a: { fr: 'Dans le menu latéral, section « Archive » (par défaut), puis KPI.', en: 'In the sidebar, under “Archive” (by default), then KPI.' },
       },
     ],
     keywords: ['kpi', 'outil kpi', 'tools', 'indicateurs', 'accueil', 'archive'],

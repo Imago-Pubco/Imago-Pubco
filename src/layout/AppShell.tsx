@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MouseEvent } from 'react';
+import { useEffect, useRef, useState, type MouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { NavLink, Route, Routes, useLocation, Navigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Home as HomeIcon, UserRound, PanelLeftClose, PanelLeftOpen, Moon, Sun, LogOut, Menu, ChevronDown } from 'lucide-react';
@@ -20,6 +20,12 @@ import { menuModules, pinnedBottomModules, resolveSections, saveMenuLayout, useM
 import { applyTheme, useTheme } from './theme';
 import './shell.css';
 
+/** Sidebar width (px): standard, and the range the drag handle allows. */
+const SIDE_DEFAULT = 248;
+const SIDE_MIN = 200;
+const SIDE_MAX = 380;
+const SIDE_KEY = 'imago:nav:width';
+const clampSide = (w: number) => Math.round(Math.min(SIDE_MAX, Math.max(SIDE_MIN, w)));
 const subPath = (m: ModuleDef, path: string) => `${m.path}${path ? '/' + path : ''}`;
 
 export function AppShell() {
@@ -33,6 +39,26 @@ export function AppShell() {
   const topNav = current?.chrome === 'topnav';
   const ModuleActions = current?.topbarActions;
   const collapsed = !!user?.prefs?.sidebarCollapsed;
+  // Width of the open sidebar, set by dragging its right edge (kept on this computer); double-click goes back to the standard width.
+  const [sideW, setSideW] = useState(() => clampSide(Number(localStorage.getItem(SIDE_KEY)) || SIDE_DEFAULT));
+  const [resizing, setResizing] = useState(false);
+  const setWidth = (w: number) => {
+    const v = clampSide(w);
+    setSideW(v);
+    localStorage.setItem(SIDE_KEY, String(v));
+  };
+  const startResize = (e: ReactPointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const el = e.currentTarget;
+    el.setPointerCapture(e.pointerId);
+    setResizing(true);
+    const left = el.parentElement?.getBoundingClientRect().left ?? 0;
+    const move = (ev: PointerEvent) => setWidth(ev.clientX - left);
+    const up = () => { setResizing(false); el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up); };
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
+  };
   const [mobileOpen, setMobileOpen] = useState(false);
   const { theme, toggle: toggleTheme } = useTheme();
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -98,6 +124,15 @@ export function AppShell() {
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: 0 });
   }, [moduleKey]);
+  // The application is one screen tall and only its own panes scroll. When a field takes the focus while something sticks
+  // out for a moment (a menu, a transition), the browser could scroll the whole page and leave a dark band at the bottom:
+  // put the page back at once.
+  useEffect(() => {
+    const back = () => { if (window.scrollY !== 0 || window.scrollX !== 0) window.scrollTo(0, 0); };
+    window.addEventListener('scroll', back, { passive: true });
+    back();
+    return () => window.removeEventListener('scroll', back);
+  }, []);
 
   const pageLabel = current && flatNav(current.nav)
     .reverse()
@@ -181,7 +216,7 @@ export function AppShell() {
 
   /* ---------- Standard layout: sidebar + top bar ---------- */
   return (
-    <div className={`shell ${collapsed ? 'collapsed' : ''} ${mobileOpen ? 'mobile-open' : ''}`} style={{ ['--accent' as string]: accent }}>
+    <div className={`shell ${collapsed ? 'collapsed' : ''} ${mobileOpen ? 'mobile-open' : ''} ${resizing ? 'resizing' : ''}`} style={{ ['--accent' as string]: accent, ['--sidebar-w' as string]: `${sideW}px` }}>
       <aside className="sidebar">
         <div className="sidebar-brand">
           <NavLink to="/" aria-label="Imago">
@@ -247,6 +282,25 @@ export function AppShell() {
         >
           {collapsed ? <PanelLeftOpen size={20} /> : <PanelLeftClose size={20} />}
         </button>
+        {!collapsed && (
+          <div
+            className="side-resize"
+            role="separator"
+            aria-orientation="vertical"
+            aria-label={t('Largeur du menu', 'Menu width')}
+            aria-valuemin={SIDE_MIN}
+            aria-valuemax={SIDE_MAX}
+            aria-valuenow={sideW}
+            tabIndex={0}
+            title={t('Glisser pour ajuster la largeur · double-clic : largeur standard', 'Drag to adjust the width · double-click: standard width')}
+            onPointerDown={startResize}
+            onDoubleClick={() => setWidth(SIDE_DEFAULT)}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); setWidth(sideW + (e.key === 'ArrowRight' ? 16 : -16)); }
+              if (e.key === 'Home') setWidth(SIDE_DEFAULT);
+            }}
+          />
+        )}
       </aside>
       <div className="sidebar-scrim" onClick={() => setMobileOpen(false)} />
 
