@@ -465,6 +465,23 @@ export interface ItemProduction {
 }
 
 /** One thing to build in an estimate (a box, a display…), with its own spec, quantities and price. */
+/** Texts of the customer proposal typed over the generated ones (absent = generated), and how the price is shown. */
+export interface ItemProposal {
+  intro?: string;
+  project?: string;
+  formats?: string;
+  paper?: string;
+  print?: string;
+  supplied?: string;
+  proof?: string;
+  operations?: string;
+  packaging?: string;
+  delivery?: string;
+  notes?: string;
+  /** Price column: per unit (default) or per 1 000. */
+  priceMode?: 'unit' | 'thousand';
+}
+
 export interface EstimateItem {
   id: string;
   /** Item number inside the estimate, e.g. S26-0004.1 (set when the estimate gets its number). */
@@ -493,6 +510,8 @@ export interface EstimateItem {
   shipping?: ItemShipping;
   /** Production template proposed for this item (see production.ts). */
   production?: ItemProduction;
+  /** Customer proposal texts typed over the generated ones. */
+  proposal?: ItemProposal;
 }
 
 export interface Estimate {

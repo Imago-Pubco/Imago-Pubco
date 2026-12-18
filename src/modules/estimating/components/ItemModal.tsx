@@ -5,11 +5,12 @@ import {
 import { API_MODE, uid, useCollection } from '@/data/db';
 import { useI18n, type L } from '@/i18n';
 import { Modal, useToast } from '@/components/ui';
-import { estItems, materials, projectTypes } from '../stores';
+import { estItems, estOperations, materials, projectTypes } from '../stores';
 import { FAMILY_LABEL, FINISHES, OPTIONS, PACKAGING_TYPES, PRINT_PROCESSES, STYLES, styleFamily } from '../catalog';
 import { ValidationBanner } from '../setup/SetupWizard';
 import { BoxPreview, EstStatusBadge, useEstSettings } from '../ui';
 import { compQty, itemPriceBreaks } from '../extras';
+import { ProposalTab } from './ProposalTab';
 import { ProductionPanels } from './ProductionPanels';
 import { MaterialPicker } from './MaterialPicker';
 import { DielinePanel } from './DielinePanel';
@@ -118,6 +119,7 @@ export function ItemModal({ est, item, isNew, editable, seeCosts, onSave, onClos
   const toast = useToast();
   const settings = useEstSettings();
   const { rows: mats } = useCollection(materials);
+  const { rows: opDefs } = useCollection(estOperations);
   const { rows: types } = useCollection(projectTypes);
   const [draft, setDraft] = useState<EstimateItem>(item);
   const [tab, setTab] = useState<TabId>('base');
@@ -740,55 +742,11 @@ export function ItemModal({ est, item, isNew, editable, seeCosts, onSave, onClos
     </fieldset>
   );
 
-  /** What the customer will read for this item: its name and text, the specifications, the components and the price per quantity (never costs or margins). */
+  /** What the customer reads for this item: generated texts you can type over, and the price per quantity (never costs or margins). */
   const proposalTab = (
     <fieldset disabled={!editable} className="stack est-fieldset">
       <Section id="i-proposal" title={t('Proposition client', 'Customer proposal')} icon={<Receipt size={16} />}>
-        <div className="stack" style={{ gap: 14 }}>
-          <p className="faint small" style={{ margin: 0 }}>{t('Aperçu de ce que le client verra pour cet item sur la soumission : aucun coût ni marge.', 'Preview of what the customer will see for this item on the quote: no costs or margins.')}</p>
-          <label className="stack" style={{ gap: 4 }}>
-            <span className="label">{t('Nom de l’item', 'Item name')}</span>
-            <input className="input" value={draft.name} onChange={(e) => set({ name: e.target.value })} />
-          </label>
-          <label className="stack" style={{ gap: 4 }}>
-            <span className="label">{t('Description additionnelle', 'Additional description')}</span>
-            <textarea className="textarea" rows={3} value={draft.description ?? ''} placeholder={t('Ce qui accompagne l’item sur la soumission…', 'What goes with the item on the quote…')} onChange={(e) => set({ description: e.target.value })} />
-          </label>
-          <dl className="est-facts prop-facts">
-            <dt>{t('Type', 'Type')}</dt>
-            <dd>{t(PACKAGING_TYPES.find((p) => p.key === spec.type)!.label)}</dd>
-            <dt>{t('Dimensions', 'Dimensions')}</dt>
-            <dd className="mono">{spec.lengthMm} × {spec.widthMm} × {spec.heightMm} mm</dd>
-            <dt>{t('Matériau', 'Material')}</dt>
-            <dd>{material ? `${material.name} ${material.caliper}` : '—'}</dd>
-            <dt>{t('Impression', 'Print')}</dt>
-            <dd>{spec.printProcess === 'none' ? t('Aucune', 'None') : `${t(PRINT_PROCESSES.find((p) => p.key === spec.printProcess)!.label)} ${spec.colorsOutside}/${spec.colorsInside}`}</dd>
-            {(draft.components ?? []).length > 0 && (
-              <>
-                <dt>{t('Composantes', 'Components')}</dt>
-                <dd>{(draft.components ?? []).map((c) => `${c.name || t('Composante', 'Component')}${(c.sets || 1) > 1 ? ` ×${c.sets}` : ''}${c.share !== undefined && c.share !== 1 ? ` (${fmtNum(compQty(c, chosen))})` : ''}`).join(' · ')}</dd>
-              </>
-            )}
-          </dl>
-          <table className="table prop-table">
-            <thead>
-              <tr>
-                <th className="num">{t('Quantité', 'Quantity')}</th>
-                <th className="num">{t('Prix unitaire', 'Unit price')}</th>
-                <th className="num">{t('Prix total', 'Total price')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {prices.map((p) => (
-                <tr key={p.quantity} style={p.quantity === chosen ? { fontWeight: 700 } : undefined}>
-                  <td className="num">{fmtNum(p.quantity)}</td>
-                  <td className="num">{fmtMoney(p.unitPrice)}</td>
-                  <td className="num">{fmtMoney(p.price)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <ProposalTab item={draft} qty={chosen} mats={mats} defs={opDefs} prices={prices} editable={editable} onChange={set} onCosts={() => setTab('price')} />
       </Section>
     </fieldset>
   );
