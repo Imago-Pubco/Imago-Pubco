@@ -68,7 +68,7 @@ export function HuddleDescription({ huddle, week, weeks, canEdit }: { huddle: Al
 
   return (
     <Collapsible
-      id="huddle.description" info={{ what: t("L’ordre du jour du huddle pour la semaine choisie. Chaque semaine peut avoir le sien ; sinon le dernier ordre du jour écrit est repris.", "The huddle's agenda for the selected week. Each week can have its own; otherwise the last one written is carried over."), source: t("ordres du jour hebdomadaires du huddle (écrites par l'animateur ou un gestionnaire des huddles).", "the huddle's weekly agendas (written by the host or a huddle manager).") }}
+      id="huddle.description" info={{ what: t("L’ordre du jour de l’hebdo pour la semaine choisie. Chaque semaine peut avoir le sien ; sinon le dernier ordre du jour écrit est repris.", "The weekly meeting's agenda for the selected week. Each week can have its own; otherwise the last one written is carried over."), source: t("ordres du jour hebdomadaires de l’hebdo (écrites par l'animateur ou un gestionnaire des hebdos).", "the weekly meeting's weekly agendas (written by the host or a weekly meeting manager).") }}
       title={t('Ordre du jour', 'Agenda')}
       icon={<FileText size={18} />}
       actions={

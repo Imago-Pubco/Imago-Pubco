@@ -87,7 +87,7 @@ export function Dashboard() {
           <Kpi
             label={t('Progression des objectifs trimestriels', 'Quarterly goals progress')}
             value={`${k.rockAvg}%`}
-            hint={t(`${k.rocksDone} / ${k.rocksTotal} objectifs trimestriels terminés`, `${k.rocksDone} / ${k.rocksTotal} objectifs trimestriels completed`)}
+            hint={t(`${k.rocksDone} / ${k.rocksTotal} objectifs trimestriels terminés`, `${k.rocksDone} / ${k.rocksTotal} quarterly goals completed`)}
             tone="accent"
           />
         </HoverList>

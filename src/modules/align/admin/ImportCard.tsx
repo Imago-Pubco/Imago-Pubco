@@ -56,13 +56,13 @@ export function ImportCard() {
       </div>
       <p className="muted" style={{ margin: 0 }}>
         {t(
-          'Les priorités d’entreprise deviennent des objectifs trimestriels, leurs sous-priorités deviennent leurs priorités, les autres priorités sont importées sans objectif trimestriel (à rattacher), les tâches et notes hebdomadaires deviennent des suivis et des notes, et les huddles sont copiés. Le plan stratégique et la liste de vérification ne sont pas touchés.',
-          'Company priorities become quarterly goals, their sub-priorities become their priorities, other priorities are imported without a quarterly goal (to be linked), tasks and weekly notes become follow-ups and notes, and huddles are copied. The strategic plan and the checklist are not touched.',
+          'Les priorités d’entreprise deviennent des objectifs trimestriels, leurs sous-priorités deviennent leurs priorités, les autres priorités sont importées sans objectif trimestriel (à rattacher), les tâches et notes hebdomadaires deviennent des suivis et des notes, et les hebdos sont copiés. Le plan stratégique et la liste de vérification ne sont pas touchés.',
+          'Company priorities become quarterly goals, their sub-priorities become their priorities, other priorities are imported without a quarterly goal (to be linked), tasks and weekly notes become follow-ups and notes, and weekly meetings are copied. The strategic plan and the checklist are not touched.',
         )}
       </p>
       <div className="row row-wrap small">
         <span className="badge">{t(`Outil KPI : ${kpiRows.length} priorités`, `KPI tool: ${kpiRows.length} priorities`)}</span>
-        <span className="badge">{t(`Align : ${counts.rocks} objectifs trimestriels, ${counts.priorities} priorités, ${counts.notes} notes, ${counts.huddles} huddles`, `Align: ${counts.rocks} objectifs trimestriels, ${counts.priorities} priorities, ${counts.notes} notes, ${counts.huddles} huddles`)}</span>
+        <span className="badge">{t(`Align : ${counts.rocks} objectifs trimestriels, ${counts.priorities} priorités, ${counts.notes} notes, ${counts.huddles} hebdos`, `Align: ${counts.rocks} quarterly goals, ${counts.priorities} priorities, ${counts.notes} notes, ${counts.huddles} weekly meetings`)}</span>
       </div>
       <div>
         <button className="btn btn-primary" onClick={() => setConfirm(true)}>
@@ -95,8 +95,8 @@ export function ImportCard() {
         <div className="stack">
           <p style={{ margin: 0 }}>
             {t(
-              'Les objectifs trimestriels, priorités, notes et huddles actuels d’Align seront REMPLACÉS par ceux construits depuis l’outil KPI. Tapez REMPLACER pour confirmer.',
-              'Align’s current quarterly goals, priorities, notes and huddles will be REPLACED by those built from the KPI tool. Type REPLACE to confirm.',
+              'Les objectifs trimestriels, priorités, notes et hebdos actuels d’Align seront REMPLACÉS par ceux construits depuis l’outil KPI. Tapez REMPLACER pour confirmer.',
+              'Align’s current quarterly goals, priorities, notes and weekly meetings will be REPLACED by those built from the KPI tool. Type REPLACE to confirm.',
             )}
           </p>
           <input className="input" value={typed} onChange={(e) => setTyped(e.target.value)} autoFocus />

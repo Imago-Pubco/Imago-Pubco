@@ -121,7 +121,7 @@ export function HuddleForm({ huddle, people, onClose }: { huddle: AlignHuddle | 
         await alignHuddles.insert({ id: uid('hud_'), ...payload, sourceId: null });
         logAudit(user!.id, 'align.huddle.create', payload.name).catch(() => undefined);
       }
-      toast(t('Huddle enregistré', 'Huddle saved'));
+      toast(t('Hebdo enregistré', 'Weekly meeting saved'));
       onClose();
     } catch (err) {
       toast(errorText(err), 'err');
@@ -134,7 +134,7 @@ export function HuddleForm({ huddle, people, onClose }: { huddle: AlignHuddle | 
     <Modal
       open
       onClose={onClose}
-      title={huddle ? t('Paramètres du huddle', 'Huddle settings') : t('Nouveau huddle', 'New huddle')}
+      title={huddle ? t('Paramètres de l’hebdo', 'Weekly meeting settings') : t('Nouvel hebdo', 'New weekly meeting')}
       large
       footer={
         <>

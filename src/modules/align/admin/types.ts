@@ -64,12 +64,12 @@ export const ALIGN_COUNT_ITEMS: { key: string; label: L }[] = [
   { key: 'align.rocks', label: { fr: 'Objectifs trimestriels', en: 'Quarterly goals' } },
   { key: 'align.priorities', label: { fr: 'Priorités', en: 'Priorities' } },
   { key: 'align.notes', label: { fr: 'Notes et suivis', en: 'Notes and follow-ups' } },
-  { key: 'align.huddles', label: { fr: 'Huddles', en: 'Huddles' } },
+  { key: 'align.huddles', label: { fr: 'Hebdo', en: 'Weekly meeting' } },
   { key: 'align.strategy', label: { fr: 'Plan stratégique', en: 'Strategic plan' } },
   { key: 'align.checklist', label: { fr: 'Liste de vérification', en: 'Checklist' } },
   { key: 'align.tasks', label: { fr: 'Tâches hebdo', en: 'Weekly tasks' } },
   { key: 'align.checkins', label: { fr: 'Quoi de neuf', en: 'Check-ins' } },
-  { key: 'align.huddleWeeks', label: { fr: 'Descriptions de huddle par semaine', en: 'Weekly huddle descriptions' } },
+  { key: 'align.huddleWeeks', label: { fr: 'Descriptions d’hebdo par semaine', en: 'Weekly meeting descriptions' } },
 ];
 
 export const labelOfKey = (key: string): L => ALIGN_COUNT_ITEMS.find((i) => i.key === key)?.label ?? { fr: key, en: key };

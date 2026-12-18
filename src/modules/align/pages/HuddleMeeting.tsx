@@ -193,8 +193,8 @@ export function HuddleMeeting() {
     return (
       <Page>
         <div className="card">
-          <Empty icon={<Users size={36} />} title={t('Huddle introuvable', 'Huddle not found')}>
-            <Link to="/align/huddles">{t('Retour aux huddles', 'Back to huddles')}</Link>
+          <Empty icon={<Users size={36} />} title={t('Hebdo introuvable', 'Weekly meeting not found')}>
+            <Link to="/align/huddles">{t('Retour aux hebdos', 'Back to weekly meetings')}</Link>
           </Empty>
         </div>
       </Page>
@@ -205,11 +205,8 @@ export function HuddleMeeting() {
 
   return (
     <Page>
-      <div className="small" style={{ marginBottom: 6 }}>
-        <Link to="/align/huddles">‹ {t('Huddles', 'Huddles')}</Link>
-      </div>
       <PageHeader
-        eyebrow={t('Align · Huddle', 'Align · Huddle')}
+        eyebrow={t('Align · Hebdo', 'Align · Weekly meeting')}
         title={huddle.name}
         subtitle={schedule}
         actions={
@@ -225,8 +222,8 @@ export function HuddleMeeting() {
               </button>
             )}
             {can('align.huddles.manage') && (
-              <Link className="btn btn-ghost" to="/align/huddles?liste=1" title={t('Créer ou gérer les huddles', 'Create or manage huddles')}>
-                <LayoutList size={16} /> {t('Tous les huddles', 'All huddles')}
+              <Link className="btn btn-ghost" to="/align/huddles?liste=1" title={t('Créer ou gérer les hebdos', 'Create or manage weekly meetings')}>
+                <LayoutList size={16} /> {t('Tous les hebdos', 'All weekly meetings')}
               </Link>
             )}
           </>

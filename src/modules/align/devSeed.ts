@@ -22,7 +22,7 @@ export async function ensureAlignSeeded(force = false) {
     rock('rock_demo1', 'Déployer la revue hebdomadaire des marges et des écarts des projets terminés', 'Chaque projet terminé est revu la semaine suivante : marge réelle vs soumise, causes des écarts.', 'u_compta', 1, 0, 0),
     rock('rock_demo2', 'Atteindre 100 % de dossiers complets avant le démarrage des nouveaux projets', 'Aucun projet ne démarre sans dossier complet (devis signé, devis matières, échéancier).', 'u_admin', 2, 1, 1),
     rock('rock_demo3', 'Planifier 100 % des commandes à produire sur les quatre prochaines semaines', 'Planification commune Pubco–Montech, visible par tous.', 'u_prod', 3, 2, 1),
-    rock('rock_demo4', 'Rendre opérationnel le tableau de bord hebdomadaire de chaque département', 'Chaque département suit ses indicateurs dans Imago et les revoit en huddle.', 'u_admin', 4, 3, 4),
+    rock('rock_demo4', 'Rendre opérationnel le tableau de bord hebdomadaire de chaque département', 'Chaque département suit ses indicateurs dans Imago et les revoit en hebdo.', 'u_admin', 4, 3, 4),
   ];
 
   let n = 0;
@@ -49,7 +49,7 @@ export async function ensureAlignSeeded(force = false) {
   ];
 
   const H: AlignHuddle[] = [
-    { id: 'hud_demo1', name: 'Huddle de direction', description: 'Revue hebdomadaire des objectifs trimestriels et des priorités.', ownerId: 'u_admin', memberIds: ['u_admin', 'u_compta', 'u_prod'], cadence: 'weekly', dayOfWeek: 1, startTime: '08:30', endTime: '09:00', videoUrl: '', active: true, sourceId: null },
+    { id: 'hud_demo1', name: 'Hebdo de direction', description: 'Revue hebdomadaire des objectifs trimestriels et des priorités.', ownerId: 'u_admin', memberIds: ['u_admin', 'u_compta', 'u_prod'], cadence: 'weekly', dayOfWeek: 1, startTime: '08:30', endTime: '09:00', videoUrl: '', active: true, sourceId: null },
   ];
 
   // Weekly layer: this week's and last week's action plans, check-ins and the huddle's description.
@@ -70,12 +70,12 @@ export async function ensureAlignSeeded(force = false) {
     task('u_prod', wk, 'Former 2 chargés de projet à la liste de démarrage', 'rock_demo2', false, 'prio_demo5'),
     { ...task('u_prod', wk, 'Inventaire des panneaux en cour', null), since: daysAgo(24), postponed: 3 },
     task('u_admin', wk, 'Valider le gabarit de tableau de bord avec chaque département', 'rock_demo4'),
-    task('u_admin', wk, 'Ordre du jour du huddle de direction', null, true),
+    task('u_admin', wk, 'Ordre du jour de l’hebdo de direction', null, true),
   ];
   const C: Checkin[] = [
     { id: checkinId('u_compta', wk), userId: 'u_compta', weekStart: wk, whatsUp: 'Fin de mois en vue : la paie et les comptes à recevoir prennent du temps cette semaine.' },
     { id: checkinId('u_prod', wk), userId: 'u_prod', weekStart: wk, whatsUp: 'Deux gros projets en production; Montech confirme ses disponibilités mercredi.' },
-    { id: checkinId('u_compta', prev), userId: 'u_compta', weekStart: prev, whatsUp: 'Rapport de marge envoyé, à discuter en huddle.' },
+    { id: checkinId('u_compta', prev), userId: 'u_compta', weekStart: prev, whatsUp: 'Rapport de marge envoyé, à discuter en hebdo.' },
   ];
   const W: HuddleWeek[] = [
     { id: huddleWeekId('hud_demo1', prev), huddleId: 'hud_demo1', weekStart: prev, description: 'Focus : marges des projets terminés.' },

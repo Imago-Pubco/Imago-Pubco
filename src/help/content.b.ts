@@ -366,8 +366,8 @@ export const HELP_B: HelpTopic[] = [
       en: 'Import KPI tool data into Align, reload an archive, take or restore snapshots, or erase Align data.',
     },
     tips: [
-      { fr: '« Importer… » remplace les objectifs trimestriels, priorités, notes et huddles actuels ; le plan et la liste de vérification sont conservés. Une sauvegarde est gardée. Tapez REMPLACER pour confirmer.', en: '“Importer…” replaces current quarterly goals, priorities, notes and huddles; the plan and checklist are kept. A backup is kept. Type REMPLACER to confirm.' },
-      { fr: 'Restaurer une archive ou un instantané, ou recharger l’archive, exige les cinq permissions Align (données, objectifs trimestriels, priorités, huddles, stratégie).', en: 'Restoring an archive or snapshot, or reloading the archive, needs all five Align permissions (data, quarterly goals, priorities, huddles, strategy).' },
+      { fr: '« Importer… » remplace les objectifs trimestriels, priorités, notes et hebdos actuels ; le plan et la liste de vérification sont conservés. Une sauvegarde est gardée. Tapez REMPLACER pour confirmer.', en: '“Importer…” replaces current quarterly goals, priorities, notes and weekly meetings; the plan and checklist are kept. A backup is kept. Type REMPLACER to confirm.' },
+      { fr: 'Restaurer une archive ou un instantané, ou recharger l’archive, exige les cinq permissions Align (données, objectifs trimestriels, priorités, hebdos, stratégie).', en: 'Restoring an archive or snapshot, or reloading the archive, needs all five Align permissions (data, quarterly goals, priorities, weekly meetings, strategy).' },
       { fr: 'Trois emplacements d’instantanés ; « Écraser et prendre l’instantané » remplace le plus ancien.', en: 'Three snapshot slots; “Écraser et prendre l’instantané” replaces the oldest.' },
       { fr: '« Effacer toutes les données Align » exige de taper EFFACER ; les instantanés sont conservés.', en: '“Effacer toutes les données Align” requires typing EFFACER; snapshots are kept.' },
     ],
@@ -375,8 +375,8 @@ export const HELP_B: HelpTopic[] = [
       {
         q: { fr: 'Comment importer les données de l’outil KPI ?', en: 'How do I import data from the KPI tool?' },
         a: {
-          fr: 'Cliquez « Importer… », tapez REMPLACER, puis « Remplacer ». Le serveur exige aussi les droits objectifs trimestriels, priorités, huddles et KPI.',
-          en: 'Click “Importer…”, type REMPLACER, then “Remplacer”. The server also requires the quarterly goals, priorities, huddles and KPI rights.',
+          fr: 'Cliquez « Importer… », tapez REMPLACER, puis « Remplacer ». Le serveur exige aussi les droits objectifs trimestriels, priorités, hebdos et KPI.',
+          en: 'Click “Importer…”, type REMPLACER, then “Remplacer”. The server also requires the quarterly goals, priorities, weekly meetings and KPI rights.',
         },
       },
     ],
@@ -526,24 +526,24 @@ export const HELP_B: HelpTopic[] = [
     module: 'align',
     path: '/align/huddles',
     permission: 'align.access',
-    title: { fr: 'Huddles', en: 'Huddles' },
+    title: { fr: 'Hebdo', en: 'Weekly meeting' },
     summary: {
-      fr: 'Liste des huddles (réunions d’équipe récurrentes) : ouvrir la réunion de la semaine ou modifier le cadre (fréquence, membres, lien vidéo).',
-      en: 'List of huddles (recurring team meetings): open this week’s meeting or edit the setup (frequency, members, video link).',
+      fr: 'Liste des hebdos (réunions d’équipe récurrentes) : ouvrir la réunion de la semaine ou modifier le cadre (fréquence, membres, lien vidéo).',
+      en: 'List of weekly meetings (recurring team meetings): open this week’s meeting or edit the setup (frequency, members, video link).',
     },
     tips: [
-      { fr: 'Le menu « Huddles » ouvre directement le huddle quand il n’y en a qu’un actif (ou un seul dont vous êtes membre). « Tous les huddles », dans le huddle, montre la liste pour en créer ou en gérer (permission « Gérer les huddles »).', en: 'The “Huddles” menu opens the huddle directly when there is only one active (or only one you belong to). “Tous les huddles”, in the huddle, shows the list to create or manage them (“Manage huddles” right).' },
-      { fr: 'Créer un huddle (« Huddle ») exige « Gérer les huddles ».', en: 'Creating a huddle (“Huddle”) requires “Manage huddles”.' },
-      { fr: 'Les icônes Modifier et Supprimer apparaissent aux gestionnaires et au responsable du huddle.', en: 'The Modifier and Supprimer icons show to managers and the huddle owner.' },
+      { fr: 'Le menu « Hebdo » ouvre directement l’hebdo quand il n’y en a qu’un actif (ou un seul dont vous êtes membre). « Tous les hebdos », dans l’hebdo, montre la liste pour en créer ou en gérer (permission « Gérer les hebdos »).', en: 'The “Hebdo” menu opens the weekly meeting directly when there is only one active (or only one you belong to). “Tous les hebdos”, in the weekly meeting, shows the list to create or manage them (“Manage weekly meetings” right).' },
+      { fr: 'Créer un hebdo (« Hebdo ») exige « Gérer les hebdos ».', en: 'Creating a weekly meeting (“Weekly meeting”) requires “Manage weekly meetings”.' },
+      { fr: 'Les icônes Modifier et Supprimer apparaissent aux gestionnaires et au responsable de l’hebdo.', en: 'The Modifier and Supprimer icons show to managers and the weekly meeting owner.' },
       { fr: 'Le lien de visioconférence doit commencer par http:// ou https://.', en: 'The video link must start with http:// or https://.' },
-      { fr: '« Afficher les inactifs » montre les huddles désactivés.', en: '“Afficher les inactifs” shows deactivated huddles.' },
+      { fr: '« Afficher les inactifs » montre les hebdos désactivés.', en: '“Afficher les inactifs” shows deactivated weekly meetings.' },
     ],
     howTo: [
       {
-        q: { fr: 'Comment créer un huddle ?', en: 'How do I create a huddle?' },
+        q: { fr: 'Comment créer un hebdo ?', en: 'How do I create a weekly meeting?' },
         a: {
-          fr: 'Cliquez « Huddle ». Saisissez « Nom », choisissez « Fréquence », « Jour », « Début », « Fin » et les « Membres », puis « Enregistrer ».',
-          en: 'Click “Huddle”. Enter “Nom”, choose “Fréquence”, “Jour”, “Début”, “Fin” and the “Membres”, then “Enregistrer”.',
+          fr: 'Cliquez « Hebdo ». Saisissez « Nom », choisissez « Fréquence », « Jour », « Début », « Fin » et les « Membres », puis « Enregistrer ».',
+          en: 'Click “Weekly meeting”. Enter “Nom”, choose “Fréquence”, “Jour”, “Début”, “Fin” and the “Membres”, then “Enregistrer”.',
         },
       },
     ],
@@ -554,16 +554,16 @@ export const HELP_B: HelpTopic[] = [
     module: 'align',
     path: '/align/huddles/:id',
     permission: 'align.access',
-    title: { fr: 'Réunion huddle', en: 'Huddle meeting' },
+    title: { fr: 'Réunion hebdo', en: 'Weekly meeting' },
     summary: {
-      fr: 'La réunion d’un huddle pour une semaine : ordre du jour, objectifs trimestriels, plan d’action de la semaine et points de chaque membre.',
-      en: 'A huddle meeting for one week: agenda, quarterly goals, the week’s action plan and each member’s points.',
+      fr: 'La réunion d’un hebdo pour une semaine : ordre du jour, objectifs trimestriels, plan d’action de la semaine et points de chaque membre.',
+      en: 'A weekly meeting for one week: agenda, quarterly goals, the week’s action plan and each member’s points.',
     },
     tips: [
       { fr: 'L’ordre du jour est propre à chaque semaine. Sinon, le dernier ordre du jour est repris.', en: 'The agenda is kept per week. Otherwise the last agenda is carried over.' },
       { fr: 'Dans « Plan d’action de la semaine », « Reporter à cette semaine » reprend les actions non terminées des semaines passées.', en: 'In “Plan d’action de la semaine”, “Reporter à cette semaine” brings back unfinished actions from past weeks.' },
       { fr: '« Quoi de neuf ? » s’enregistre à « Enregistrer » et quand on quitte le champ.', en: '“Quoi de neuf ?” saves on “Enregistrer” and when the field loses focus.' },
-      { fr: '« Paramètres » et « Modifier » de l’ordre du jour sont réservés aux gestionnaires et au responsable du huddle. « Visioconférence » ouvre le lien de la réunion.', en: '“Paramètres” and the agenda’s “Modifier” are reserved to managers and the huddle owner. “Visioconférence” opens the meeting link.' },
+      { fr: '« Paramètres » et « Modifier » de l’ordre du jour sont réservés aux gestionnaires et au responsable de l’hebdo. « Visioconférence » ouvre le lien de la réunion.', en: '“Paramètres” and the agenda’s “Modifier” are reserved to managers and the weekly meeting owner. “Visioconférence” opens the meeting link.' },
     ],
     howTo: [
       {

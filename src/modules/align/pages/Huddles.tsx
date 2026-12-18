@@ -41,11 +41,11 @@ export function Huddles() {
   );
 
   async function remove(h: AlignHuddle) {
-    if (!window.confirm(t(`Supprimer le huddle « ${h.name} » ?`, `Delete huddle “${h.name}”?`))) return;
+    if (!window.confirm(t(`Supprimer l’hebdo « ${h.name} » ?`, `Delete weekly meeting “${h.name}”?`))) return;
     try {
       await alignHuddles.remove(h.id);
       logAudit(user!.id, 'align.huddle.delete', h.name).catch(() => undefined);
-      toast(t('Huddle supprimé', 'Huddle deleted'));
+      toast(t('Hebdo supprimé', 'Weekly meeting deleted'));
     } catch (e) {
       toast(errorText(e), 'err');
     }
@@ -74,7 +74,7 @@ export function Huddles() {
     <Page>
       <PageHeader
         eyebrow="Align"
-        title="Huddles"
+        title="Hebdo"
         subtitle={t('Réunions d’équipe qui font le suivi des objectifs trimestriels et des priorités.', 'Team meetings that follow up on quarterly goals and priorities.')}
         actions={
           <>
@@ -84,7 +84,7 @@ export function Huddles() {
             </label>
             {canManage && (
               <button className="btn btn-primary" onClick={() => setEditing(null)}>
-                <Plus size={16} /> {t('Huddle', 'Huddle')}
+                <Plus size={16} /> {t('Hebdo', 'Weekly meeting')}
               </button>
             )}
           </>
@@ -93,10 +93,10 @@ export function Huddles() {
 
       {!loading && !list.length ? (
         <div className="card">
-          <Empty icon={<Presentation size={36} />} title={t('Aucun huddle', 'No huddle')}>
+          <Empty icon={<Presentation size={36} />} title={t('Aucun hebdo', 'No weekly meeting')}>
             {canManage ? (
               <button className="btn btn-primary btn-sm" onClick={() => setEditing(null)}>
-                <Plus size={14} /> {t('Huddle', 'Huddle')}
+                <Plus size={14} /> {t('Hebdo', 'Weekly meeting')}
               </button>
             ) : (
               t('Un gestionnaire peut en créer un.', 'A manager can create one.')

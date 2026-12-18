@@ -60,7 +60,7 @@ export function useMemberNav(): MemberNav {
     prevId,
     nextId,
     backTo: huddleId ? `/align/huddles/${huddleId}` : '/align/team',
-    backLabel: huddleId ? (huddle?.name ?? t('Huddle', 'Huddle')) : 'Équipe / Team',
+    backLabel: huddleId ? (huddle?.name ?? t('Hebdo', 'Weekly meeting')) : 'Équipe / Team',
     hrefFor,
     huddleId,
     huddleName: huddle?.name ?? null,

@@ -1,5 +1,5 @@
 import { Route, Routes } from 'react-router-dom';
-import { CalendarRange, Compass, LayoutDashboard, ListTodo, Mountain, Presentation, Target, Users } from 'lucide-react';
+import { CalendarRange, Compass, LayoutDashboard, Mountain, Presentation, Target } from 'lucide-react';
 import type { ModuleDef } from '../types';
 import { Dashboard } from './pages/Dashboard';
 import { Strategy } from './pages/Strategy';
@@ -49,7 +49,7 @@ export const alignModule: ModuleDef = {
     { key: 'align.rocks.manage', label: { fr: 'Gérer les objectifs trimestriels', en: 'Manage quarterly goals' } },
     { key: 'align.priorities.manage', label: { fr: 'Gérer et assigner toutes les priorités', en: 'Manage and assign all priorities' } },
     { key: 'align.strategy.manage', label: { fr: 'Modifier la stratégie (plan, Vision 4D, liste de vérification)', en: 'Edit the strategy (plan, 4D Vision, checklist)' } },
-    { key: 'align.huddles.manage', label: { fr: 'Gérer les huddles', en: 'Manage huddles' } },
+    { key: 'align.huddles.manage', label: { fr: 'Gérer les hebdos', en: 'Manage weekly meetings' } },
     { key: 'align.data', label: { fr: 'Importer les données depuis l’outil KPI', en: 'Import data from the KPI tool' } },
   ],
   nav: [
@@ -57,14 +57,13 @@ export const alignModule: ModuleDef = {
     { path: 'strategy', label: { fr: 'Stratégie', en: 'Strategy' }, icon: Compass },
     { path: 'annual', label: { fr: 'Annuel', en: 'Annual' }, icon: CalendarRange },
     { path: 'rocks', label: { fr: 'Trimestre', en: 'Quarter' }, icon: Mountain },
-    { path: 'huddles', label: { fr: 'Huddles', en: 'Huddles' }, icon: Presentation },
-    { path: 'tasks', label: { fr: 'Tâches hebdo', en: 'Weekly tasks' }, icon: ListTodo },
-    { path: 'team', label: { fr: 'Équipe', en: 'Team' }, icon: Users },
+    { path: 'huddles', label: { fr: 'Hebdo', en: 'Weekly meeting' }, icon: Presentation },
+    // Tâches hebdo and Équipe are no longer in the menu: each person's week opens from the Hebdo (their pages stay reachable).
   ],
   component: AlignRoutes,
   settings: {
     permission: 'align.data',
     component: Settings,
-    summary: { fr: 'Importer les objectifs trimestriels, priorités et huddles depuis l’outil KPI', en: 'Import quarterly goals, priorities and huddles from the KPI tool' },
+    summary: { fr: 'Importer les objectifs trimestriels, priorités et hebdos depuis l’outil KPI', en: 'Import quarterly goals, priorities and weekly meetings from the KPI tool' },
   },
 };

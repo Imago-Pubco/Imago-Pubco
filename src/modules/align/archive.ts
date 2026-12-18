@@ -135,7 +135,7 @@ const HABITS: [string, string[]][] = [
     'Le thème et le nombre critique sont affichés partout et les employés connaissent l’avancement chaque semaine.',
   ]],
   ['3. Le rythme de communication est établi et l’information circule rapidement et fidèlement.', [
-    'Tous les employés participent à un huddle quotidien de moins de 15 minutes.',
+    'Tous les employés participent à un point quotidien de moins de 15 minutes.',
     'Toutes les équipes ont une réunion hebdomadaire.',
     'La direction et les cadres intermédiaires se réunissent chaque mois pour apprendre, régler les grands enjeux et transmettre l’ADN.',
     'Chaque trimestre et chaque année, la direction et les cadres se réunissent hors site pour travailler sur les 4 décisions.',

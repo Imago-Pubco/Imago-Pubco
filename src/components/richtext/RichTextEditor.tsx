@@ -28,6 +28,9 @@ import './richtext.css';
 const FONTS = [
   { label: 'Police', value: '' },
   { label: 'Sans serif', value: 'Inter, system-ui, sans-serif' },
+  // Office fonts: Carlito (same widths as Calibri) and Helvetica stand in where they are missing.
+  { label: 'Calibri', value: 'Calibri, Carlito, sans-serif' },
+  { label: 'Arial', value: 'Arial, Helvetica, sans-serif' },
   { label: 'Serif', value: 'Georgia, serif' },
   { label: 'Mono', value: 'ui-monospace, Consolas, monospace' },
 ];
@@ -203,7 +206,7 @@ function Toolbar({ editor, onFiles, t }: { editor: Editor; onFiles: (f: File[]) 
       </select>
       <select className="rt-select" value={s.font} onChange={(e) => (e.target.value ? c().setFontFamily(e.target.value).run() : c().unsetFontFamily().run())} aria-label={t('Police', 'Font')}>
         {FONTS.map((f) => (
-          <option key={f.label} value={f.value}>
+          <option key={f.label} value={f.value} style={f.value ? { fontFamily: f.value } : undefined}>
             {f.value ? f.label : t('Police', 'Font')}
           </option>
         ))}

@@ -164,8 +164,8 @@ export function RestoreModal({ snapshots, backup, busy, onClose, onConfirm }: Re
               'backup',
               t('Sauvegarde avant le dernier import KPI', 'Backup before the last KPI import'),
               t(
-                `Prise le ${fmtDate(backup.at, true)}. Restaure seulement les objectifs trimestriels, priorités, notes et huddles.`,
-                `Taken on ${fmtDate(backup.at, true)}. Restores only quarterly goals, priorities, notes and huddles.`,
+                `Prise le ${fmtDate(backup.at, true)}. Restaure seulement les objectifs trimestriels, priorités, notes et hebdos.`,
+                `Taken on ${fmtDate(backup.at, true)}. Restores only quarterly goals, priorities, notes and weekly meetings.`,
               ),
             )}
         </div>

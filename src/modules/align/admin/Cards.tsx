@@ -79,7 +79,7 @@ export function ArchiveCard({ archive, canReplace, busy, onAsk }: ArchiveCardPro
 
       {!canReplace && (
         <p className="faint small" style={{ margin: 0 }}>
-          {t('Réservé aux personnes qui gèrent les objectifs trimestriels, les priorités, les huddles et le plan.', 'Reserved to people who manage quarterly goals, priorities, huddles and the plan.')}
+          {t('Réservé aux personnes qui gèrent les objectifs trimestriels, les priorités, les hebdos et le plan.', 'Reserved to people who manage quarterly goals, priorities, weekly meetings and the plan.')}
         </p>
       )}
       <div>
@@ -107,13 +107,13 @@ export function DangerCard({ disabled, canReplace, onOpen }: DangerCardProps) {
       </div>
       <p className="muted" style={{ margin: 0 }}>
         {t(
-          'Efface toutes les données Align de l’application (objectifs trimestriels, priorités, notes et suivis, huddles, plan stratégique, liste de vérification). Les instantanés et la sauvegarde sont conservés.',
-          'Erases all Align data in the app (quarterly goals, priorities, notes and follow-ups, huddles, strategic plan, checklist). Snapshots and the backup are kept.',
+          'Efface toutes les données Align de l’application (objectifs trimestriels, priorités, notes et suivis, hebdos, plan stratégique, liste de vérification). Les instantanés et la sauvegarde sont conservés.',
+          'Erases all Align data in the app (quarterly goals, priorities, notes and follow-ups, weekly meetings, strategic plan, checklist). Snapshots and the backup are kept.',
         )}
       </p>
       {!canReplace && (
         <p className="faint small" style={{ margin: 0 }}>
-          {t('Réservé aux personnes qui gèrent les objectifs trimestriels, les priorités, les huddles et le plan.', 'Reserved to people who manage quarterly goals, priorities, huddles and the plan.')}
+          {t('Réservé aux personnes qui gèrent les objectifs trimestriels, les priorités, les hebdos et le plan.', 'Reserved to people who manage quarterly goals, priorities, weekly meetings and the plan.')}
         </p>
       )}
       <div>

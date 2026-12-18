@@ -6,6 +6,7 @@
  * Tab never leaves the editor.
  */
 import { Extension, type Editor } from '@tiptap/react';
+import { TextSelection } from '@tiptap/pm/state';
 
 const MAX = 8;
 const TYPES = ['paragraph', 'heading'];
@@ -32,11 +33,54 @@ function changeIndent(editor: Editor, by: number): boolean {
     .run();
 }
 
+const LISTS = ['bulletList', 'orderedList', 'taskList'];
+
+/**
+ * Tab on the FIRST item of a list that directly follows another list (e.g. bullets typed under a numbered
+ * heading, which the editor keeps as two separate lists): sinkListItem has no item above to nest under, so
+ * move the item into the last item of the list above, as (or at the end of) a sub-list of its own kind.
+ */
+function nestUnderPreviousList(editor: Editor, itemType: string): boolean {
+  const { state } = editor;
+  const $from = state.selection.$from;
+  let d = $from.depth;
+  while (d > 0 && $from.node(d).type.name !== itemType) d--;
+  if (d < 2) return false;
+  const listDepth = d - 1;
+  const list = $from.node(listDepth);
+  if ($from.index(listDepth) !== 0) return false;
+  const parentIndex = $from.index(listDepth - 1);
+  if (parentIndex === 0) return false;
+  const prev = $from.node(listDepth - 1).child(parentIndex - 1);
+  if (!LISTS.includes(prev.type.name) || !prev.lastChild) return false;
+
+  const listPos = $from.before(listDepth);
+  const item = list.child(0);
+  const offset = $from.pos - (listPos + 1);
+  const tr = state.tr;
+  // Remove the item (or the whole list when it is its only item); everything removed lies after the insertion point.
+  if (list.childCount === 1) tr.delete(listPos, listPos + list.nodeSize);
+  else tr.delete(listPos + 1, listPos + 1 + item.nodeSize);
+  const lastItem = prev.lastChild;
+  let itemStart: number;
+  if (lastItem.lastChild && lastItem.lastChild.type === list.type) {
+    itemStart = listPos - 3; // end of the sub-list already under the item above
+    tr.insert(itemStart, item);
+  } else {
+    const at = listPos - 2; // end of the item above
+    tr.insert(at, list.type.create(list.type.name === 'orderedList' ? null : list.attrs, item));
+    itemStart = at + 1;
+  }
+  tr.setSelection(TextSelection.create(tr.doc, itemStart + offset));
+  editor.view.dispatch(tr.scrollIntoView());
+  return true;
+}
+
 /** Indent and outdent commands for the toolbar (same rules as Tab / Shift+Tab). */
 export function indent(editor: Editor): boolean {
   if (editor.isActive('table')) return editor.commands.goToNextCell();
-  if (editor.isActive('taskItem')) return editor.commands.sinkListItem('taskItem') || true;
-  if (editor.isActive('listItem')) return editor.commands.sinkListItem('listItem') || true;
+  if (editor.isActive('taskItem')) return editor.commands.sinkListItem('taskItem') || nestUnderPreviousList(editor, 'taskItem') || true;
+  if (editor.isActive('listItem')) return editor.commands.sinkListItem('listItem') || nestUnderPreviousList(editor, 'listItem') || true;
   return changeIndent(editor, 1);
 }
 
