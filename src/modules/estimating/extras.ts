@@ -11,6 +11,19 @@ export const chosenQty = (it: EstimateItem): number => it.quantity ?? it.quantit
 
 /** Cost of one operation for a quantity. */
 export function opCost(op: ItemOperation, qty: number): number {
+  return fin(opLabour(op, qty) + opMaterial(op, qty).cost + fin(op.miscCost ?? 0));
+}
+
+/** The material linked to the operation: quantity (base ÷ or × factor) and cost. */
+export function opMaterial(op: ItemOperation, qty: number): { base: number; qty: number; cost: number } {
+  const base = opTotalQty(op, qty);
+  const f = op.matFactor && op.matFactor > 0 ? op.matFactor : 1;
+  const q = op.matOp === 'x' ? base * f : op.matOp === '+' ? base + f : base / f;
+  return { base, qty: fin(q), cost: op.materialId || op.matUnitCost ? fin(q * fin(op.matUnitCost ?? 0)) : 0 };
+}
+
+/** Labour (or the subcontract price) of the operation: time × rate, or the quantity rules, plus its set-up. */
+export function opLabour(op: ItemOperation, qty: number): number {
   const a = fin(op.amount);
   const total = opTotalQty(op, qty);
   const hours = opHours(op, qty) ?? a;
@@ -31,6 +44,7 @@ export function opTotalQty(op: ItemOperation, qty: number): number {
 
 /** Hours worked, when the operation has a speed: make-ready + total quantity ÷ (speed × efficiency). null = the hours are typed. */
 export function opHours(op: ItemOperation, qty: number): number | null {
+  if (op.unit === 'hour' && op.hoursOverride !== undefined && op.hoursOverride >= 0) return op.hoursOverride;
   if (op.unit !== 'hour' || !(op.speed && op.speed > 0)) return null;
   const eff = (op.efficiency && op.efficiency > 0 ? op.efficiency : 100) / 100;
   return fin((op.makeReadyMin ?? 0) / 60 + opTotalQty(op, qty) / (op.speed * eff));

@@ -7,7 +7,7 @@ import { fileUrl } from '@/modules/sales/stores';
 import { uploadEstimateFile } from '../ai';
 import { estPresses, materials } from '../stores';
 import { ensureCatalogs } from '../items';
-import { opCost, opHours, opQtyFromDef, opTotalQty, packCost, packCount, packLabourCost, packMaterialCost, shipCost } from '../extras';
+import { opCost, opHours, opLabour, opMaterial, opQtyFromDef, opTotalQty, packCost, packCount, packLabourCost, packMaterialCost, shipCost } from '../extras';
 import { SHIP_METHODS } from '../catalogSeeds';
 import { PROOF_TYPES, fmtHours, parseHours, prepressTotals, proofKind, proofSell } from '../prepress';
 import { componentPrint } from '../componentPrint';
@@ -135,8 +135,8 @@ function useReorder<T extends { id: string }>(value: T[], onChange: (v: T[]) => 
 }
 
 /** The operations of a component or of the whole item, each with how much of it is used (hours, times per piece…). */
-export function OperationsEditor({ value, onChange, qty, editable = true, pickRequest = 0, hideAdd = false, onlyKind, emptyText, compact }: { value: ItemOperation[]; onChange: (v: ItemOperation[]) => void; qty: number; editable?: boolean; /** Goes up by one each time the card header's Add button is pressed. */ pickRequest?: number; hideAdd?: boolean; /** Lists, and offers, one kind of operation only. */ onlyKind?: OpKind; emptyText?: string; /** Plain list: name, a hand icon for subcontracting, the cost. */ compact?: boolean }) {
-  const { t, fmtMoney } = useI18n();
+export function OperationsEditor({ value, onChange, qty, editable = true, pickRequest = 0, hideAdd = false, onlyKind, emptyText, compact, component }: { value: ItemOperation[]; onChange: (v: ItemOperation[]) => void; qty: number; editable?: boolean; /** Goes up by one each time the card header's Add button is pressed. */ pickRequest?: number; hideAdd?: boolean; /** Lists, and offers, one kind of operation only. */ onlyKind?: OpKind; emptyText?: string; /** Plain list: name, a hand icon for subcontracting, the cost. */ compact?: boolean; /** The component the operations belong to: shown on the operation sheet. */ component?: ItemComponent }) {
+  const { t, fmtMoney, fmtNum } = useI18n();
   const [picking, setPicking] = useState(false);
   useEffect(() => {
     if (pickRequest > 0) setPicking(true);
@@ -149,10 +149,18 @@ export function OperationsEditor({ value, onChange, qty, editable = true, pickRe
   return (
     <div>
       {shown.length === 0 && <div className="prod-empty">{emptyText ?? t('Aucune opération.', 'No operation.')}</div>}
+      {compact && shown.length > 0 && (
+        <div className="prod-row ops-colhead" style={{ gridTemplateColumns: editable ? '20px minmax(130px,1fr) repeat(4, 58px) 82px 82px auto auto' : 'minmax(130px,1fr) repeat(4, 58px) 82px 82px auto auto' }} aria-hidden="true">
+          {editable && <span />}
+          <span />
+          <span className="num">{t('Qté', 'Qty')}</span><span className="num">{t('Perte', 'Waste')}</span><span className="num">{t('Vitesse', 'Speed')}</span><span className="num">{t('Employés', 'Crew')}</span><span className="num">{t('Coûtant', 'Cost')}</span><span className="num">{t('Vendant', 'Sell')}</span>
+          <span style={{ width: 28 }} /><span style={{ width: 28 }} />
+        </div>
+      )}
       {shown.map((o) => {
         const hours = opHours(o, qty);
         return (
-          <div key={o.id} {...reorder.row(o.id)} className={`prod-row prod-lined ${reorder.row(o.id).className}`} style={{ gridTemplateColumns: editable ? '20px minmax(0,1fr) auto auto auto' : 'minmax(0,1fr) auto auto auto' }}>
+          <div key={o.id} {...reorder.row(o.id)} className={`prod-row prod-lined ${reorder.row(o.id).className}`} style={{ gridTemplateColumns: compact ? (editable ? '20px minmax(130px,1fr) repeat(4, 58px) 82px 82px auto auto' : 'minmax(130px,1fr) repeat(4, 58px) 82px 82px auto auto') : editable ? '20px minmax(0,1fr) auto auto auto' : 'minmax(0,1fr) auto auto auto' }}>
             {reorder.grip(o.id, t('Glisser pour changer l’ordre (ou flèches haut / bas)', 'Drag to reorder (or up / down arrows)'))}
             <div
               className={editable ? 'prod-open' : undefined}
@@ -169,7 +177,16 @@ export function OperationsEditor({ value, onChange, qty, editable = true, pickRe
                 {hours !== null ? `${Math.round(hours * 100) / 100} ${t('h', 'h')}` : `${o.amount} ${o.unit === 'hour' ? t('h', 'h') : o.unit === 'flat' ? t('×', '×') : o.unit === 'thousand' ? t('/ 1 000', '/ 1,000') : t('/ pièce', '/ piece')}`}
               </div>
             </div>
+            {compact && (
+              <>
+                <span className="num">{fmtNum(opTotalQty(o, qty), 2)}</span>
+                <span className="num">{o.waste ? fmtNum(o.waste, 2) : '—'}</span>
+                <span className="num">{o.speed ? `${fmtNum(o.speed, 2)}/h` : '—'}</span>
+                <span className="num">{o.crew ?? '—'}</span>
+              </>
+            )}
             <strong className="num">{fmtMoney(opCost(o, qty))}</strong>
+            {compact && <strong className="num">{fmtMoney(opSell(o, qty))}</strong>}
             {editable ? (
               <button className="prod-ico" type="button" aria-label={t('Ouvrir la fiche de l’opération', 'Open the operation sheet')} title={t('Ouvrir la fiche de l’opération', 'Open the operation sheet')} onClick={() => setEditId(o.id)}>
                 <SlidersHorizontal size={18} />
@@ -191,7 +208,7 @@ export function OperationsEditor({ value, onChange, qty, editable = true, pickRe
         </button>
       )}
       <OperationPicker open={picking} onlyKind={onlyKind} onClose={() => setPicking(false)} onPick={(d) => { const op = toOperation(d); onChange([...value, op]); setPicking(false); setEditId(op.id); }} />
-      {editing && <OperationModal op={editing} qty={qty} onClose={() => setEditId(null)} onSave={(p) => { patch(editing.id, p); setEditId(null); }} />}
+      {editing && <OperationModal op={editing} qty={qty} component={component} onClose={() => setEditId(null)} onRemove={editable ? () => { onChange(value.filter((x) => x.id !== editing.id)); setEditId(null); } : undefined} onSave={(p) => { patch(editing.id, p); setEditId(null); }} />}
     </div>
   );
 }
@@ -246,19 +263,38 @@ export function PackagingEditor({ value, onChange, qty, editable = true, pickReq
 /* ---------------------------------------------------------------- operation and packaging sheets */
 
 /** One operation of an item: every number the price uses, editable for this item only (the catalog is not changed). */
-function OperationModal({ op, qty, onSave, onClose }: { op: ItemOperation; qty: number; onSave: (p: Partial<ItemOperation>) => void; onClose: () => void }) {
+function OperationModal({ op, qty, component, onSave, onRemove, onClose }: { op: ItemOperation; qty: number; component?: ItemComponent; onSave: (p: Partial<ItemOperation>) => void; onRemove?: () => void; onClose: () => void }) {
   const { t, fmtMoney, fmtNum } = useI18n();
+  const { rows: mats } = useCollection(materials);
   const [d, setD] = useState<ItemOperation>(op);
+  const [editTime, setEditTime] = useState(op.hoursOverride !== undefined);
   const set = (p: Partial<ItemOperation>) => setD((x) => ({ ...x, ...p }));
   const hoursNow = opHours(d, qty);
   const per = d.unit === 'hour' ? t('heures', 'hours') : d.unit === 'flat' ? t('fois', 'times') : d.unit === 'thousand' ? t('par 1 000 pièces', 'per 1,000 pieces') : t('par pièce', 'per piece');
+  const margin = d.marginPct ?? 35;
+  const labour = opLabour(d, qty);
+  const labourSell = d.sellOverride ?? sellOf(labour, margin);
+  const mat = opMaterial(d, qty);
+  const matSell = sellOf(mat.cost, margin);
+  const misc = d.miscCost ?? 0;
+  const miscSell = sellOf(misc, margin);
+  const totalCost = labour + mat.cost + misc;
+  const totalSell = labourSell + matSell + miscSell;
+  const inch = (v: number) => (v ? `${fmtNum(v, 3)}"` : '—');
+  const pickMaterial = (id: string) => {
+    const m = mats.find((x) => x.id === id);
+    set(m ? { materialId: m.id, matName: m.name, matUnitCost: m.bcUnitCost ?? m.costPerM2, matUnit: d.matUnit || t('unité', 'unit') } : { materialId: undefined, matName: undefined });
+  };
+  const title = component ? `${t('Composante', 'Component')} ${component.name} - ${d.name || ''}` : `${t('Opération', 'Operation')} · ${d.name || ''}`;
   return (
     <Modal
       open
       onClose={onClose}
-      title={`${t('Opération', 'Operation')} · ${d.name || ''}`}
+      wide
+      title={title}
       footer={
         <>
+          {onRemove && <button className="btn btn-danger" onClick={onRemove}><Trash2 size={15} /> {t('Supprimer', 'Delete')}</button>}
           <span className="spacer" />
           <button className="btn btn-ghost" onClick={onClose}>{t('Annuler', 'Cancel')}</button>
           <button
@@ -282,6 +318,19 @@ function OperationModal({ op, qty, onSave, onClose }: { op: ItemOperation; qty: 
                 efficiency: d.efficiency,
                 crew: d.crew || undefined,
                 makeReadyMin: d.makeReadyMin || undefined,
+                hoursOverride: editTime ? d.hoursOverride : undefined,
+                pressH: d.pressH || undefined,
+                pressW: d.pressW || undefined,
+                materialId: d.materialId,
+                matName: d.matName,
+                matOp: d.matOp,
+                matFactor: d.matFactor,
+                matUnitCost: d.matUnitCost,
+                matUnit: d.matUnit?.trim() || undefined,
+                miscDesc: d.miscDesc?.trim() || undefined,
+                miscCost: d.miscCost || undefined,
+                marginPct: d.marginPct,
+                sellOverride: d.sellOverride,
               })
             }
           >
@@ -290,104 +339,123 @@ function OperationModal({ op, qty, onSave, onClose }: { op: ItemOperation; qty: 
         </>
       }
     >
-      <div className="form-grid">
-        <Field label={t('Nom', 'Name')} span={3}>
-          <input className="input" autoFocus value={d.name} onChange={(e) => set({ name: e.target.value })} />
-        </Field>
-        <Field label={t('Type', 'Type')}>
-          <select className="select" value={d.kind} onChange={(e) => set({ kind: e.target.value as ItemOperation['kind'] })}>
-            <option value="internal">{t('Interne (atelier)', 'Internal (shop)')}</option>
-            <option value="external">{t('Externe (sous-traitance)', 'External (subcontract)')}</option>
-          </select>
-        </Field>
-        <Field label={t('Fournisseur', 'Supplier')} span={2}>
-          <input className="input" disabled={d.kind !== 'external'} value={d.supplier ?? ''} onChange={(e) => set({ supplier: e.target.value })} placeholder={d.kind === 'external' ? t('Nom du sous-traitant', 'Subcontractor name') : '—'} />
-        </Field>
-        <div className="op-qty" style={{ gridColumn: '1 / -1' }}>
-          <div className="op-qty-title">{t('Quantité de l’opération', 'Operation quantity')}</div>
-          <div className="op-qty-grid">
-            <label>
-              <span>{t('Unités', 'Units')}</span>
-              <input className="input num" type="number" min={0} value={d.units ?? ''} placeholder={fmtNum(qty)} onChange={(e) => set({ units: e.target.value === '' ? undefined : num(e.target.value) })} />
-            </label>
-            <label>
-              <span>{t('Perte requise', 'Waste')}</span>
-              <input className="input num" type="number" min={0} value={d.waste ?? ''} onChange={(e) => set({ waste: e.target.value === '' ? undefined : num(e.target.value) })} />
-            </label>
-            <label>
-              <span>{t('Opér.', 'Op.')}</span>
-              <select className="select" value={d.qtyOp ?? ''} onChange={(e) => set({ qtyOp: (e.target.value || undefined) as ItemOperation['qtyOp'] })}>
-                <option value="">—</option>
-                <option value="x">×</option>
-                <option value="/">÷</option>
-                <option value="+">+</option>
-              </select>
-            </label>
-            <label>
-              <span>{t('Facteur', 'Factor')}</span>
-              <input className="input num" type="number" min={0} step="0.01" value={d.qtyFactor ?? ''} onChange={(e) => set({ qtyFactor: e.target.value === '' ? undefined : num(e.target.value) })} />
-            </label>
-            <div className="op-qty-ro">
-              <span>{t('Qté totale', 'Total qty')}</span>
-              <strong>{fmtNum(opTotalQty(d, qty), 2)}</strong>
+      <div className="opx">
+        <div className="opx-top">
+          <section className="csh-card opx-head">
+            <input className="opx-name" autoFocus value={d.name} onChange={(e) => set({ name: e.target.value })} aria-label={t('Nom', 'Name')} />
+            <label className="opx-notes"><span>{t('Notes', 'Notes')}</span><textarea className="textarea" rows={2} value={d.notes ?? ''} onChange={(e) => set({ notes: e.target.value })} /></label>
+            <div className="opx-mat">
+              <div className="opx-mat-top"><span>{t('Matériel relié à cette opération', 'Material linked to this operation')}</span>{mats.find((m) => m.id === d.materialId)?.code && <span className="csh-code">{mats.find((m) => m.id === d.materialId)?.code}</span>}</div>
+              <MaterialPicker value={d.materialId ?? ''} options={mats} categories={['carton', 'corrugated', 'rigid', 'plastic']} onChange={pickMaterial} />
             </div>
-            <label>
-              <span>{t('Vitesse / h', 'Speed / h')}</span>
-              <input className="input num" type="number" min={0} step="0.1" value={d.speed ?? ''} onChange={(e) => set({ speed: e.target.value === '' ? undefined : num(e.target.value) })} />
-            </label>
-            <label>
-              <span>{t('Unité de vitesse', 'Speed unit')}</span>
-              <select className="select" value={d.speedUnit ?? 'unit'} onChange={(e) => set({ speedUnit: e.target.value as ItemOperation['speedUnit'] })}>
-                <option value="unit">{t('unités', 'units')}</option>
-                <option value="sheet">{t('feuilles', 'sheets')}</option>
-                <option value="sqft">pi²</option>
-                <option value="m">m</option>
-              </select>
-            </label>
-            <label>
-              <span>{t('Efficacité %', 'Efficiency %')}</span>
-              <input className="input num" type="number" min={1} max={200} value={d.efficiency ?? 100} onChange={(e) => set({ efficiency: num(e.target.value) || 100 })} />
-            </label>
-            <label>
-              <span>{t('Mise en route (min)', 'Make-ready (min)')}</span>
-              <input className="input num" type="number" min={0} step="1" value={d.makeReadyMin ?? ''} onChange={(e) => set({ makeReadyMin: e.target.value === '' ? undefined : num(e.target.value) })} />
-            </label>
-            <label>
-              <span>{t('Aide(s) requis', 'Helpers')}</span>
-              <input className="input num" type="number" min={0} value={d.crew ?? ''} onChange={(e) => set({ crew: e.target.value === '' ? undefined : num(e.target.value) })} />
-            </label>
-            <div className="op-qty-ro">
-              <span>{t('Temps total', 'Total time')}</span>
-              <strong>{hoursNow === null ? '—' : fmtHM(hoursNow * 60)}</strong>
+          </section>
+          {component && (
+            <aside className="csh-card opx-comp">
+              <h3>{t('Composante visée', 'Target component')}</h3>
+              <dl>
+                <div><dt>{t('F. fini', 'Finished')} :</dt><dd>{inch(component.finished.h)} X {inch(component.finished.w)}</dd></div>
+                <div><dt>{t('F. ouvert', 'Open')} :</dt><dd>{inch(component.open.h)} X {inch(component.open.w)}</dd></div>
+                <div><dt>{t('F. imp.', 'Print')} :</dt><dd>{inch(component.printSize.h)} x {inch(component.printSize.w)}</dd></div>
+                <div><dt>{t('Nb ups', 'Ups')} :</dt><dd>{component.ups}</dd></div>
+              </dl>
+            </aside>
+          )}
+        </div>
+
+        <div className="opx-pick"><span>{t('Quantité de l’item', 'Item quantity')}</span><strong>{fmtNum(qty)}</strong></div>
+
+        <section className="csh-card opx-sheet">
+          <div className="opx-grid">
+            <div className="opx-main">
+              <div className="opx-row">
+                <label><span>{t('Unité', 'Unit')}</span><input className="input num" type="number" min={0} value={d.units ?? ''} placeholder={fmtNum(qty)} onChange={(e) => set({ units: e.target.value === '' ? undefined : num(e.target.value) })} /></label>
+                <label><span>{t('Perte requise', 'Waste')}</span><input className="input num opx-blue" type="number" min={0} value={d.waste ?? ''} onChange={(e) => set({ waste: e.target.value === '' ? undefined : num(e.target.value) })} /></label>
+                <label className="opx-s"><span>{t('Opér.', 'Op.')}</span>
+                  <select className="select" value={d.qtyOp ?? ''} onChange={(e) => set({ qtyOp: (e.target.value || undefined) as ItemOperation['qtyOp'] })}>
+                    <option value="">—</option><option value="x">X</option><option value="/">/</option><option value="+">+</option>
+                  </select>
+                </label>
+                <label><span>{t('Facteur', 'Factor')}</span><input className="input num" type="number" min={0} step="0.01" value={d.qtyFactor ?? ''} onChange={(e) => set({ qtyFactor: e.target.value === '' ? undefined : num(e.target.value) })} /></label>
+                <div className="opx-ro"><span>{t('Qté totale', 'Total qty')}</span><strong>{fmtNum(opTotalQty(d, qty), 2)}</strong></div>
+                <label><span>{t('Vitesse unité/h.', 'Speed unit/h')}</span><input className="input num" type="number" min={0} step="0.1" value={d.speed ?? ''} onChange={(e) => set({ speed: e.target.value === '' ? undefined : num(e.target.value) })} /></label>
+                <label><span>{t('Vitesse efficace', 'Efficiency')}</span><input className="input num" type="number" min={1} max={200} value={d.efficiency ?? 100} onChange={(e) => set({ efficiency: num(e.target.value) || 100 })} /></label>
+                <label><span>{t('Aide(s) requis', 'Helpers')}</span><input className="input num" type="number" min={0} value={d.crew ?? ''} onChange={(e) => set({ crew: e.target.value === '' ? undefined : num(e.target.value) })} /></label>
+                <div className="opx-ro">
+                  <span>{t('Temps total', 'Total time')} <button type="button" className="opx-pen" aria-label={t('Saisir le temps à la main', 'Type the time by hand')} title={t('Saisir le temps à la main', 'Type the time by hand')} onClick={() => { setEditTime((v) => !v); if (editTime) set({ hoursOverride: undefined }); else set({ hoursOverride: hoursNow ?? 0 }); }}><FilePenLine size={15} /></button></span>
+                  {editTime ? <TimeBox label={t('Temps total', 'Total time')} value={d.hoursOverride ?? 0} onChange={(h) => set({ hoursOverride: h })} /> : <strong>{hoursNow === null ? '—' : fmtHM(hoursNow * 60)}</strong>}
+                </div>
+                <div className="opx-press"><span>{t('Format de presse', 'Press size')}</span>
+                  <div><input className="input num" type="number" min={0} step="0.01" aria-label={t('Hauteur', 'Height')} value={d.pressH ?? component?.printSize.h ?? ''} onChange={(e) => set({ pressH: e.target.value === '' ? undefined : num(e.target.value) })} /><input className="input num" type="number" min={0} step="0.01" aria-label={t('Largeur', 'Width')} value={d.pressW ?? component?.printSize.w ?? ''} onChange={(e) => set({ pressW: e.target.value === '' ? undefined : num(e.target.value) })} /></div>
+                </div>
+              </div>
+              <div className="opx-sep" />
+              <h4 className="opx-h">{t('Matériel', 'Material')}</h4>
+              <div className="opx-row">
+                <div className="opx-ro"><span>{t('Qté base', 'Base qty')}</span><strong>{fmtNum(mat.base, 2)}</strong></div>
+                <label className="opx-s"><span>{t('Opér.', 'Op.')}</span>
+                  <select className="select" value={d.matOp ?? '/'} onChange={(e) => set({ matOp: e.target.value as ItemOperation['matOp'] })}><option value="x">X</option><option value="/">/</option><option value="+">+</option></select>
+                </label>
+                <label><span>{t('Facteur', 'Factor')}</span><input className="input num" type="number" min={0} step="0.01" value={d.matFactor ?? ''} onChange={(e) => set({ matFactor: e.target.value === '' ? undefined : num(e.target.value) })} /></label>
+                <div className="opx-ro"><span>{t('Qté totale', 'Total qty')}</span><strong>{fmtNum(mat.qty, 5)}</strong></div>
+                <label><span>{t('Coûtant', 'Cost')}</span><input className="input num" type="number" min={0} step="0.001" value={d.matUnitCost ?? ''} onChange={(e) => set({ matUnitCost: e.target.value === '' ? undefined : num(e.target.value) })} /></label>
+                <label><span>{t('Unité', 'Unit')}</span><input className="input" value={d.matUnit ?? ''} placeholder={t('unité', 'unit')} onChange={(e) => set({ matUnit: e.target.value })} /></label>
+              </div>
+              <div className="opx-row opx-misc">
+                <label className="opx-grow"><span>{t('Frais divers', 'Miscellaneous')}</span><input className="input" value={d.miscDesc ?? ''} placeholder={t('Description', 'Description')} onChange={(e) => set({ miscDesc: e.target.value })} /></label>
+                <label><span>{t('Coûtant', 'Cost')}</span><input className="input num" type="number" min={0} step="0.01" value={d.miscCost ?? ''} onChange={(e) => set({ miscCost: e.target.value === '' ? undefined : num(e.target.value) })} /></label>
+                <label><span>{t('Marge', 'Margin')}</span><span className="csh-auto"><input className="input num" type="number" min={0} max={90} step="0.1" value={margin} onChange={(e) => set({ marginPct: e.target.value === '' ? undefined : num(e.target.value) })} /><span className="faint small">%</span></span></label>
+              </div>
+            </div>
+            <div className="opx-side">
+              <div className="opx-money opx-money-h"><span>{t('Coûtant', 'Cost')}</span><span>{t('Vendant', 'Sell')}</span></div>
+              <div className="opx-money"><strong>{fmtMoney(labour)}</strong>
+                <input className="input num" type="number" min={0} step="0.01" aria-label={t('Vendant de l’opération', 'Selling price of the operation')} value={Math.round(labourSell * 100) / 100} onChange={(e) => set({ sellOverride: e.target.value === '' ? undefined : num(e.target.value) })} />
+              </div>
+              <div className="opx-money opx-gap"><strong>{fmtMoney(mat.cost)}</strong><strong>{fmtMoney(matSell)}</strong></div>
+              <div className="opx-money opx-gap"><strong>{fmtMoney(misc)}</strong><strong>{fmtMoney(miscSell)}</strong></div>
+              <div className="opx-money opx-total"><strong>{fmtMoney(totalCost)}</strong><strong>{fmtMoney(totalSell)}</strong></div>
             </div>
           </div>
-          <p className="faint small" style={{ margin: '6px 0 0' }}>
-            {t('Avec une vitesse, les heures se calculent : mise en route + quantité totale ÷ (vitesse × efficacité). « Unités » vide = la quantité de l’item. Les aides requis sont informatifs.', 'With a speed, hours are calculated: make-ready + total quantity ÷ (speed × efficiency). Empty “Units” = the item quantity. Helpers are informational.')}
-          </p>
-        </div>
-        <Field label={t('Facturée par', 'Charged per')}>
-          <select className="select" value={d.unit} onChange={(e) => set({ unit: e.target.value as ItemOperation['unit'] })}>
-            {(['hour', 'unit', 'thousand', 'flat'] as const).map((u) => <option key={u} value={u}>{t(UNIT_LABEL[u])}</option>)}
-          </select>
-        </Field>
-        <Field label={t('Taux ($)', 'Rate ($)')}>
-          <input className="input num" type="number" min={0} step="0.0001" value={d.rate || ''} onChange={(e) => set({ rate: num(e.target.value) })} />
-        </Field>
-        <Field label={t('Mise en route ($)', 'Set-up ($)')}>
-          <input className="input num" type="number" min={0} step="0.01" value={d.setup || ''} onChange={(e) => set({ setup: num(e.target.value) })} />
-        </Field>
-        <Field label={`${t('Quantité utilisée', 'Amount used')} (${per})`}>
-          <input className="input num" type="number" min={0} step="0.25" disabled={hoursNow !== null} value={hoursNow !== null ? Math.round(hoursNow * 100) / 100 : d.amount || ''} onChange={(e) => set({ amount: num(e.target.value) })} title={hoursNow !== null ? t('Calculé avec la vitesse', 'Calculated from the speed') : undefined} />
-        </Field>
-        <Field label={t('Notes', 'Notes')} span={3}>
-          <textarea className="textarea" value={d.notes ?? ''} onChange={(e) => set({ notes: e.target.value })} />
-        </Field>
-        <div className="card" style={{ gridColumn: '1 / -1', padding: 12 }}>
-          <span className="small muted">{t('Coût à la quantité choisie', 'Cost at the chosen quantity')} ({fmtNum(qty)}) : </span>
-          <strong>{fmtMoney(opCost(d, qty))}</strong>
-        </div>
+        </section>
+
+        <details className="opx-bill">
+          <summary>{t('Type, fournisseur et facturation', 'Type, supplier and billing')}</summary>
+          <div className="form-grid" style={{ marginTop: 10 }}>
+            <Field label={t('Type', 'Type')}>
+              <select className="select" value={d.kind} onChange={(e) => set({ kind: e.target.value as ItemOperation['kind'] })}>
+                <option value="internal">{t('Interne (atelier)', 'Internal (shop)')}</option>
+                <option value="external">{t('Externe (sous-traitance)', 'External (subcontract)')}</option>
+              </select>
+            </Field>
+            <Field label={t('Fournisseur', 'Supplier')} span={2}>
+              <input className="input" disabled={d.kind !== 'external'} value={d.supplier ?? ''} onChange={(e) => set({ supplier: e.target.value })} placeholder={d.kind === 'external' ? t('Nom du sous-traitant', 'Subcontractor name') : '—'} />
+            </Field>
+            <Field label={t('Facturée par', 'Charged per')}>
+              <select className="select" value={d.unit} onChange={(e) => set({ unit: e.target.value as ItemOperation['unit'] })}>
+                {(['hour', 'unit', 'thousand', 'flat'] as const).map((u) => <option key={u} value={u}>{t(UNIT_LABEL[u])}</option>)}
+              </select>
+            </Field>
+            <Field label={t('Taux ($)', 'Rate ($)')}>
+              <input className="input num" type="number" min={0} step="0.0001" value={d.rate || ''} onChange={(e) => set({ rate: num(e.target.value) })} />
+            </Field>
+            <Field label={t('Mise en route ($)', 'Set-up ($)')}>
+              <input className="input num" type="number" min={0} step="0.01" value={d.setup || ''} onChange={(e) => set({ setup: num(e.target.value) })} />
+            </Field>
+            <Field label={t('Mise en route (min)', 'Make-ready (min)')}>
+              <input className="input num" type="number" min={0} step="1" value={d.makeReadyMin ?? ''} onChange={(e) => set({ makeReadyMin: e.target.value === '' ? undefined : num(e.target.value) })} />
+            </Field>
+            <Field label={t('Unité de vitesse', 'Speed unit')}>
+              <select className="select" value={d.speedUnit ?? 'unit'} onChange={(e) => set({ speedUnit: e.target.value as ItemOperation['speedUnit'] })}>
+                <option value="unit">{t('unités', 'units')}</option><option value="sheet">{t('feuilles', 'sheets')}</option><option value="sqft">pi²</option><option value="m">m</option>
+              </select>
+            </Field>
+            <Field label={`${t('Quantité utilisée', 'Amount used')} (${per})`}>
+              <input className="input num" type="number" min={0} step="0.25" disabled={hoursNow !== null} value={hoursNow !== null ? Math.round(hoursNow * 100) / 100 : d.amount || ''} onChange={(e) => set({ amount: num(e.target.value) })} />
+            </Field>
+          </div>
+        </details>
       </div>
-      <p className="faint small" style={{ marginBottom: 0 }}>{t('Ces valeurs ne s’appliquent qu’à cet item : le catalogue des opérations n’est pas modifié.', 'These values apply to this item only: the operations catalog is not changed.')}</p>
+      <p className="faint small" style={{ margin: '8px 0 0' }}>{t('Ces valeurs ne s’appliquent qu’à cet item : le catalogue des opérations n’est pas modifié.', 'These values apply to this item only: the operations catalog is not changed.')}</p>
     </Modal>
   );
 }
@@ -401,6 +469,12 @@ const parseHM = (s: string): number => {
     return Math.max(0, (+h || 0) * 60 + (+m || 0));
   }
   return Math.max(0, +v.replace(',', '.') * 60 || 0);
+};
+/** Selling price of an operation, as the operation sheet shows it: the typed price, or labour and extras with the margin. */
+const opSell = (o: ItemOperation, qty: number) => {
+  const m = o.marginPct ?? 35;
+  const labour = opLabour(o, qty);
+  return (o.sellOverride ?? sellOf(labour, m)) + sellOf(opMaterial(o, qty).cost, m) + sellOf(o.miscCost ?? 0, m);
 };
 /** Selling price that gives a margin on the selling price. */
 const sellOf = (cost: number, marginPct: number) => (marginPct >= 100 ? cost : cost / (1 - marginPct / 100));
@@ -578,6 +652,35 @@ function Attach({ files, onChange, editable, label, compact, listOnly }: { files
           {editable && <button type="button" aria-label={t('Retirer le fichier', 'Remove the file')} onClick={() => onChange(files.filter((x) => x.id !== f.id))}><X size={12} /></button>}
         </span>
       ))}
+    </div>
+  );
+}
+
+/** "Ajouter" of the proofs: a list of the usual proof types, each with a +; "Autre…" adds a blank one to type. */
+function AddProofMenu({ onAdd, label }: { onAdd: (type: string) => void; label: string }) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); } };
+    document.addEventListener('mousedown', close);
+    document.addEventListener('keydown', esc, true);
+    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', esc, true); };
+  }, [open]);
+  const pick = (type: string) => { onAdd(type); setOpen(false); };
+  return (
+    <div className="add-menu" ref={ref}>
+      <button type="button" className="btn btn-sm" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}><Plus size={14} /> {label}</button>
+      {open && (
+        <div className="add-pop" role="menu">
+          {PROOF_TYPES.map((p) => (
+            <button key={p} type="button" role="menuitem" onClick={() => pick(p)}><span>{p}</span><Plus size={16} /></button>
+          ))}
+          <button type="button" role="menuitem" onClick={() => pick('')}><span>{t('Autre…', 'Other…')}</span><Plus size={16} /></button>
+        </div>
+      )}
     </div>
   );
 }
@@ -888,7 +991,7 @@ export function ComponentModal({
               <div className="pp-head">
                 <h3>{t('Épreuves', 'Proofs')}</h3>
                 <span className="spacer" />
-                <button type="button" className="btn btn-sm" onClick={() => setProofs([...proofs, { id: uid('prf_'), type: PROOF_TYPES[0], qty: 1, unitSell: 0, cost: 0 }])}><Plus size={14} /> {t('Ajouter', 'Add')}</button>
+                <AddProofMenu label={t('Ajouter', 'Add')} onAdd={(type) => setProofs([...proofs, { id: uid('prf_'), type, qty: 1, unitSell: 0, cost: 0 }])} />
               </div>
               <table className="pp-table">
                 <thead>
@@ -1042,7 +1145,7 @@ export function ComponentModal({
               <strong className="ops-total">{fmtMoney(opsCost)}</strong>
               {editable && <button type="button" className="btn btn-sm" onClick={() => setOpsPick((n) => n + 1)}>{t('Ajouter', 'Add')} <Plus size={14} /></button>}
             </div>
-            <OperationsEditor compact hideAdd pickRequest={opsPick} value={c.operations} onChange={(operations) => set({ operations })} qty={qty} editable={editable} />
+            <OperationsEditor compact hideAdd component={c} pickRequest={opsPick} value={c.operations} onChange={(operations) => set({ operations })} qty={qty} editable={editable} />
             <p className="ops-legend"><Handshake size={15} /> {t('Sous-traitance', 'Subcontracting')}</p>
           </section>
         )}

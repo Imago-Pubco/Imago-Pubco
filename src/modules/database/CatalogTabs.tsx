@@ -425,12 +425,14 @@ export function PressesTab() {
       valid={(v) => !!v.name.trim()}
       cols={[
         { head: t('Presse', 'Press'), cell: (r) => <strong>{r.name}</strong> },
-        { head: t('Procédé', 'Process'), cell: (r) => r.process },
+        { head: t('Procédé d’impression', 'Printing process'), cell: (r) => (r.process === 'digital' ? t('Numérique', 'Digital') : r.process === 'offset' ? 'Offset' : 'Flexo') },
+        { head: t('Nombre d’unités', 'Number of units'), cell: (r) => r.units ?? '—', num: true },
         { head: t('Feuille max. (po)', 'Max sheet (in)'), cell: (r) => (r.maxHeightIn && r.maxWidthIn ? `${r.maxHeightIn} × ${r.maxWidthIn}` : '—') },
       ]}
       form={(v, set) => (
         <div className="form-grid">
           <Field label={t('Nom', 'Name')} span={2}><input className="input" value={v.name} onChange={(e) => set({ ...v, name: e.target.value })} /></Field>
+          <Field label={t('Nombre d’unités', 'Number of units')}><input className="input num" type="number" min={1} max={12} value={v.units ?? ''} onChange={(e) => set({ ...v, units: e.target.value === '' ? undefined : Math.max(1, Math.round(+e.target.value)) })} /></Field>
           <Field label={t('Procédé', 'Process')}>
             <select className="select" value={v.process} onChange={(e) => set({ ...v, process: e.target.value as Press['process'] })}>
               <option value="digital">{t('Numérique', 'Digital')}</option>

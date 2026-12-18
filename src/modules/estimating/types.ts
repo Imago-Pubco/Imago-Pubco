@@ -228,6 +228,26 @@ export interface ItemOperation {
   crew?: number;
   /** Make-ready, minutes. */
   makeReadyMin?: number;
+  /** Hours typed by hand (the pencil next to the total time) instead of the computed ones. */
+  hoursOverride?: number;
+  /** Press sheet the operation runs on (inches). */
+  pressH?: number;
+  pressW?: number;
+
+  /* ---- Material linked to the operation (primer, film, glue…): base quantity ÷ or × a factor, times its cost ---- */
+  materialId?: string;
+  matName?: string;
+  matOp?: QtyOp;
+  matFactor?: number;
+  /** Cost of one unit of the material (copied from the material when chosen, editable). */
+  matUnitCost?: number;
+  matUnit?: string;
+  /** Miscellaneous costs. */
+  miscDesc?: string;
+  miscCost?: number;
+  /** Margin (%) on the material and miscellaneous costs, and on the labour unless a selling price is typed. */
+  marginPct?: number;
+  sellOverride?: number;
 }
 
 /** A product of the catalog used to pack or ship the item (box, envelope, pallet…). */
@@ -336,6 +356,8 @@ export interface Press {
   /** Largest sheet, inches. */
   maxWidthIn?: number;
   maxHeightIn?: number;
+  /** Printing units (colours / heads) of the machine: 4 for a 4-colour press. */
+  units?: number;
 }
 
 /** One proof of the prepress (type, quantity, sell price of one, total cost). */

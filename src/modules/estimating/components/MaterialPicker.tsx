@@ -198,15 +198,27 @@ export function MaterialPicker({
   );
 }
 
+/** The sheet size BC writes in the item name ("... 20 x 26 ..." in inches) and its caliper ("18 pts"). */
+function sizeFromName(name: string): { w: string; h: string; caliper: string } {
+  const m = name.match(/(\d+(?:[.,]\d+)?)\s*["”]?\s*[xX×]\s*(\d+(?:[.,]\d+)?)/);
+  const c = name.match(/(\d+(?:[.,]\d+)?)\s*pts?\b/i);
+  const num = (v: string) => v.replace(',', '.');
+  return { w: m ? num(m[1]) : '', h: m ? num(m[2]) : '', caliper: c ? `${num(c[1])} pts` : '' };
+}
+const MM_PER_IN = 25.4;
+
 /** Makes the Imago material of a Business Central item: the sheet size turns BC's cost per sheet into a cost per m². */
 function BcMaterialDialog({ item, categories, onClose, onCreated }: { item: BcItemRow; categories: Cat[]; onClose: () => void; onCreated: (m: Material) => void }) {
   const { t, fmtMoney } = useI18n();
   const [category, setCategory] = useState<Cat>(categories[0] ?? 'carton');
-  const [caliper, setCaliper] = useState('');
-  const [w, setW] = useState('');
-  const [h, setH] = useState('');
+  // The size is typed in inches; BC gives it in the item name, which fills it in. Stored in mm.
+  const fromName = useMemo(() => sizeFromName(item.name), [item.name]);
+  const [caliper, setCaliper] = useState(fromName.caliper);
+  const [w, setW] = useState(fromName.w);
+  const [h, setH] = useState(fromName.h);
   const unitCost = item.unitCost ?? 0;
-  const sheet = { sheetWidthMm: w === '' ? undefined : +w, sheetHeightMm: h === '' ? undefined : +h };
+  const mm = (v: string) => (v === '' || !(+v > 0) ? undefined : Math.round(+v * MM_PER_IN * 10) / 10);
+  const sheet = { sheetWidthMm: mm(w), sheetHeightMm: mm(h) };
   const cost = costPerM2From(unitCost, sheet);
 
   const create = async () => {
@@ -244,14 +256,15 @@ function BcMaterialDialog({ item, categories, onClose, onCreated }: { item: BcIt
           <input className="input" value={caliper} onChange={(e) => setCaliper(e.target.value)} />
         </label>
         <label className="field">
-          <span>{t('Largeur de feuille (mm)', 'Sheet width (mm)')}</span>
-          <input className="input num" type="number" min={1} value={w} onChange={(e) => setW(e.target.value)} />
+          <span>{t('Largeur de feuille (po)', 'Sheet width (in)')}</span>
+          <input className="input num" type="number" min={0} step="0.01" value={w} onChange={(e) => setW(e.target.value)} />
         </label>
         <label className="field">
-          <span>{t('Hauteur de feuille (mm)', 'Sheet height (mm)')}</span>
-          <input className="input num" type="number" min={1} value={h} onChange={(e) => setH(e.target.value)} />
+          <span>{t('Hauteur de feuille (po)', 'Sheet height (in)')}</span>
+          <input className="input num" type="number" min={0} step="0.01" value={h} onChange={(e) => setH(e.target.value)} />
         </label>
       </div>
+      {fromName.w && <p className="faint small" style={{ margin: '0 0 8px' }}>{t('Format lu dans le nom de l’article BC.', 'Size read from the BC item name.')}</p>}
       <p className="small" style={{ marginBottom: 0 }}>
         {t('Coût BC par feuille', 'BC cost per sheet')} : <b>{unitCost ? fmtMoney(unitCost) : '—'}</b> · {t('Coût au m²', 'Cost per m²')} :{' '}
         {cost !== undefined ? <b>{fmtMoney(cost)}</b> : <span className="mp-warn">{t('à régler : saisissez le format de la feuille', 'to set: enter the sheet size')}</span>}

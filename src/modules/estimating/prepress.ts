@@ -7,7 +7,17 @@ import type { ItemComponent, PrepressInfo, PrepressProof } from './types';
 export const PREPRESS_RATE = { cost: 40, sell: 115 };
 
 /** Proof types offered; any other text can be typed. */
-export const PROOF_TYPES = ['Épreuve numérique (PDF)', 'Épreuve physique', 'Épreuve couleur (contractuelle)', 'Maquette blanche'];
+export const PROOF_TYPES = [
+  'Création Dieline',
+  'Épreuve haute résolution EPSON (po2)',
+  'Épreuve physique',
+  'Présentation 3D - Complet',
+  'Présentation 3D - Générique (sans logo)',
+  'Prototype facile',
+  'Épreuve numérique (PDF)',
+  'Épreuve couleur (contractuelle)',
+  'Maquette blanche',
+];
 
 const fin = (n: number) => (Number.isFinite(n) ? n : 0);
 const r2 = (n: number) => Math.round(fin(n) * 100) / 100;
@@ -41,7 +51,7 @@ export const itemPrepressCost = (comps: ItemComponent[] | undefined) => r2((comp
 
 /** The single `proof` flag the production file reads, kept in step with the list. */
 export const proofKind = (proofs: PrepressProof[]): PrepressInfo['proof'] =>
-  proofs.some((x) => /physi/i.test(x.type)) ? 'physical' : proofs.length ? 'digital' : 'none';
+  proofs.some((x) => /physi|prototyp|maquette/i.test(x.type)) ? 'physical' : proofs.length ? 'digital' : 'none';
 
 /** "1:30" or "1.5" → hours. */
 export function parseHours(s: string): number {

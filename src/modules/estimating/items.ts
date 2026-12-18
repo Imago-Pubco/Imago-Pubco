@@ -2,7 +2,7 @@
 import { API_MODE, uid } from '@/data/db';
 import { STYLES } from './catalog';
 import { estDestinations, estOperations, estPresses, estProducts, projectTypes } from './stores';
-import { SEED_DESTINATIONS, SEED_OPERATIONS, SEED_PRESSES, SEED_PRODUCTS } from './catalogSeeds';
+import { SEED_DESTINATIONS, SEED_OPERATIONS, SEED_PRESSES, SEED_PRESSES_V2, SEED_PRODUCTS } from './catalogSeeds';
 import type { Estimate, EstimateItem, OperationDef, PackagingSpec, PackagingType, ProjectType } from './types';
 
 export const DEFAULT_PROJECT_TYPES: ProjectType[] = [
@@ -122,6 +122,12 @@ export function ensureCatalogs(): Promise<void> {
     await fill(estProducts, SEED_PRODUCTS);
     await fill(estDestinations, SEED_DESTINATIONS);
     await fill(estPresses, SEED_PRESSES);
+    // Once: add the shop's printing equipment to a catalog that already has presses (a press deleted later stays deleted).
+    if (localStorage.getItem('imago:seed:presses-v2') !== '1') {
+      const have = new Set((await estPresses.list()).map((p) => p.id));
+      for (const p of SEED_PRESSES_V2) if (!have.has(p.id)) await estPresses.insert(p);
+      localStorage.setItem('imago:seed:presses-v2', '1');
+    }
     await devSeedOperations();
   })().finally(() => {
     seedingCatalogs = null;

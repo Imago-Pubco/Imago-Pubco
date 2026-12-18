@@ -70,4 +70,16 @@ export const SEED_PRESSES: Press[] = [
   { id: 'press_flexo', name: 'Flexographie', process: 'flexo', maxWidthIn: 20, maxHeightIn: 40 },
 ];
 
+/** The shop's digital printing equipment (name, process, number of units), added once to a catalog that already has presses. */
+export const SEED_PRESSES_V2: Press[] = [
+  { id: 'press_hp_indigo_4c', name: 'HP INDIGO 4C', process: 'digital', units: 4 },
+  { id: 'press_domino_ax150i', name: "Domino AX 150i x 3 (Jet d'encre)", process: 'digital', units: 1 },
+  { id: 'press_hp_indigo_7c', name: 'HP INDIGO 7 c', process: 'digital', units: 7 },
+  { id: 'press_hp_indigo_1c', name: 'HP iNDIGO 1C NOIRE', process: 'digital', units: 1 },
+  { id: 'press_hp_indigo_4c_white', name: 'HP INDIGO 4C+WHITE+', process: 'digital', units: 4 },
+  { id: 'press_canon_c710', name: 'Canon C710', process: 'digital', units: 4 },
+  { id: 'press_hp_4c_test', name: 'HP 4C TEST', process: 'digital', units: 1 },
+  { id: 'press_hp_indigo_commercial', name: 'HP INDIGO COMMERCIAL', process: 'digital', units: 4 },
+];
+
 export const SHIP_METHODS = ['Camion', 'Messagerie', 'UPS', 'FedEx', 'Purolator', 'Livraison interne', 'Autre'];

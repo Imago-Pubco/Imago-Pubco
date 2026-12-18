@@ -1420,3 +1420,65 @@ textarea.qh-input { height: auto; padding: 8px 10px; resize: vertical; line-heig
 .table tr.row-open { cursor: pointer; }
 .table tr.row-open:hover td { background: var(--accent-soft); }
 .table tr.row-open:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* "Ajouter" with a list of choices, each with a + (proof types) */
+.add-menu { position: relative; }
+.add-pop { position: absolute; z-index: 20; top: calc(100% + 6px); right: 0; width: 320px; max-height: 230px; overflow-y: auto; background: var(--bg-elev); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 12px 32px rgba(0, 0, 0, .22); }
+.add-pop > button { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; padding: 9px 12px; border: 0; border-bottom: 1px solid var(--border); background: transparent; color: inherit; font: inherit; font-size: 13.5px; text-align: left; cursor: pointer; }
+.add-pop > button:last-child { border-bottom: 0; }
+.add-pop > button:hover { background: var(--accent-soft); }
+.add-pop > button svg { color: var(--accent); flex: none; }
+
+/* Operation sheet (like the shop's): name and material, target component, quantities, material, miscellaneous, totals */
+.opx { display: flex; flex-direction: column; gap: 14px; }
+.opx-top { display: grid; grid-template-columns: minmax(0, 1fr) 210px; gap: 14px; align-items: start; }
+.opx-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px 16px; }
+.opx-name { grid-column: 1; border: 0; background: transparent; font: inherit; font-size: 18px; font-weight: 500; color: var(--accent); padding: 4px 0; min-width: 0; }
+.opx-name:focus { outline: 2px solid var(--accent-soft); border-radius: 6px; }
+.opx-notes { grid-column: 2; grid-row: 1 / span 2; display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-3); }
+.opx-mat { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 5px; }
+.opx-mat-top { display: flex; justify-content: space-between; font-size: 12px; color: var(--text-3); }
+.opx-comp h3 { margin: 0 0 8px; font-size: 15px; font-weight: 500; color: var(--accent); }
+.opx-comp dl { margin: 0; display: grid; gap: 6px; font-size: 13.5px; }
+.opx-comp dl > div { display: flex; gap: 8px; }
+.opx-comp dt { color: var(--text-3); min-width: 64px; }
+.opx-comp dd { margin: 0; font-weight: 500; }
+.opx-pick { display: flex; align-items: center; gap: 14px; color: var(--accent); font-size: 15px; }
+.opx-pick strong { padding: 6px 22px; background: #e8f0fe; border: 1px solid #c4d6fb; border-radius: var(--radius); color: #1f4fd8; font-weight: 600; }
+.opx-grid { display: grid; grid-template-columns: minmax(0, 1fr) 230px; gap: 18px; }
+.opx-row { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: flex-end; margin-top: 12px; }
+.opx-row:first-child { margin-top: 0; }
+.opx-row label, .opx-ro, .opx-press { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-3); width: 92px; }
+.opx-row .opx-s { width: 76px; }
+.opx-row .opx-grow { flex: 1 1 220px; width: auto; }
+.opx-ro strong { font-size: 15px; font-weight: 500; color: var(--text); padding: 8px 0; text-align: center; }
+.opx-press { width: auto; }
+.opx-press > div { display: flex; gap: 8px; }
+.opx-press .input { width: 76px; }
+.opx-blue { color: #1f4fd8; }
+.opx-pen { border: 0; background: none; color: var(--accent); cursor: pointer; padding: 0 2px; vertical-align: middle; }
+.opx-sep { border-top: 1px solid var(--border); margin: 14px 0 6px; }
+.opx-h { margin: 0; font-size: 14.5px; font-weight: 500; color: var(--accent); }
+.opx-side { display: flex; flex-direction: column; gap: 0; border-left: 1px solid var(--border); padding-left: 16px; }
+.opx-money { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: center; min-height: 40px; font-size: 14px; }
+.opx-money > * { text-align: right; }
+.opx-money .input { height: 34px; }
+.opx-money-h { font-size: 12px; color: var(--text-3); min-height: 24px; }
+.opx-gap { margin-top: 56px; }
+.opx-total { margin-top: 18px; border-top: 1px solid var(--border); padding-top: 8px; }
+.opx-bill { border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 12px; }
+.opx-bill summary { cursor: pointer; font-size: 13.5px; color: var(--text-2); }
+@media (max-width: 700px) { .opx-top, .opx-grid { grid-template-columns: 1fr; } .opx-side { border-left: 0; padding-left: 0; } }
+
+/* Operations list: the figures that matter on each line (qty, waste, speed, crew, cost, sell) */
+.ops-card .prod-row { align-items: center; }
+.ops-card .prod-row .num { text-align: right; font-variant-numeric: tabular-nums; }
+.ops-colhead { font-size: 12px; color: var(--text-3); padding-block: 2px 6px !important; border-bottom: 1px solid var(--border); }
+.ops-colhead .num { font-weight: 500; }
+.ops-card .prod-row { justify-items: stretch; }
+.ops-card .prod-row > .num, .ops-colhead > .num { text-align: right !important; justify-self: end; }
+.ops-card .prod-open { text-align: left; justify-self: start; }
+.ops-card .prod-open { justify-self: stretch; text-align: left; }
+.ops-card .prod-row > span.num, .ops-colhead > span.num:nth-child(n+3):nth-child(-n+6) { text-align: center !important; justify-self: center; }
+.ops-card .prod-row .prod-open, .ops-card .prod-row .prod-open * { text-align: left !important; }
+.ops-card .prod-row .prod-open { justify-self: stretch !important; }
