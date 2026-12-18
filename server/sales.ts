@@ -22,7 +22,7 @@ import { broadcast } from './events.ts';
 import { renderLayout, sendMail, type Rendered } from './mail.ts';
 import { HttpError, msFetch } from './ms.ts';
 import { AiQuotaError, assertAiQuota, recordAiUsage } from './aiUsage.ts';
-import { analyzeRequest, chatQuote, type AiAttachment, type AiChatTurn, type AiRequestReading } from './salesAi.ts';
+import { AiChatError, analyzeRequest, chatQuote, type AiAttachment, type AiChatTurn, type AiRequestReading } from './salesAi.ts';
 
 /* ---------- shared helpers ---------- */
 
@@ -941,6 +941,8 @@ export function registerSalesRoutes(r: express.Router, h: SalesHelpers) {
     } catch (e) {
       if (e instanceof AiQuotaError) return res.status(429).json({ error: e.message });
       console.error('[sales] quote chat failed:', e instanceof Error ? e.message : e);
+      // The reason travels in the message ("ai_failed:auth"), so the screen can say what to fix.
+      if (e instanceof AiChatError) return res.status(502).json({ error: `ai_failed:${e.reason}` });
     }
     if (!turn) return res.status(502).json({ error: 'ai_failed' });
     const s = turn.spec;

@@ -76,6 +76,11 @@ export function AiQuote() {
     const s = e instanceof ApiError ? e.status : 0;
     return s === 503 ? t('L’IA n’est pas activée sur le serveur.', 'AI is not enabled on the server.')
       : s === 429 ? t('Le quota d’utilisation de l’IA est atteint.', 'The AI usage allowance is used up.')
+        : s === 502 && e instanceof Error && /ai_failed:auth/.test(e.message) ? t('Le fournisseur d’IA refuse la clé API du serveur. Un administrateur doit la vérifier (ANTHROPIC_API_KEY).', 'The AI provider refuses the server’s API key. An administrator must check it (ANTHROPIC_API_KEY).')
+        : s === 502 && e instanceof Error && /ai_failed:model/.test(e.message) ? t('Le modèle d’IA configuré est introuvable chez le fournisseur. Un administrateur doit vérifier ANTHROPIC_MODEL.', 'The configured AI model is not found at the provider. An administrator must check ANTHROPIC_MODEL.')
+        : s === 502 && e instanceof Error && /ai_failed:credit/.test(e.message) ? t('Le crédit du compte d’IA est épuisé. Un administrateur doit le recharger.', 'The AI account has no credit left. An administrator must top it up.')
+        : s === 502 && e instanceof Error && /ai_failed:busy/.test(e.message) ? t('Le service d’IA est surchargé ou injoignable. Réessaie dans un moment.', 'The AI service is overloaded or unreachable. Try again in a moment.')
+        : s === 502 && e instanceof Error && /ai_failed:(invalid|refused)/.test(e.message) ? t('L’IA a renvoyé une réponse inutilisable. Réessaie, ou reformule en une phrase.', 'The AI returned an unusable answer. Try again, or rephrase in one sentence.')
         : t('L’IA n’a pas pu répondre. Réessaie, ou utilise le configurateur de produits.', 'The AI could not answer. Try again, or use the product configurator.');
   };
 
