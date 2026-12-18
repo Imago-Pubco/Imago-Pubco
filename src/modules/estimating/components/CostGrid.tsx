@@ -95,7 +95,7 @@ export function CostGrid({ item, breaks, qty }: Props) {
   for (const c of item.components ?? []) {
     if (!c.operations.length && !c.packaging.length) continue;
     rows.push({ kind: 'group', key: `g-${c.id}`, label: c.name || t('Composante', 'Component') });
-    const mult = Math.max(1, c.sets || 1);
+    const mult = (c.share ?? 1) * Math.max(1, c.sets || 1);
     c.operations.forEach((o) => rows.push(opRow(o, mult)));
     c.packaging.forEach((p) => rows.push(packRow(p, mult)));
   }

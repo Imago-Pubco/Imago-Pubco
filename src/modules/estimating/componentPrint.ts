@@ -59,7 +59,7 @@ export function componentPrint(c: ItemComponent, qty: number, material: Material
   const colors = process === 'none' ? 0 : Math.max(0, Math.round(c.inksFront) || 0) + Math.max(0, Math.round(c.inksBack) || 0);
   const passes = pr && process !== 'digital' ? Math.max(1, Math.ceil(Math.max(c.inksFront, c.inksBack, 1) / Math.max(1, pr.units))) : 1;
 
-  const units = Math.max(0, qty) * Math.max(1, c.sets);
+  const units = Math.max(0, qty) * (c.share ?? 1) * Math.max(1, c.sets);
   const ups = Math.max(1, c.ups);
   const autoBase = Math.ceil((units * Math.max(1, c.forms)) / ups);
   const base = Math.max(0, Math.round(c.baseQty ?? autoBase));

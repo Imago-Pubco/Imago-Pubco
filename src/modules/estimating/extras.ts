@@ -99,8 +99,9 @@ export interface Extras {
   total: number;
 }
 
-/** Quantity of a component for a quantity of the item: the item quantity times the number of this component in one item ("Nb jeux"). */
-export const compQty = (c: ItemComponent, qty: number): number => qty * Math.max(1, c.sets || 1);
+/** Quantity of a component for a quantity of the item: its share of the quantity (an item made of lots: 800 + 200 = 1 000) times the number of this component in one item ("Nb jeux"). */
+export const compMult = (c: ItemComponent): number => (c.share ?? 1) * Math.max(1, c.sets || 1);
+export const compQty = (c: ItemComponent, qty: number): number => Math.round(qty * compMult(c));
 
 export function itemExtras(item: EstimateItem, qty: number): Extras {
   const comps = item.components ?? [];

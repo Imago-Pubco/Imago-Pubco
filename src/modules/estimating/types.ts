@@ -413,6 +413,8 @@ export interface ItemComponent {
   cover: boolean;
   lots: number;
   sets: number;
+  /** Share of the item quantity this component covers (0.8 = 800 of 1 000): for an item made of several lots. Empty = the whole quantity. Kept as a share so it follows each quantity break. */
+  share?: number;
   materialId?: string;
   printSize: { h: number; w: number };
   /** Pieces per sheet. */

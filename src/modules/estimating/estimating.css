@@ -1495,8 +1495,8 @@ textarea.qh-input { height: auto; padding: 8px 10px; resize: vertical; line-heig
 .opx-ro .csh-reset { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); background: none; border: 0; padding: 0; cursor: pointer; font-size: 14px; line-height: 1; }
 
 /* Components card: reorderable rows with the useful facts (no prices) */
-.comp-cols { display: grid; grid-template-columns: 20px minmax(120px, 1.2fr) minmax(100px, 1fr) minmax(110px, 1.2fr) minmax(110px, 1.2fr) 84px 88px 52px 52px; align-items: center; column-gap: 12px; }
-.comp-cols.ro { grid-template-columns: minmax(120px, 1.2fr) minmax(100px, 1fr) minmax(110px, 1.2fr) minmax(110px, 1.2fr) 84px 88px 52px 52px; }
+.comp-cols { display: grid; grid-template-columns: 20px minmax(120px, 1.2fr) minmax(100px, 1fr) minmax(110px, 1.2fr) minmax(110px, 1.2fr) 110px 52px 52px; align-items: center; column-gap: 12px; }
+.comp-cols.ro { grid-template-columns: minmax(120px, 1.2fr) minmax(100px, 1fr) minmax(110px, 1.2fr) minmax(110px, 1.2fr) 110px 52px 52px; }
 .comp-cols .comp-cell { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); }
 .comp-cols .num { text-align: center; }
 .comp-cols.ops-colhead { padding-block: 4px 8px !important; }
@@ -1510,3 +1510,12 @@ textarea.qh-input { height: auto; padding: 8px 10px; resize: vertical; line-heig
 .prop-facts dt { color: var(--text-3); font-size: 13px; }
 .prop-facts dd { margin: 0; }
 .prop-table { max-width: 520px; }
+
+/* Lots under the quantities: "Combo 4 lots 800 + Combo 1 200 = 1 000" */
+.pq-lots { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 6px 0 0; font-size: 13px; }
+.pq-lots.ok { color: var(--accent); }
+.pq-lots.off { color: #b45309; }
+[data-theme='dark'] .pq-lots.off { color: #fbbf5a; }
+.comp-q { position: relative; display: block; }
+.comp-q .csh-reset { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); background: none; border: 0; padding: 0; cursor: pointer; font-size: 14px; line-height: 1; }
+.comp-q .input.csh-over { padding-right: 22px; }

@@ -1228,7 +1228,7 @@ function ShipmentModal({ s, editable, onSave, onRemove, onClose }: { s: ItemShip
 
 /** Composantes, global operations, global packaging and transport of one item. */
 export function ProductionPanels({ item, onChange, qty, editable }: { item: EstimateItem; onChange: (p: Partial<EstimateItem>) => void; qty: number; editable: boolean }) {
-  const { t, fmtMoney, fmtNum } = useI18n();
+  const { t, fmtMoney } = useI18n();
   const comps = item.components ?? [];
   const ops = item.operations ?? [];
   const subOps = ops.filter((o) => o.kind === 'external');
@@ -1282,8 +1282,7 @@ export function ProductionPanels({ item, onChange, qty, editable }: { item: Esti
             <span>{t('Format fini (po)', 'Finished size (in)')}</span>
             <span>{t('Matériau', 'Material')}</span>
             <span>{t('Impression', 'Print')}</span>
-            <span className="num">{t('Qté / item', 'Qty / item')}</span>
-            <span className="num">{t('Qté totale', 'Total qty')}</span>
+            <span className="num">{t('Quantité', 'Quantity')}</span>
             <span className="num">{t('Ups', 'Ups')}</span>
             <span className="num">{t('Opér.', 'Ops')}</span>
           </div>
@@ -1311,18 +1310,25 @@ export function ProductionPanels({ item, onChange, qty, editable }: { item: Esti
               <span className="comp-cell" title={print}>{print}</span>
               <span className="comp-q" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
                 <input
-                  className={`input num ${(c.sets || 1) !== 1 ? 'csh-over' : ''}`}
+                  className={`input num ${c.share !== undefined && c.share !== 1 ? 'csh-over' : ''}`}
                   type="number"
-                  min={1}
+                  min={0}
                   step={1}
                   disabled={!editable}
-                  aria-label={t(`Quantité de ${c.name || 'la composante'} dans un item`, `Quantity of ${c.name || 'the component'} in one item`)}
-                  title={t('Combien de cette composante dans un item (1 = une par item)', 'How many of this component in one item (1 = one per item)')}
-                  value={c.sets || 1}
-                  onChange={(e) => onChange({ components: comps.map((x) => (x.id === c.id ? { ...x, sets: Math.max(1, Math.round(num(e.target.value)) || 1) } : x)) })}
+                  aria-label={t(`Quantité de ${c.name || 'la composante'}`, `Quantity of ${c.name || 'the component'}`)}
+                  title={t('Quantité de cette composante pour la quantité cochée de l’item (ex. 800 + 200 = 1 000). Vide ou égale à l’item = toute la quantité.', 'Quantity of this component for the ticked item quantity (e.g. 800 + 200 = 1,000). Empty or equal to the item = the whole quantity.')}
+                  value={compQty(c, qty)}
+                  onChange={(e) => {
+                    const v = e.target.value === '' ? undefined : Math.max(0, Math.round(num(e.target.value)));
+                    const full = qty * Math.max(1, c.sets || 1);
+                    const share = v === undefined || full <= 0 || v === full ? undefined : v / full;
+                    onChange({ components: comps.map((x) => (x.id === c.id ? { ...x, share } : x)) });
+                  }}
                 />
+                {c.share !== undefined && c.share !== 1 && editable && (
+                  <button type="button" className="csh-reset" title={t('Toute la quantité de l’item', 'The whole item quantity')} aria-label={t('Remettre toute la quantité', 'Back to the whole quantity')} onClick={() => onChange({ components: comps.map((x) => (x.id === c.id ? { ...x, share: undefined } : x)) })}>↺</button>
+                )}
               </span>
-              <strong className="num">{fmtNum(compQty(c, qty))}</strong>
               <span className="num">{c.ups || '—'}</span>
               <span className="num">{c.operations.length}</span>
             </div>

@@ -9,7 +9,7 @@ import { estItems, materials, projectTypes } from '../stores';
 import { FAMILY_LABEL, FINISHES, OPTIONS, PACKAGING_TYPES, PRINT_PROCESSES, STYLES, styleFamily } from '../catalog';
 import { ValidationBanner } from '../setup/SetupWizard';
 import { BoxPreview, EstStatusBadge, useEstSettings } from '../ui';
-import { itemPriceBreaks } from '../extras';
+import { compQty, itemPriceBreaks } from '../extras';
 import { ProductionPanels } from './ProductionPanels';
 import { MaterialPicker } from './MaterialPicker';
 import { DielinePanel } from './DielinePanel';
@@ -177,8 +177,11 @@ export function ItemModal({ est, item, isNew, editable, seeCosts, onSave, onClos
   const optionList = OPTIONS.filter((o) => !needs?.options.length || needs.options.includes(o.key) || spec.options.includes(o.key));
   const printList = PRINT_PROCESSES.filter((p) => !needs?.printProcesses.length || needs.printProcesses.includes(p.key) || spec.printProcess === p.key);
   const prices = useMemo(() => itemPriceBreaks(draft, material, settings), [draft, material, settings]);
+  /** An item made of several lots: the components with a share of the quantity (800 + 200 = 1 000). */
   const isCopacking = spec.type === 'copacking';
   const chosen = chosenQty(draft);
+  const lots = (draft.components ?? []).filter((c) => c.share !== undefined && c.share !== 1);
+  const lotsTotal = lots.reduce((s, c) => s + compQty(c, chosen), 0);
   const chosenPrice = prices.find((p) => p.quantity === chosen);
   const diffs = analysis ? diffKeys(spec, analysis.suggested) : [];
   const activeTypes = types.filter((p) => p.active);
@@ -414,6 +417,14 @@ export function ItemModal({ est, item, isNew, editable, seeCosts, onSave, onClos
             )}
           </div>
           <p className="faint small pq-hint">{t('Les coûts sont calculés pour la quantité cochée', 'Costs are for the ticked quantity')} ({fmtNum(chosen)}).</p>
+          {lots.length > 0 && (
+            <p className={`pq-lots ${lotsTotal === chosen ? 'ok' : 'off'}`} title={t('Quantité de chaque lot pour la quantité cochée', 'Quantity of each lot for the ticked quantity')}>
+              <strong>{t('Lots', 'Lots')} :</strong> {lots.map((c, i) => (
+                <span key={c.id}>{i > 0 && ' + '}{c.name || t('Composante', 'Component')} <b>{fmtNum(compQty(c, chosen))}</b></span>
+              ))} = <b>{fmtNum(lotsTotal)}</b>{' '}
+              {lotsTotal === chosen ? <Check size={14} aria-label={t('égale la quantité', 'matches the quantity')} /> : <span>{t(`— écart de ${fmtNum(Math.abs(lotsTotal - chosen))} avec ${fmtNum(chosen)}`, `— ${fmtNum(Math.abs(lotsTotal - chosen))} off ${fmtNum(chosen)}`)}</span>}
+            </p>
+          )}
         </div>
         <label className="pq-desc">
           <span className="qh-label">{t('Description additionnelle', 'Additional description')}</span>
@@ -755,7 +766,7 @@ export function ItemModal({ est, item, isNew, editable, seeCosts, onSave, onClos
             {(draft.components ?? []).length > 0 && (
               <>
                 <dt>{t('Composantes', 'Components')}</dt>
-                <dd>{(draft.components ?? []).map((c) => `${c.name || t('Composante', 'Component')}${(c.sets || 1) > 1 ? ` ×${c.sets}` : ''}`).join(' · ')}</dd>
+                <dd>{(draft.components ?? []).map((c) => `${c.name || t('Composante', 'Component')}${(c.sets || 1) > 1 ? ` ×${c.sets}` : ''}${c.share !== undefined && c.share !== 1 ? ` (${fmtNum(compQty(c, chosen))})` : ''}`).join(' · ')}</dd>
               </>
             )}
           </dl>
