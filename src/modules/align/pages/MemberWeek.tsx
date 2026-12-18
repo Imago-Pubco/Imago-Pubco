@@ -12,10 +12,11 @@ import { Empty, useToast } from '@/components/ui';
 import { carriedInto, isBlocked, isOverdue, priorityInQuarter, quarterLabel, quarterRange, shiftQuarter, todayIso } from '../lib';
 import { Collapsible, MemberAvatar, WeekPicker, useWeekParam } from '../components/WeekKit';
 import { errorText } from '../components/RockShared';
-import { alignPriorities, checkins, notes, rocks, tasks } from '../stores';
+import { alignHuddles, alignPriorities, checkins, notes, rocks, tasks } from '../stores';
 import type { AlignNote, AlignPriority, AlignTask, Checkin, Rock } from '../schemas';
 import { groupBy, byDue, fmtDay } from '../huddles/huddleLib';
 import { PriorityRow } from '../huddles/PriorityRow';
+import { AgendaBar } from '../huddles/AgendaBar';
 import { TaskComposer } from '../tasks/TaskComposer';
 import { TaskList } from '../tasks/TaskList';
 import { endOrder } from '../tasks/taskDnd';
@@ -251,6 +252,9 @@ export function MemberWeek() {
   const canEdit = isMe || canManage;
   const canPhoto = isMe || can('admin.users.manage');
   const huddleId = nav.huddleId;
+  // On a huddle's member page, the huddle's agenda and timer stay at the top.
+  const { rows: allHuddles } = useCollection(alignHuddles);
+  const meetingHuddle = huddleId ? allHuddles.find((h) => h.id === huddleId) : undefined;
 
   const { rows: allUsers, loading: loadingUsers } = useCollection(users);
   const { rows: allRocks } = useCollection(rocks);
@@ -473,6 +477,7 @@ export function MemberWeek() {
 
   return (
     <Page>
+      {meetingHuddle && <AgendaBar huddle={meetingHuddle} week={week} />}
       <div className="align-member-top">
         <Link to={nav.backTo} className="align-member-back">
           <ArrowLeft size={16} /> {nav.backLabel}

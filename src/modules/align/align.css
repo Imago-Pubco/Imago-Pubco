@@ -2544,3 +2544,270 @@ a.align-dash-title:hover {
 .align-agenda h1::before {
   content: counter(agenda-h1) '. ';
 }
+
+/* Agenda with times: the text on the left, the timer on the right (stacked on narrow screens). */
+.agenda-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  gap: 18px;
+  align-items: start;
+}
+@media (max-width: 900px) {
+  .agenda-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.agenda-text .agenda-line {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  border-radius: var(--radius-sm);
+  transition: background 0.2s;
+}
+.agenda-text .agenda-line-title {
+  flex: 1;
+  min-width: 0;
+}
+.agenda-text .agenda-line-time {
+  flex: none;
+  font-size: 0.8rem;
+  font-weight: 700;
+  line-height: 1.6;
+  padding: 1px 10px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.agenda-text .agenda-line.is-current {
+  background: var(--accent-soft);
+  box-shadow: -8px 0 0 var(--accent-soft), 8px 0 0 var(--accent-soft);
+}
+.agenda-text .agenda-line.is-current .agenda-line-time {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.agenda-timer {
+  position: sticky;
+  top: 12px;
+}
+.agenda-dial {
+  position: relative;
+  width: 170px;
+  height: 170px;
+  margin: 4px auto 6px;
+}
+.agenda-dial svg {
+  width: 100%;
+  height: 100%;
+}
+.agenda-dial-track {
+  fill: none;
+  stroke: var(--bg-sunken);
+  stroke-width: 12;
+}
+.agenda-dial-arc {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 12;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.25s linear;
+}
+.agenda-dial.is-over .agenda-dial-arc {
+  stroke: var(--err);
+}
+.agenda-dial.is-over.is-running .agenda-dial-time {
+  animation: agenda-over 1s steps(2, start) infinite;
+}
+@keyframes agenda-over {
+  to {
+    opacity: 0.35;
+  }
+}
+.agenda-dial-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+.agenda-dial-time {
+  font-size: 2rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+.agenda-dial.is-over .agenda-dial-time {
+  color: var(--err);
+}
+.agenda-dial-title {
+  text-align: center;
+  font-weight: 600;
+  margin-bottom: 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.agenda-timer-actions {
+  justify-content: center;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.agenda-timer-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--border);
+}
+.agenda-timer-list li button {
+  display: flex;
+  width: 100%;
+  gap: 8px;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 6px 4px;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 0.85rem;
+  text-align: left;
+  cursor: pointer;
+}
+.agenda-timer-list li button:hover {
+  background: var(--surface-hover);
+}
+.agenda-timer-list li.is-current button {
+  color: var(--text);
+  font-weight: 700;
+}
+.agenda-timer-list li.is-done .agenda-timer-name {
+  text-decoration: line-through;
+  color: var(--text-3);
+}
+.agenda-timer-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.agenda-timer-min {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.agenda-timer-min.is-late {
+  color: var(--err);
+}
+.agenda-timer-foot {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 8px;
+}
+
+/* Agenda sections: each Titre 1 opens / closes to show its items. */
+.agenda-text .agenda-section > summary {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  list-style: none;
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+}
+.agenda-text .agenda-section > summary::-webkit-details-marker {
+  display: none;
+}
+.agenda-text .agenda-section > summary:hover {
+  background: var(--surface-hover);
+}
+.agenda-text .agenda-section > summary > h1 {
+  flex: 1;
+  min-width: 0;
+}
+.agenda-chev {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin: 0 4px 0 2px;
+  border-right: 2px solid var(--text-3);
+  border-bottom: 2px solid var(--text-3);
+  transform: translateY(-3px) rotate(-45deg);
+  transition: transform 0.15s;
+}
+.agenda-section[open] > summary > .agenda-chev {
+  transform: translateY(-5px) rotate(45deg);
+}
+.agenda-section-body {
+  padding-left: 18px;
+}
+
+/* Agenda bar: the agenda and its timer, small, kept at the top of the huddle and member pages. */
+.agenda-bar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  margin: -4px 0 14px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-elev);
+  box-shadow: var(--shadow-sm);
+}
+.agenda-bar.is-over {
+  border-color: var(--err);
+}
+.agenda-bar-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.agenda-bar-toggle {
+  font-weight: 700;
+}
+.agenda-bar-item {
+  flex: 1;
+  min-width: 120px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.agenda-bar-clock {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.agenda-bar-clock svg {
+  width: 26px;
+  height: 26px;
+}
+.agenda-bar-clock .agenda-dial-track,
+.agenda-bar-clock .agenda-dial-arc {
+  stroke-width: 4;
+}
+.agenda-bar-clock.is-over strong,
+.agenda-bar-clock.is-over .agenda-dial-arc {
+  color: var(--err);
+  stroke: var(--err);
+}
+.agenda-bar.is-over .agenda-bar-clock strong {
+  animation: agenda-over 1s steps(2, start) infinite;
+}
+.agenda-bar-panel {
+  max-height: 50vh;
+  overflow: auto;
+  margin-top: 6px;
+  padding: 8px 4px 4px;
+  border-top: 1px solid var(--border);
+}
+@media (max-width: 700px) {
+  .agenda-bar-end,
+  .agenda-bar-label {
+    display: none;
+  }
+}

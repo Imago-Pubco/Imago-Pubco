@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Pencil, FileText } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ChevronsDownUp, ChevronsUpDown, Pencil, FileText } from 'lucide-react';
 import { useI18n } from '@/i18n';
 import { useToast } from '@/components/ui';
 import { Collapsible } from '../components/WeekKit';
@@ -10,7 +10,9 @@ import { huddleWeekId } from '../week';
 import { fmtDay } from './huddleLib';
 import { RichTextEditor } from '@/components/richtext/RichTextEditor';
 import { RichText } from '@/components/richtext/RichText';
-import { hasRichContent, hasUploadingImages } from '@/components/richtext/sanitize';
+import { AgendaTimer } from './AgendaTimer';
+import { agendaTimerKey, pickAgenda, useAgendaView } from './useAgendaTimer';
+import { hasUploadingImages } from '@/components/richtext/sanitize';
 
 /**
  * The huddle's description for one week. Shown: this week's text; else the latest earlier week's text (carried over);
@@ -23,18 +25,28 @@ export function HuddleDescription({ huddle, week, weeks, canEdit }: { huddle: Al
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const current = weeks.find((w) => w.id === huddleWeekId(huddle.id, week));
-  const earlier = weeks
-    .filter((w) => w.huddleId === huddle.id && w.weekStart < week && hasRichContent(w.description))
-    .sort((a, b) => b.weekStart.localeCompare(a.weekStart))[0];
+  const { current, shown } = pickAgenda(huddle, week, weeks, huddleWeekId(huddle.id, week));
 
-  const shown: { text: string; source: 'week' | 'carried' | 'huddle' | 'none'; from?: string } = current && hasRichContent(current.description)
-    ? { text: current.description, source: 'week' }
-    : earlier
-      ? { text: earlier.description, source: 'carried', from: earlier.weekStart }
-      : hasRichContent(huddle.description)
-        ? { text: huddle.description, source: 'huddle' }
-        : { text: '', source: 'none' };
+  // Timed agenda lines ("… 20 minutes"): shown with the time on the right, and run by the timer.
+  const { clean, items, decorated } = useAgendaView(shown.text);
+  const [currentItem, setCurrentItem] = useState<number | null>(null);
+  const textRef = useRef<HTMLDivElement>(null);
+  const hasSections = decorated.includes('agenda-section');
+  const [allOpen, setAllOpen] = useState(false);
+  const toggleAll = () => {
+    const open = !allOpen;
+    textRef.current?.querySelectorAll('details.agenda-section').forEach((d) => ((d as HTMLDetailsElement).open = open));
+    setAllOpen(open);
+  };
+  useEffect(() => {
+    textRef.current?.querySelectorAll('[data-agenda]').forEach((el) => {
+      const on = el.getAttribute('data-agenda') === String(currentItem);
+      el.classList.toggle('is-current', on);
+      // The section of the item being timed opens by itself.
+      const section = el.closest('details');
+      if (on && section) (section as HTMLDetailsElement).open = true;
+    });
+  }, [currentItem, decorated]);
 
   function startEdit() {
     setDraft(shown.text);
@@ -108,7 +120,25 @@ export function HuddleDescription({ huddle, week, weeks, canEdit }: { huddle: Al
               {t(`Reprise de la semaine du ${fmtDay(shown.from, 'fr')}`, `Carried from the week of ${fmtDay(shown.from, 'en')}`)}
             </div>
           )}
-          <RichText html={shown.text} className={`align-desc-text align-agenda${shown.source === 'week' ? '' : ' muted'}`} />
+          {clean && hasSections && (
+            <div className="row" style={{ justifyContent: 'flex-end', marginBottom: 4 }}>
+              <button className="btn btn-ghost btn-sm" onClick={toggleAll}>
+                {allOpen ? <ChevronsDownUp size={14} /> : <ChevronsUpDown size={14} />} {allOpen ? t('Tout fermer', 'Collapse all') : t('Tout ouvrir', 'Expand all')}
+              </button>
+            </div>
+          )}
+          {clean ? (
+            <div className={items.length ? 'agenda-layout' : undefined}>
+              <div
+                ref={textRef}
+                className={`rt-view rt-content align-desc-text align-agenda agenda-text${shown.source === 'week' ? '' : ' muted'}`}
+                dangerouslySetInnerHTML={{ __html: decorated }}
+              />
+              {items.length > 0 && <AgendaTimer items={items} storageKey={agendaTimerKey(huddle.id, week)} onCurrent={setCurrentItem} />}
+            </div>
+          ) : (
+            <RichText html={shown.text} className={`align-desc-text align-agenda${shown.source === 'week' ? '' : ' muted'}`} />
+          )}
         </>
       )}
     </Collapsible>

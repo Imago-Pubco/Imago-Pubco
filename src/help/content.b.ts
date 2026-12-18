@@ -556,12 +556,13 @@ export const HELP_B: HelpTopic[] = [
     permission: 'align.access',
     title: { fr: 'Réunion hebdo', en: 'Weekly meeting' },
     summary: {
-      fr: 'La réunion d’un hebdo pour une semaine : ordre du jour, objectifs trimestriels, plan d’action de la semaine et points de chaque membre.',
-      en: 'A weekly meeting for one week: agenda, quarterly goals, the week’s action plan and each member’s points.',
+      fr: 'La réunion d’un hebdo pour une semaine : ordre du jour avec sa minuterie, et les membres. Le plan d’action de chacun s’ouvre en cliquant sur la personne.',
+      en: 'A weekly meeting for one week: the agenda with its timer, and the members. Each person’s action plan opens by clicking the person.',
     },
     tips: [
+      { fr: 'Ordre du jour : une ligne qui finit par une durée (« … 20 minutes ») montre son temps à droite et entre dans la minuterie. « Démarrer » lance le cadran du premier point, « Suivant » passe au point suivant ; le temps dépassé s’affiche en rouge. En haut, une barre réduite garde l’ordre du jour et la minuterie visibles, aussi sur la page de chaque membre.', en: 'Agenda: a line ending with a duration (“… 20 minutes”) shows its time on the right and goes into the timer. “Démarrer” starts the dial on the first item, “Suivant” moves to the next one; over time shows in red. At the top, a small bar keeps the agenda and timer in view, on each member page too.' },
       { fr: 'L’ordre du jour est propre à chaque semaine. Sinon, le dernier ordre du jour est repris.', en: 'The agenda is kept per week. Otherwise the last agenda is carried over.' },
-      { fr: 'Dans « Plan d’action de la semaine », « Reporter à cette semaine » reprend les actions non terminées des semaines passées.', en: 'In “Plan d’action de la semaine”, “Reporter à cette semaine” brings back unfinished actions from past weeks.' },
+      { fr: 'Sur la page d’un membre, dans « Plan d’action de la semaine », « Reporter à cette semaine » reprend les actions non terminées des semaines passées.', en: 'On a member page, in “Plan d’action de la semaine”, “Reporter à cette semaine” brings back unfinished actions from past weeks.' },
       { fr: '« Quoi de neuf ? » s’enregistre à « Enregistrer » et quand on quitte le champ.', en: '“Quoi de neuf ?” saves on “Enregistrer” and when the field loses focus.' },
       { fr: '« Paramètres » et « Modifier » de l’ordre du jour sont réservés aux gestionnaires et au responsable de l’hebdo. « Visioconférence » ouvre le lien de la réunion.', en: '“Paramètres” and the agenda’s “Modifier” are reserved to managers and the weekly meeting owner. “Visioconférence” opens the meeting link.' },
     ],
@@ -569,8 +570,8 @@ export const HELP_B: HelpTopic[] = [
       {
         q: { fr: 'Comment ajouter une action à la semaine ?', en: 'How do I add an action for the week?' },
         a: {
-          fr: 'Dans « Plan d’action de la semaine », saisissez dans « Nouvelle action… », choisissez « Assigné à », « Hebdo » ou « Objectif trimestriel » et la priorité trimestrielle que l’action fait avancer, puis validez avec le bouton d’ajout. Sans priorité, l’action va dans le « Parking lot » (non prioritaire). Les actions sont regroupées sous chaque priorité, avec sa date ultime ; glissez une action d’un groupe à l’autre pour changer sa priorité.',
-          en: 'In “Plan d’action de la semaine”, type in “Nouvelle action…”, choose “Assigné à”, “Hebdo” or “Objectif trimestriel” and the quarterly priority the action moves forward, then use the add button. Without a priority, the action goes to the “Parking lot” (not a priority). Actions are grouped under each priority, with its deadline; drag an action from one group to another to change its priority.',
+          fr: 'Cliquez sur un membre ; dans « Plan d’action de la semaine », saisissez dans « Nouvelle action… », choisissez « Assigné à », « Hebdo » ou « Objectif trimestriel » et la priorité trimestrielle que l’action fait avancer, puis validez avec le bouton d’ajout. Sans priorité, l’action va dans le « Parking lot » (non prioritaire). Les actions sont regroupées sous chaque priorité, avec sa date ultime ; glissez une action d’un groupe à l’autre pour changer sa priorité.',
+          en: 'Click a member; in “Plan d’action de la semaine”, type in “Nouvelle action…”, choose “Assigné à”, “Hebdo” or “Objectif trimestriel” and the quarterly priority the action moves forward, then use the add button. Without a priority, the action goes to the “Parking lot” (not a priority). Actions are grouped under each priority, with its deadline; drag an action from one group to another to change its priority.',
         },
       },
     ],
