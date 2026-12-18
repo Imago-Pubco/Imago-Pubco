@@ -29,12 +29,13 @@ export const dragging = {
  * Moves `task` into `ownerId`'s list, just before `beforeId` (or at the end when null).
  * `target` is that list as displayed (sorted); it may contain the task itself.
  */
-export async function moveTask(task: AlignTask, ownerId: string, beforeId: string | null, target: AlignTask[], canEdit: (t: AlignTask) => boolean) {
+export async function moveTask(task: AlignTask, ownerId: string, beforeId: string | null, target: AlignTask[], canEdit: (t: AlignTask) => boolean, priorityId?: string | null) {
   const list = target.filter((x) => x.id !== task.id);
   const at = beforeId ? Math.max(0, list.findIndex((x) => x.id === beforeId)) : list.length;
   const prev = list[at - 1]?.order;
   const next = list[at]?.order;
-  const reassign = ownerId !== task.ownerId ? { ownerId } : {};
+  // priorityId: the group dropped into (a quarterly priority, or null for the Parking lot); undefined leaves it.
+  const reassign = { ...(ownerId !== task.ownerId ? { ownerId } : {}), ...(priorityId !== undefined && priorityId !== task.priorityId ? { priorityId } : {}) };
 
   let order: number | null;
   if (prev === undefined && next === undefined) order = STEP;
@@ -43,7 +44,7 @@ export async function moveTask(task: AlignTask, ownerId: string, beforeId: strin
   else order = next - prev > 1 ? Math.floor((prev + next) / 2) : null;
 
   if (order !== null) {
-    if (order === task.order && !reassign.ownerId) return;
+    if (order === task.order && !Object.keys(reassign).length) return;
     await tasks.update(task.id, { order, ...reassign });
     return;
   }

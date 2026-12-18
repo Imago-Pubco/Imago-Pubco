@@ -47,6 +47,27 @@ export function priorityInQuarter(p: AlignPriority, q: string, rockById: Map<str
   return p.dueDate >= start && p.dueDate <= end;
 }
 
+/** The quarter a priority belongs to: its Rock's, else its due date's; null when it has neither. */
+export function priorityQuarter(p: AlignPriority, rockById: Map<string, Rock>): string | null {
+  const rock = p.rockId ? rockById.get(p.rockId) : undefined;
+  if (rock) return rock.quarter;
+  if (p.dueDate) return quarterOf(new Date(`${p.dueDate}T12:00:00`));
+  return null;
+}
+
+/**
+ * A priority not completed in its quarter moves on to the following ones: it also shows in the current quarter (and
+ * later ones) until it is completed, archived or copied to a new quarter (the copy carries it then). Past quarters keep
+ * showing only their own priorities. Returns the quarter it comes from, or null when it is not carried into `q`.
+ */
+export function carriedInto(p: AlignPriority, q: string, rockById: Map<string, Rock>, copied: Set<string>): string | null {
+  if (p.archived || p.status === 'completed' || copied.has(p.id)) return null;
+  if (p.rockId && (!rockById.get(p.rockId) || rockById.get(p.rockId)!.archived)) return null;
+  const from = priorityQuarter(p, rockById);
+  if (!from || from >= q || q < quarterOf()) return null;
+  return from;
+}
+
 /** A completed priority is at 100 %; any other status keeps the entered progress (0–100). */
 export function normalizeProgress(status: PriorityStatus, progress: number): number {
   const v = Math.round(Math.min(100, Math.max(0, progress)));

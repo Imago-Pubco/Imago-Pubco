@@ -25,10 +25,12 @@ export interface TaskListProps {
   emptyText?: string;
   /** Enables drag and drop: whose list this is (dropping here assigns the action to this person). */
   dropOwnerId?: string;
+  /** With dropOwnerId: dropping here also links the action to this priority (null: the Parking lot). */
+  dropPriorityId?: string | null;
 }
 
 /** The weekly actions as compact rows: done box, title, kind, linked priority, edit and delete. */
-export function TaskList({ tasks: rows, rockById, priorityById, showOwner = false, userById, emptyText, dropOwnerId }: TaskListProps) {
+export function TaskList({ tasks: rows, rockById, priorityById, showOwner = false, userById, emptyText, dropOwnerId, dropPriorityId }: TaskListProps) {
   const { t } = useI18n();
   const { user, can } = useAuth();
   const toast = useToast();
@@ -69,7 +71,7 @@ export function TaskList({ tasks: rows, rockById, priorityById, showOwner = fals
     dragging.set(null);
     if (before === task.id) return;
     try {
-      await moveTask(task, dropOwnerId!, before, sorted, editable);
+      await moveTask(task, dropOwnerId!, before, sorted, editable, dropPriorityId);
       if (task.ownerId !== dropOwnerId) toast(t('Action réassignée', 'Action reassigned'));
     } catch (err) {
       toast(errorText(err), 'err');

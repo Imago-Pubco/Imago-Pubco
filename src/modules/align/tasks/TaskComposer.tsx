@@ -120,9 +120,9 @@ export function TaskComposer({ ownerId, week, huddleId, rocks, priorities = [], 
           ))}
         </select>
       )}
-      {ownPriorities.length > 0 && (
-        <select className="select align-composer-prio" aria-label={t('Priorité liée', 'Linked priority')} title={t('Priorité liée (facultatif)', 'Linked priority (optional)')} value={priorityId} onChange={(e) => setPriorityId(e.target.value)}>
-          <option value="">{t('Priorité liée…', 'Linked priority…')}</option>
+      {(
+        <select className="select align-composer-prio" aria-label={t('Priorité trimestrielle', 'Quarterly priority')} title={t('La priorité trimestrielle que l’action fait avancer. Sans priorité, l’action va dans le Parking lot (non prioritaire).', 'The quarterly priority the action moves forward. Without one, the action goes to the Parking lot (not a priority).')} value={priorityId} onChange={(e) => setPriorityId(e.target.value)}>
+          <option value="">{t('Parking lot (non prioritaire)', 'Parking lot (not a priority)')}</option>
           {ownPriorities.map((p) => (
             <option key={p.id} value={p.id}>
               {p.title}

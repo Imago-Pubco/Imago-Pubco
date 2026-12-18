@@ -11,7 +11,7 @@ import { HealthDot, ProgressBar, errorText } from '../components/RockShared';
 import { fmtDay } from './huddleLib';
 
 /** Fields a huddle may change on a priority. Status and progress always travel together (see normalizeProgress). */
-type PriorityPatch = Partial<Pick<AlignPriority, 'status' | 'health' | 'progress'>>;
+type PriorityPatch = Partial<Pick<AlignPriority, 'status' | 'health' | 'progress' | 'dueDate'>>;
 import { FollowUpForm, FollowUpItem } from './FollowUps';
 
 export interface PriorityRowProps {
@@ -130,7 +130,15 @@ export function PriorityRow({ priority: p, rockTitle, blockerTitle, blocked, ove
         </span>
       </div>
       <div className="align-prow-meta small muted">
-        {rockTitle ?? t('Sans Rock', 'No Rock')} · {t('échéance', 'due')} {p.dueDate ? fmtDay(p.dueDate, lang) : t('aucune', 'none')}
+        {rockTitle ?? t('Sans Rock', 'No Rock')} ·{' '}
+        {can('align.priorities.manage') ? (
+          <label className="align-prow-due">
+            {t('Date ultime', 'Deadline')}
+            <input type="date" className="input align-mini" disabled={busy} value={p.dueDate ?? ''} onChange={(e) => void patch({ dueDate: e.target.value || null })} />
+          </label>
+        ) : (
+          <span className={`align-prow-due${overdue ? ' is-late' : ''}`}>{t('Date ultime', 'Deadline')} : {p.dueDate ? fmtDay(p.dueDate, lang) : t('aucune', 'none')}</span>
+        )}
         {blocked && p.blockedNote ? ` · ${p.blockedNote}` : ''}
       </div>
 

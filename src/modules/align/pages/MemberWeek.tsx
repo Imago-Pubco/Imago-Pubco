@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Camera, ChevronLeft, ChevronRight, ListChecks, ListTodo, MessageSquare, Trash2, Users } from 'lucide-react';
+import { ArrowLeft, Camera, ChevronLeft, ChevronRight, CircleParking, ListChecks, ListTodo, MessageSquare, Target, Trash2, Users } from 'lucide-react';
 import { useAuth } from '@/auth/AuthContext';
 import { uid, useCollection } from '@/data/db';
 import { useUserName } from '@/data/hooks';
@@ -9,12 +9,12 @@ import type { User } from '@/data/types';
 import { useI18n } from '@/i18n';
 import { Page } from '@/components/Page';
 import { Empty, useToast } from '@/components/ui';
-import { isBlocked, isOverdue, priorityInQuarter } from '../lib';
+import { carriedInto, isBlocked, isOverdue, priorityInQuarter, quarterLabel, quarterRange, shiftQuarter } from '../lib';
 import { Collapsible, MemberAvatar, WeekPicker, useWeekParam } from '../components/WeekKit';
 import { errorText } from '../components/RockShared';
 import { alignPriorities, checkins, notes, rocks, tasks } from '../stores';
 import type { AlignNote, AlignPriority, Checkin, Rock } from '../schemas';
-import { groupBy, byDue } from '../huddles/huddleLib';
+import { groupBy, byDue, fmtDay } from '../huddles/huddleLib';
 import { PriorityRow } from '../huddles/PriorityRow';
 import { TaskComposer } from '../tasks/TaskComposer';
 import { TaskList } from '../tasks/TaskList';
@@ -207,12 +207,64 @@ export function MemberWeek() {
     return () => window.removeEventListener('keydown', onKey);
   }, [prevId, nextId, hrefFor, navigate]);
 
-  // Priorities of the member for the selected quarter (same rule as everywhere: lib.ts priorityInQuarter).
-  const myPriorities = useMemo(
-    () => allPriorities.filter((p) => p.ownerId === userId && priorityInQuarter(p, quarter, rockById)).sort(prioritySort),
-    [allPriorities, userId, quarter, rockById],
+  // Priorities of the member for a quarter: its own (lib.ts priorityInQuarter) plus those not completed in an earlier
+  // quarter, carried over until done or copied (lib.ts carriedInto).
+  const copied = useMemo(() => new Set(allPriorities.map((p) => p.sourceId).filter((x): x is string => !!x)), [allPriorities]);
+  const prioritiesOf = useMemo(
+    () => (q: string) =>
+      allPriorities.filter((p) => p.ownerId === userId && (priorityInQuarter(p, q, rockById) || carriedInto(p, q, rockById, copied))).sort(prioritySort),
+    [allPriorities, userId, rockById, copied],
   );
-  const openPrioCount = myPriorities.filter((p) => p.status !== 'completed').length;
+  // The week's priorities (the plan d'action groups), and the quarter chosen in the priorities section (the week's by
+  // default; an earlier one shows its priorities and the actions done for them).
+  const myPriorities = useMemo(() => prioritiesOf(quarter), [prioritiesOf, quarter]);
+  const [pQuarter, setPQuarter] = useState(quarter);
+  useEffect(() => setPQuarter(quarter), [quarter]);
+  const shownPriorities = useMemo(() => prioritiesOf(pQuarter), [prioritiesOf, pQuarter]);
+  const openPrioCount = shownPriorities.filter((p) => p.status !== 'completed').length;
+  const nextQuarter = shiftQuarter(pQuarter, 1);
+  const toCopy = shownPriorities.filter((p) => p.status !== 'completed' && !copied.has(p.id));
+  // The actions of each priority over the chosen quarter (all its weeks).
+  const quarterActions = useMemo(() => {
+    const { start, end } = quarterRange(pQuarter);
+    return groupBy(
+      allTasks.filter((x) => x.priorityId && x.weekStart >= start && x.weekStart <= end).sort((a, b) => a.weekStart.localeCompare(b.weekStart) || a.order - b.order),
+      (x) => x.priorityId,
+    );
+  }, [allTasks, pQuarter]);
+  const [copyBusy, setCopyBusy] = useState(false);
+
+  /** Copies priorities to the next quarter (a new priority each, due at its end; the original stays in its quarter). */
+  async function copyToNext(list: AlignPriority[]) {
+    if (!list.length) return;
+    setCopyBusy(true);
+    try {
+      for (const p of list) {
+        const reset = p.status === 'completed';
+        await alignPriorities.insert({
+          id: uid('pr_'),
+          rockId: null,
+          title: p.title,
+          description: p.description,
+          ownerId: p.ownerId,
+          dueDate: quarterRange(nextQuarter).end,
+          status: reset ? 'not_started' : p.status,
+          health: p.health,
+          progress: reset ? 0 : p.progress,
+          blockedById: null,
+          blockedNote: '',
+          order: p.order,
+          archived: false,
+          sourceId: p.id,
+        });
+      }
+      toast(t(`${list.length} priorité(s) copiée(s) au trimestre ${quarterLabel(nextQuarter)}`, `${list.length} priorit(ies) copied to ${quarterLabel(nextQuarter)}`));
+    } catch (err) {
+      toast(errorText(err), 'err');
+    } finally {
+      setCopyBusy(false);
+    }
+  }
   const followupsBy = useMemo(() => {
     const m = groupBy(
       allNotes.filter((n: AlignNote) => n.kind === 'followup'),
@@ -229,6 +281,18 @@ export function MemberWeek() {
     [allTasks, userId, prevWeek],
   );
   const openTaskCount = weekTasks.filter((x) => counted(x) && !x.done).length;
+  // Each action belongs to one of the person's quarterly priorities; one without (or whose priority is gone) is in
+  // the Parking lot: not a priority. The open priorities are shown even with no action yet.
+  const planGroups = useMemo(() => {
+    const PARKING = '__parking';
+    const by = groupBy(weekTasks, (x) => (x.priorityId && prioById.has(x.priorityId) ? x.priorityId : PARKING));
+    const shown = myPriorities.filter((p) => p.status !== 'completed' || by.has(p.id));
+    const others = [...by.keys()].filter((k) => k !== PARKING && !shown.some((p) => p.id === k)).map((k) => prioById.get(k)!);
+    return {
+      groups: [...shown, ...others].map((p) => ({ priority: p, tasks: by.get(p.id) ?? [] })),
+      parking: by.get(PARKING) ?? [],
+    };
+  }, [weekTasks, myPriorities, prioById]);
   const nextOrder = endOrder(weekTasks);
   const activePriorities = useMemo(() => allPriorities.filter((p) => !p.archived), [allPriorities]);
   const quarterRocks = useMemo(
@@ -404,14 +468,38 @@ export function MemberWeek() {
           title={t('Priorités du trimestre', 'Quarter priorities')}
           icon={<ListChecks size={16} />}
           count={openPrioCount}
+          actions={
+            <span className="align-quarter-pick">
+              <button type="button" className="btn btn-ghost btn-icon btn-sm" onClick={() => setPQuarter(shiftQuarter(pQuarter, -1))} title={t('Trimestre précédent', 'Previous quarter')} aria-label={t('Trimestre précédent', 'Previous quarter')}>
+                <ChevronLeft size={14} />
+              </button>
+              <span className="align-quarter-label">{quarterLabel(pQuarter)}</span>
+              <button type="button" className="btn btn-ghost btn-icon btn-sm" onClick={() => setPQuarter(shiftQuarter(pQuarter, 1))} title={t('Trimestre suivant', 'Next quarter')} aria-label={t('Trimestre suivant', 'Next quarter')}>
+                <ChevronRight size={14} />
+              </button>
+              {pQuarter !== quarter && (
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPQuarter(quarter)}>
+                  {t('Trimestre de la semaine', "Week's quarter")}
+                </button>
+              )}
+              {canManage && toCopy.length > 0 && (
+                <button type="button" className="btn btn-sm" disabled={copyBusy} onClick={() => void copyToNext(toCopy)} title={t('Copie les priorités non terminées au trimestre suivant.', 'Copies the unfinished priorities to the next quarter.')}>
+                  {t(`Copier au ${quarterLabel(nextQuarter)}`, `Copy to ${quarterLabel(nextQuarter)}`)} ({toCopy.length})
+                </button>
+              )}
+            </span>
+          }
         >
-          {!myPriorities.length ? (
+          {!shownPriorities.length ? (
             <Empty icon={<ListChecks size={28} />} title={t('Aucune priorité pour ce trimestre', 'No priorities for this quarter')} />
           ) : (
             <div className="align-person-body">
-              {myPriorities.map((p) => (
+              {shownPriorities.map((p) => {
+                const from = carriedInto(p, pQuarter, rockById, copied);
+                const acts = quarterActions.get(p.id) ?? [];
+                return (
+                <div key={p.id} className="align-prio-wrap">
                 <PriorityRow
-                  key={p.id}
                   priority={p}
                   rockTitle={p.rockId ? rockById.get(p.rockId)?.title : undefined}
                   blockerTitle={p.blockedById ? prioById.get(p.blockedById)?.title : undefined}
@@ -422,7 +510,39 @@ export function MemberWeek() {
                   people={activeUsers}
                   userName={userName}
                 />
-              ))}
+                <div className="align-prio-extra small">
+                  {from && (
+                    <span className="align-carried" title={t('Pas terminée dans son trimestre : elle continue dans le suivant.', 'Not completed in its quarter: it carries on into the next one.')}>
+                      {t(`Reportée de ${quarterLabel(from)}`, `Carried from ${quarterLabel(from)}`)}
+                    </span>
+                  )}
+                  {acts.length > 0 ? (
+                    <details className="align-prio-acts">
+                      <summary>{t(`${acts.length} action(s) ce trimestre`, `${acts.length} action(s) this quarter`)} · {acts.filter((x) => x.done).length} {t('faite(s)', 'done')}</summary>
+                      <ul>
+                        {acts.map((x) => (
+                          <li key={x.id} className={x.done ? 'is-done' : ''}>
+                            <span className="mono faint">{fmtDay(x.weekStart, lang)}</span> {x.done ? '✓' : '○'} {x.title}
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
+                  ) : (
+                    <span className="faint">{t('Aucune action ce trimestre', 'No action this quarter')}</span>
+                  )}
+                  {canManage && p.status !== 'completed' && (
+                    copied.has(p.id) ? (
+                      <span className="faint">{t('Déjà copiée au trimestre suivant', 'Already copied to the next quarter')}</span>
+                    ) : (
+                      <button type="button" className="btn btn-ghost btn-sm" disabled={copyBusy} onClick={() => void copyToNext([p])}>
+                        {t(`Copier au ${quarterLabel(nextQuarter)}`, `Copy to ${quarterLabel(nextQuarter)}`)}
+                      </button>
+                    )
+                  )}
+                </div>
+                </div>
+                );
+              })}
             </div>
           )}
         </Collapsible>
@@ -464,7 +584,27 @@ export function MemberWeek() {
               </ul>
             </div>
           )}
-          <TaskList tasks={weekTasks} rockById={rockById} priorityById={prioById} dropOwnerId={userId} emptyText={t('Aucune action pour cette semaine', 'No action for this week')} />
+          {planGroups.groups.map(({ priority: p, tasks: list }) => (
+            <div key={p.id} className="align-plan-group">
+              <div className="align-plan-head">
+                <Target size={14} aria-hidden="true" />
+                <span className="align-plan-title" title={p.title}>{p.title}</span>
+                <span className={`align-plan-due${isOverdue(p) ? ' is-late' : ''}`} title={t('Date ultime de la priorité', 'Priority deadline')}>
+                  {p.dueDate ? fmtDay(p.dueDate, lang) : t('sans date', 'no date')}
+                </span>
+                <span className="small muted">{list.filter((x) => !x.done).length}</span>
+              </div>
+              <TaskList tasks={list} rockById={rockById} priorityById={prioById} dropOwnerId={userId} dropPriorityId={p.id} emptyText={t('Aucune action cette semaine pour cette priorité', 'No action this week for this priority')} />
+            </div>
+          ))}
+          <div className="align-plan-group is-parking">
+            <div className="align-plan-head">
+              <CircleParking size={14} aria-hidden="true" />
+              <span className="align-plan-title">{t('Parking lot', 'Parking lot')}</span>
+              <span className="small muted">{t('non prioritaire', 'not a priority')} · {planGroups.parking.filter((x) => !x.done).length}</span>
+            </div>
+            <TaskList tasks={planGroups.parking} rockById={rockById} priorityById={prioById} dropOwnerId={userId} dropPriorityId={null} emptyText={t('Rien dans le Parking lot', 'Nothing in the Parking lot')} />
+          </div>
         </Collapsible>
       </div>
     </Page>

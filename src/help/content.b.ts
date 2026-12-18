@@ -543,8 +543,8 @@ export const HELP_B: HelpTopic[] = [
       {
         q: { fr: 'Comment ajouter une action à la semaine ?', en: 'How do I add an action for the week?' },
         a: {
-          fr: 'Dans « Plan d’action de la semaine », saisissez dans « Nouvelle action… », choisissez « Assigné à » et « Hebdo » ou « Rock », puis validez avec le bouton d’ajout.',
-          en: 'In “Plan d’action de la semaine”, type in “Nouvelle action…”, choose “Assigné à” and “Hebdo” or “Rock”, then use the add button.',
+          fr: 'Dans « Plan d’action de la semaine », saisissez dans « Nouvelle action… », choisissez « Assigné à », « Hebdo » ou « Rock » et la priorité trimestrielle que l’action fait avancer, puis validez avec le bouton d’ajout. Sans priorité, l’action va dans le « Parking lot » (non prioritaire). Les actions sont regroupées sous chaque priorité, avec sa date ultime ; glissez une action d’un groupe à l’autre pour changer sa priorité.',
+          en: 'In “Plan d’action de la semaine”, type in “Nouvelle action…”, choose “Assigné à”, “Hebdo” or “Rock” and the quarterly priority the action moves forward, then use the add button. Without a priority, the action goes to the “Parking lot” (not a priority). Actions are grouped under each priority, with its deadline; drag an action from one group to another to change its priority.',
         },
       },
     ],

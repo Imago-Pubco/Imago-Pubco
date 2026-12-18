@@ -2252,3 +2252,96 @@ a.align-dash-title:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* ---------- Plan d'action de la semaine: one group per quarterly priority, then the Parking lot ---------- */
+.align-plan-group {
+  margin-top: 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 6px 10px 4px;
+}
+.align-plan-group.is-parking {
+  border-style: dashed;
+  background: var(--bg-sunken);
+}
+.align-plan-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  font-weight: 600;
+}
+.align-plan-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.align-plan-due {
+  flex-shrink: 0;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--bg-sunken);
+}
+.align-plan-due.is-late {
+  background: color-mix(in srgb, var(--err) 16%, transparent);
+  color: var(--err);
+}
+.align-prow-due {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.align-prow-due.is-late {
+  color: var(--err);
+  font-weight: 600;
+}
+.align-prow-due .input {
+  width: 140px;
+}
+
+/* ---------- Priorités du trimestre: quarter picker, carried-over badge, the quarter's actions, copy ---------- */
+.align-quarter-pick {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.align-quarter-label {
+  font-weight: 700;
+  min-width: 78px;
+  text-align: center;
+}
+.align-prio-extra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 0 8px 22px;
+}
+.align-carried {
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-weight: 600;
+  background: color-mix(in srgb, var(--warn) 18%, transparent);
+  color: var(--warn);
+}
+.align-prio-acts summary {
+  cursor: pointer;
+  color: var(--muted, inherit);
+}
+.align-prio-acts ul {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+}
+.align-prio-acts li {
+  padding: 2px 0;
+}
+.align-prio-acts li.is-done {
+  color: var(--muted, inherit);
+  text-decoration: line-through;
+}
