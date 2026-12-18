@@ -5,6 +5,7 @@
  */
 import type { ModuleDef, NavItem } from './types';
 import { accountingModule } from './accounting';
+import { comptaModule } from './compta';
 import { shippingModule } from './shipping';
 import { estimatingModule } from './estimating';
 import { purchasingModule } from './purchasing';
@@ -22,7 +23,7 @@ import { bcTestModule } from './bctest';
 import { sandboxModule } from './sandbox';
 import { databaseModule } from './database';
 
-export const modules: ModuleDef[] = [alignModule, o365Module, rhModule, accountingModule, salesModule, estimatingModule, purchasingModule, databaseModule, workOrdersModule, shippingModule, pmModule, punchCardModule, bcTestModule, toolsModule, itModule, sandboxModule, adminModule];
+export const modules: ModuleDef[] = [alignModule, o365Module, rhModule, comptaModule, accountingModule, salesModule, estimatingModule, purchasingModule, databaseModule, workOrdersModule, shippingModule, pmModule, punchCardModule, bcTestModule, toolsModule, itModule, sandboxModule, adminModule];
 
 export function canAccessModule(module: ModuleDef, can: (permission: string) => boolean): boolean {
   return module.entryPermission === undefined || can(module.entryPermission);

@@ -7,8 +7,8 @@ import type { L } from '@/i18n';
 
 /**
  * Pubco's standard menu, the same for everyone: Admin (Align, RH, Gestion O365), Ventes (CRM, Estimation), Studio
- * (Function Fox), Production (Achats, Projet, Expédition), Comptabilité, Base de données, Développement
- * (Punch card, Test Dynamics), Archive. Support TI ('it') is not here: it is pinned at the bottom of the
+ * (Function Fox), Production (Achats, Projet, Expédition), Comptabilité (nouveau module), Base de données, Développement
+ * (Punch card, Test Dynamics), Archive (outils, ancienne Comptabilité). Support TI ('it') is not here: it is pinned at the bottom of the
  * sidebar, like "Tableau de bord" at the top.
  */
 export const DEFAULT_SECTIONS: { id: string; label: L | null; moduleIds: string[] }[] = [
@@ -16,16 +16,18 @@ export const DEFAULT_SECTIONS: { id: string; label: L | null; moduleIds: string[
   { id: 'sales', label: { fr: 'Ventes', en: 'Sales' }, moduleIds: ['sales', 'estimating'] },
   { id: 'studio', label: { fr: 'Studio', en: 'Studio' }, moduleIds: ['tools.pm'] },
   { id: 'production', label: { fr: 'Production', en: 'Production' }, moduleIds: ['purchasing', 'workorders', 'shipping'] },
-  { id: 'accounting', label: { fr: 'Comptabilité', en: 'Accounting' }, moduleIds: ['accounting'] },
+  { id: 'accounting', label: { fr: 'Comptabilité', en: 'Accounting' }, moduleIds: ['compta'] },
   { id: 'database', label: { fr: 'Base de données', en: 'Database' }, moduleIds: ['database'] },
   { id: 'dev', label: { fr: 'Développement', en: 'Development' }, moduleIds: ['punchcard', 'bctest'] },
-  { id: 'archive', label: { fr: 'Archive', en: 'Archive' }, moduleIds: ['tools'] },
+  { id: 'archive', label: { fr: 'Archive', en: 'Archive' }, moduleIds: ['tools', 'accounting'] },
 ];
 
 /** Standard menu names, where they differ from the module's own name. */
 export const DEFAULT_NAMES: Record<string, L> = {
   sales: { fr: 'CRM', en: 'CRM' },
   purchasing: { fr: 'Achats', en: 'Purchasing' },
+  // Archived: a new Comptabilité module is being rebuilt from scratch; the old one is kept for reference only.
+  accounting: { fr: 'Comptabilité (ancien)', en: 'Accounting (old)' },
 };
 
 /** Former default names of sections, so a menu saved before the rename gets the new name (a name the administrator chose is kept). */
