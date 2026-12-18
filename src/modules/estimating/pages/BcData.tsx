@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { ChevronDown, Database, Filter, RefreshCw, Search, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronDown, Database, Filter, RefreshCw, Search, X } from 'lucide-react';
 import { API_MODE, api } from '@/data/db';
 import { useI18n } from '@/i18n';
 import { Page } from '@/components/Page';
 import { ColumnMenu } from '@/components/ColumnMenu';
+import { ColumnActions } from '@/components/ColumnActions';
 import { Empty, PageHeader } from '@/components/ui';
 import { SourceTag } from '../SourceTag';
 import { BcPushButton } from '../BcPush';
@@ -73,6 +74,11 @@ const total = (v?: number) => (v == null ? NONE : v <= 0 ? '0 $' : v < 1000 ? '<
 const STOCK_ORDER = ['< 0', '0', '1 – 9', '10 – 99', '100 – 999', '1 000 +', NONE];
 const stock = (v?: number) => (v == null ? NONE : v < 0 ? '< 0' : v === 0 ? '0' : v < 10 ? '1 – 9' : v < 100 ? '10 – 99' : v < 1000 ? '100 – 999' : '1 000 +');
 const month = (d?: string) => (d ? d.slice(0, 7) : NONE);
+/** The real value of a column, to sort on (the displayed value of an amount is a range, of a date a month). */
+const RAW: Record<string, (r: Row) => number | string | undefined> = {
+  unitCost: (r) => r.unitCost, unitPrice: (r) => r.unitPrice, inventory: (r) => r.inventory, available: (r) => r.availableInventory, reorder: (r) => r.reorderPoint,
+  amount: (r) => r.amount, total: (r) => r.total, date: (r) => r.date, postingDate: (r) => r.postingDate, requestedDate: (r) => r.requestedDate,
+};
 
 interface Fmt {
   money: (n: number) => string;
@@ -146,6 +152,10 @@ export function BcData() {
   // Header filters: for a column, the values that stay (no entry = every value).
   const [colF, setColF] = useState<Record<string, Set<string>>>({});
   const [colMenu, setColMenu] = useState<{ col: string; anchor: HTMLElement } | null>(null);
+  // The header menu (sort, text filter) and what it set.
+  const [actMenu, setActMenu] = useState<{ col: string; anchor: HTMLElement } | null>(null);
+  const [textF, setTextF] = useState<Record<string, string>>({});
+  const [sort, setSort] = useState<{ col: string; dir: 'asc' | 'desc' } | null>(null);
   const [open, setOpen] = useState<Row | null>(null);
 
   useEffect(() => {
@@ -171,14 +181,28 @@ export function BcData() {
     const list = state?.rows ?? [];
     return s ? list.filter((r) => [r.no, r.name, r.party, r.category ?? '', r.status, r.vendorNo ?? '', r.vendorName ?? '', r.purchaser ?? '', r.location ?? ''].some((v) => v.toLowerCase().includes(s))) : list;
   }, [state, q]);
-  const passes = (r: Row, except?: string) => cols.every((c) => c.key === except || !colF[c.key] || colF[c.key].has(c.get(r)));
+  /** What a text filter looks in: the real value of an amount or a date, else the shown value. */
+  const textOf = (c: Col, r: Row) => { const raw = RAW[c.key]?.(r); const v = raw !== undefined ? String(raw) : c.get(r); return c.key === 'vendor' ? `${r.vendorNo ?? ''} ${v}` : v === NONE ? '' : v; };
+  const passes = (r: Row, except?: string) => cols.every((c) => (c.key === except || !colF[c.key] || colF[c.key].has(c.get(r))) && (!textF[c.key] || textOf(c, r).toLowerCase().includes(textF[c.key].toLowerCase())));
   const matched = useMemo(
     () => searched.filter((r) => passes(r)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [searched, colF, cols],
+    [searched, colF, textF, cols],
   );
-  const rows = useMemo(() => matched.slice(0, 500), [matched]);
-  const colCount = Object.keys(colF).length;
+  const sorted = useMemo(() => {
+    const c = sort && cols.find((x) => x.key === sort.col);
+    if (!sort || !c) return matched;
+    const key = (r: Row): number | string | undefined => { const raw = RAW[c.key]?.(r); if (raw !== undefined) return raw; const v = c.get(r); return v === NONE ? undefined : v; };
+    const dir = sort.dir === 'asc' ? 1 : -1;
+    return [...matched].sort((a, b) => {
+      const x = key(a), y = key(b);
+      if (x === undefined || x === '') return y === undefined || y === '' ? 0 : 1; // empty values stay at the end
+      if (y === undefined || y === '') return -1;
+      return (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), undefined, { numeric: true })) * dir;
+    });
+  }, [matched, sort, cols]);
+  const rows = useMemo(() => sorted.slice(0, 500), [sorted]);
+  const colCount = Object.keys(colF).length + Object.keys(textF).length;
 
   /** The key figures shown on top of a record's sheet. */
   const factsOf = (r: Row): { label: string; value: ReactNode }[] => {
@@ -215,11 +239,11 @@ export function BcData() {
           <div className="row row-wrap" style={{ margin: '12px 16px', gap: 10 }}>
             <div className="tabs" style={{ marginBottom: 0, borderBottom: 'none' }}>
               {KINDS.map((k) => (
-                <button key={k.key} className={`tab ${kind === k.key ? 'active' : ''}`} onClick={() => { setKind(k.key); setColF({}); setColMenu(null); setOpen(null); }}>{t(k.fr, k.en)}</button>
+                <button key={k.key} className={`tab ${kind === k.key ? 'active' : ''}`} onClick={() => { setKind(k.key); setColF({}); setTextF({}); setSort(null); setColMenu(null); setActMenu(null); setOpen(null); }}>{t(k.fr, k.en)}</button>
               ))}
             </div>
             {colCount > 0 && (
-              <button type="button" className="btn btn-sm" style={{ marginLeft: 'auto' }} onClick={() => { setColF({}); setColMenu(null); }}>
+              <button type="button" className="btn btn-sm" style={{ marginLeft: 'auto' }} onClick={() => { setColF({}); setTextF({}); setColMenu(null); setActMenu(null); }}>
                 <X size={14} /> {t('Effacer les filtres', 'Clear filters')} ({colCount})
               </button>
             )}
@@ -242,14 +266,10 @@ export function BcData() {
                     <tr>
                       {cols.map((c) => (
                         <th key={c.key} className={c.num ? 'num' : ''}>
-                          {c.plain ? (
-                            t(c.fr, c.en)
-                          ) : (
-                            <button type="button" className={`cm-th ${colF[c.key] ? 'is-on' : ''}`} aria-haspopup="dialog" aria-expanded={colMenu?.col === c.key} title={t('Filtrer cette colonne', 'Filter this column')} onClick={(e) => { const el = e.currentTarget; setColMenu(colMenu?.col === c.key ? null : { col: c.key, anchor: el }); }}>
-                              {t(c.fr, c.en)}
-                              {colF[c.key] ? <Filter size={12} aria-label={t('Filtre actif', 'Filter on')} /> : <ChevronDown size={13} aria-hidden="true" />}
-                            </button>
-                          )}
+                          <button type="button" className={`cm-th ${colF[c.key] || textF[c.key] || sort?.col === c.key ? 'is-on' : ''}`} aria-haspopup="menu" aria-expanded={actMenu?.col === c.key} title={t('Trier et filtrer cette colonne', 'Sort and filter this column')} onClick={(e) => { const el = e.currentTarget; setColMenu(null); setActMenu(actMenu?.col === c.key ? null : { col: c.key, anchor: el }); }}>
+                            {t(c.fr, c.en)}
+                            {sort?.col === c.key ? (sort.dir === 'asc' ? <ArrowUp size={12} aria-label={t('Croissant', 'Ascending')} /> : <ArrowDown size={12} aria-label={t('Décroissant', 'Descending')} />) : colF[c.key] || textF[c.key] ? <Filter size={12} aria-label={t('Filtre actif', 'Filter on')} /> : <ChevronDown size={13} aria-hidden="true" />}
+                          </button>
                         </th>
                       ))}
                     </tr>
@@ -266,6 +286,25 @@ export function BcData() {
                 </table>
               </div>
               {!rows.length && <Empty icon={<Search size={36} />} title={t('Aucun résultat', 'No results')} />}
+              {actMenu && (() => {
+                const c = cols.find((x) => x.key === actMenu.col);
+                if (!c) return null;
+                return (
+                  <ColumnActions
+                    anchor={actMenu.anchor}
+                    title={t(c.fr, c.en)}
+                    sort={sort?.col === c.key ? sort.dir : null}
+                    text={textF[c.key] ?? ''}
+                    hasValues={!c.plain}
+                    valuesOn={!!colF[c.key]}
+                    onSort={(dir) => setSort(dir ? { col: c.key, dir } : null)}
+                    onText={(v) => setTextF((m) => { const n = { ...m }; if (v) n[c.key] = v; else delete n[c.key]; return n; })}
+                    onValues={() => { const anchor = actMenu.anchor; setActMenu(null); setColMenu({ col: c.key, anchor }); }}
+                    onClear={() => { setColF((m) => { const n = { ...m }; delete n[c.key]; return n; }); setTextF((m) => { const n = { ...m }; delete n[c.key]; return n; }); }}
+                    onClose={() => setActMenu(null)}
+                  />
+                );
+              })()}
               {colMenu && (() => {
                 const c = cols.find((x) => x.key === colMenu.col);
                 if (!c) return null;
