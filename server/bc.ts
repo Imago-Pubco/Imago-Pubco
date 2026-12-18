@@ -607,6 +607,8 @@ export async function listItemCategories(): Promise<{ code: string; name: string
 /* ---------- vendor dashboard (Estimation → Business Central → Fournisseurs), read only ---------- */
 
 export interface VendorInvoiceLite {
+  /** BC id of the invoice: lets the screen open it (its lines and fields). */
+  id: string;
   number: string;
   vendorInvoiceNo: string;
   /** yyyy-mm-dd */
@@ -622,6 +624,7 @@ export interface VendorInvoiceLite {
   currency: string;
 }
 export interface VendorOrderLite {
+  id: string;
   number: string;
   vendorOrderNo: string;
   orderDate: string;
@@ -671,6 +674,7 @@ export async function getVendorCard(no: string): Promise<VendorCard | null> {
       const status = s(i.status);
       const incl = n(i.totalAmountIncludingTax) ?? 0;
       return {
+        id: s(i.id),
         number: s(i.number),
         vendorInvoiceNo: s(i.vendorInvoiceNumber),
         invoiceDate: day(i.invoiceDate),
@@ -684,6 +688,7 @@ export async function getVendorCard(no: string): Promise<VendorCard | null> {
       };
     }),
     orders: ordRows.slice(0, VENDOR_DOC_MAX).map((o) => ({
+      id: s(o.id),
       number: s(o.number),
       vendorOrderNo: s(o.vendorOrderNumber),
       orderDate: day(o.orderDate),

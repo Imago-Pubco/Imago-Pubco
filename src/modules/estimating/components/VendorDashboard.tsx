@@ -1,15 +1,16 @@
 import { useMemo, useState } from 'react';
 import { AlertTriangle, CalendarClock, CheckCircle2, Clock, PackageCheck, TrendingDown, TrendingUp } from 'lucide-react';
 import { useI18n } from '@/i18n';
+import { BcRecordSheet } from '../pages/BcRecordSheet';
 import { Donut, colPath, daysBetween, monthKey, niceScale, parse } from '@/modules/sales/components/CustomerDashboard';
 
 /** What the server sends for one vendor (server/bc.ts → getVendorCard). */
 export interface VendorInvoiceLite {
-  number: string; vendorInvoiceNo: string; invoiceDate: string; dueDate: string;
+  id?: string; number: string; vendorInvoiceNo: string; invoiceDate: string; dueDate: string;
   total: number; totalIncl: number; remaining: number; status: string; currency: string;
 }
 export interface VendorOrderLite {
-  number: string; vendorOrderNo: string; orderDate: string; expectedDate: string; status: string;
+  id?: string; number: string; vendorOrderNo: string; orderDate: string; expectedDate: string; status: string;
   fullyReceived: boolean; total: number; totalIncl: number; currency: string; purchaser: string;
 }
 export interface VendorCardData {
@@ -32,6 +33,8 @@ export function VendorDashboard({ data }: { data: VendorCardData }) {
   const locale = lang === 'fr' ? 'fr-CA' : 'en-CA';
   const [period, setPeriod] = useState<(typeof PERIODS)[number]>(12);
   const [hover, setHover] = useState<number | null>(null);
+  /** The invoice or order opened to see its lines (BC id; read only). */
+  const [open, setOpen] = useState<{ kind: 'purchaseInvoices' | 'purchaseOrders'; id: string; title: string; facts: { label: string; value: string }[] } | null>(null);
 
   const cur = data.invoices[0]?.currency || data.orders[0]?.currency || String(data.vendor?.currencyCode ?? '') || 'CAD';
   const money = (v: number) => fmtMoney(v, cur);
@@ -324,7 +327,14 @@ export function VendorDashboard({ data }: { data: VendorCardData }) {
                   {d.openOrders.slice(0, 8).map((o) => {
                     const late = !!o.expectedDate && daysBetween(parse(o.expectedDate), d.today) > 0;
                     return (
-                      <tr key={o.number}>
+                      <tr
+                        key={o.number}
+                        className={o.id ? 'row-open' : undefined}
+                        tabIndex={o.id ? 0 : undefined}
+                        title={o.id ? t('Ouvrir la commande', 'Open the order') : undefined}
+                        onClick={() => o.id && setOpen({ kind: 'purchaseOrders', id: o.id, title: `${o.number}${o.vendorOrderNo ? ` — ${o.vendorOrderNo}` : ''}`, facts: [{ label: t('Date', 'Date'), value: o.orderDate }, { label: t('Livraison prévue', 'Expected'), value: o.expectedDate }, { label: t('Montant', 'Amount'), value: money(o.totalIncl) }, { label: t('Statut', 'Status'), value: o.status }] })}
+                        onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && o.id) { e.preventDefault(); (e.currentTarget as HTMLElement).click(); } }}
+                      >
                         <td className="mono">{o.number}</td>
                         <td>{o.expectedDate || '—'}</td>
                         <td className="num">{money(o.total)}</td>
@@ -348,7 +358,14 @@ export function VendorDashboard({ data }: { data: VendorCardData }) {
                   {d.latest.map((i) => {
                     const late = i.remaining > 0.005 && daysBetween(parse(i.dueDate), d.today) > 0;
                     return (
-                      <tr key={i.number}>
+                      <tr
+                        key={i.number}
+                        className={i.id ? 'row-open' : undefined}
+                        tabIndex={i.id ? 0 : undefined}
+                        title={i.id ? t('Ouvrir la facture', 'Open the invoice') : undefined}
+                        onClick={() => i.id && setOpen({ kind: 'purchaseInvoices', id: i.id, title: `${i.number}${i.vendorInvoiceNo ? ` — ${i.vendorInvoiceNo}` : ''}`, facts: [{ label: t('Date', 'Date'), value: i.invoiceDate }, { label: t('Échéance', 'Due'), value: i.dueDate }, { label: t('Montant', 'Amount'), value: money(i.totalIncl) }, { label: t('Solde', 'Balance'), value: money(i.remaining) }] })}
+                        onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && i.id) { e.preventDefault(); (e.currentTarget as HTMLElement).click(); } }}
+                      >
                         <td className="mono">{i.number}</td>
                         <td className="mono">{i.vendorInvoiceNo || '—'}</td>
                         <td>{i.invoiceDate}</td>
@@ -369,6 +386,7 @@ export function VendorDashboard({ data }: { data: VendorCardData }) {
           )}
         </div>
       </div>
+      {open && <BcRecordSheet kind={open.kind} id={open.id} title={open.title} facts={open.facts} onClose={() => setOpen(null)} />}
     </section>
   );
 }
