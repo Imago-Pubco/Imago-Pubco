@@ -481,6 +481,8 @@ export interface ItemProposal {
   /** Terms printed at the foot and who signs ("Par …"), typed over the defaults. */
   terms?: string;
   signedBy?: string;
+  /** Date printed on the proposal (default: today). */
+  date?: string;
   /** Price column: per unit (default) or per 1 000. */
   priceMode?: 'unit' | 'thousand';
 }

@@ -1545,3 +1545,5 @@ textarea.qh-input { height: auto; padding: 8px 10px; resize: vertical; line-heig
 .pr-views button { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; padding: 6px 12px; border-radius: 8px; cursor: pointer; color: var(--text-2); font: inherit; font-size: 13px; }
 .pr-views button.on { background: var(--bg-elev); color: var(--text); box-shadow: 0 1px 2px rgba(0,0,0,.15); }
 .pr-frame { width: 100%; height: 1040px; border: 1px solid var(--border); border-radius: 8px; background: #fff; }
+.pr-stage { width: 100%; overflow: hidden; border: 1px solid var(--border); border-radius: 8px; background: #d7d9dc; }
+.pr-stage .pr-frame { width: 816px; height: 1110px; border: 0; border-radius: 0; display: block; background: #d7d9dc; }

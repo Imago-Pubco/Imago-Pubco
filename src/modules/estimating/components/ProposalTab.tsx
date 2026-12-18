@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Eye, Pencil, Printer, Undo2 } from 'lucide-react';
 import { useCollection } from '@/data/db';
 import { users } from '@/data/stores';
@@ -84,26 +84,58 @@ export function ProposalTab({ est, item, qty, mats, defs, prices, editable, onCh
   const owner = people.find((u) => u.id === est.ownerId)?.displayName ?? '';
   const terms = p.terms ?? DEFAULT_TERMS;
   const signedBy = p.signedBy ?? owner;
-  const html = useMemo(
-    () =>
+  const build = () =>
       proposalHtml({
+        editable: true,
         logoUrl: new URL(pubcoLogo, window.location.origin).href,
         clientName: est.customer,
         clientCode: saved?.dynamicsNo || saved?.businessNo || '',
         contact: est.contact,
         proposalNo: item.no ?? est.no,
-        date: new Date().toLocaleDateString('fr-CA'),
+        date: p.date ?? new Date().toLocaleDateString('fr-CA'),
         intro: text.intro,
-        fields: PROPOSAL_FIELDS.map((k) => ({ label: t(...LABEL[k]), text: text[k] })),
+        fields: PROPOSAL_FIELDS.map((k) => ({ k, label: t(...LABEL[k]), text: text[k] })),
         quantities: prices.map((x) => ({ qty: fmtNum(x.quantity), unit: money(x.unitPrice), total: `${fmtMoney(x.price)} CAD` })),
         unitLabel: mode === 'thousand' ? t('Prix / 1 000', 'Price / 1,000') : t('Prix / un.', 'Price / unit'),
         terms,
         signedBy,
         labels: { title: t('Proposition', 'Proposal'), client: t('Client', 'Client'), proposal: t('Proposition', 'Proposal'), date: 'Date', pages: t('Page(s)', 'Page(s)'), page: 'page', quantity: t('Quantité', 'Quantity'), total: 'Total', by: t('Par', 'By'), contactPrefix: 'a/s' },
-      }),
+      });
+  /** The page is rebuilt when something outside it changes; what you type in the page never rebuilds it (that would drop the cursor). */
+  const [html, setHtml] = useState(build);
+  const typing = useRef(false);
+  const latest = useRef({ p, onChange });
+  latest.current = { p, onChange };
+  useEffect(() => {
+    if (typing.current) {
+      typing.current = false;
+      return;
+    }
+    setHtml(build());
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [est, item, text, prices, mode, terms, signedBy, saved],
-  );
+  }, [est, item, prices, mode, saved, owner]);
+  useEffect(() => {
+    const on = (e: MessageEvent) => {
+      const d = e.data as { imagoProposal?: boolean; k?: string; v?: string } | null;
+      if (!d?.imagoProposal || !d.k || e.source !== frame.current?.contentWindow) return;
+      typing.current = true;
+      latest.current.onChange({ proposal: { ...latest.current.p, [d.k]: d.v } });
+    };
+    window.addEventListener('message', on);
+    return () => window.removeEventListener('message', on);
+  }, []);
+  /** Page scaled to the width of the window. */
+  const box = useRef<HTMLDivElement>(null);
+  const [scale, setScale] = useState(1);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const fit = () => setScale(Math.min(1, el.clientWidth / 816));
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [view]);
   const print = () => {
     if (view !== 'preview') setView('preview');
     setTimeout(() => frame.current?.contentWindow?.print(), view === 'preview' ? 0 : 400);
@@ -116,7 +148,12 @@ export function ProposalTab({ est, item, qty, mats, defs, prices, editable, onCh
         <button type="button" role="tab" aria-selected={view === 'preview'} className={view === 'preview' ? 'on' : ''} onClick={() => setView('preview')}><Eye size={14} /> {t('Aperçu du document', 'Document preview')}</button>
       </div>
       {view === 'preview' ? (
-        <iframe ref={frame} className="pr-frame" title={t('Proposition client', 'Customer proposal')} srcDoc={html} />
+        <>
+          <p className="faint small" style={{ margin: '0 0 8px' }}>{t('Cliquez sur un texte de la page pour le modifier directement. Les prix, le client et le numéro viennent de la soumission.', 'Click a text on the page to edit it. Prices, client and number come from the quote.')}</p>
+          <div ref={box} className="pr-stage" style={{ height: 1110 * scale }}>
+            <iframe ref={frame} className="pr-frame" style={{ transform: `scale(${scale})`, transformOrigin: 'top left' }} title={t('Proposition client', 'Customer proposal')} srcDoc={html} />
+          </div>
+        </>
       ) : (
       <>
       <p className="faint small" style={{ margin: '0 0 10px' }}>

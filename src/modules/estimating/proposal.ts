@@ -2,7 +2,7 @@
 import { compQty } from './extras';
 import type { EstimateItem, ItemComponent, ItemOperation, ItemProposal, Material, OperationDef } from './types';
 
-export type ProposalField = Exclude<keyof ItemProposal, 'priceMode' | 'intro' | 'terms' | 'signedBy'>;
+export type ProposalField = Exclude<keyof ItemProposal, 'priceMode' | 'intro' | 'terms' | 'signedBy' | 'date'>;
 export const PROPOSAL_FIELDS: ProposalField[] = ['project', 'formats', 'paper', 'print', 'supplied', 'proof', 'operations', 'packaging', 'delivery', 'notes'];
 
 export const DEFAULT_INTRO = 'Merci de nous offrir l’opportunité de vous soumettre une proposition pour vos besoins';

@@ -10,7 +10,9 @@ export interface ProposalDocData {
   proposalNo: string;
   date: string;
   intro: string;
-  fields: { label: string; text: string }[];
+  fields: { k: string; label: string; text: string }[];
+  /** Texts can be typed in the page itself (the preview): every field is shown and reports its changes to the parent. */
+  editable?: boolean;
   /** One column per quantity. `unit` is the price per unit or per 1 000, as chosen. */
   quantities: { qty: string; unit: string; total: string }[];
   unitLabel: string;
@@ -30,16 +32,16 @@ export const DEFAULT_TERMS = [
 export const COMPANY = { address: '12705, rue du Parc, Mirabel QC  J7J 0W5, Canada', tel: 'Tel: 450 433-4272', web: 'www.pubco.com' };
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-const lines = (s: string) => esc(s).replace(/\n/g, '<br>');
+const lines = (s: string) => esc(s);
+const ed = (d: ProposalDocData, k: string, ph = '') => (d.editable ? ` data-k="${k}" data-ph="${esc(ph)}" contenteditable="plaintext-only" spellcheck="false"` : '');
 
 export function proposalHtml(d: ProposalDocData): string {
   const L = d.labels;
-  const rows = d.fields.filter((f) => f.text.trim()).map((f) => `<tr><th>${esc(f.label)} :</th><td>${lines(f.text)}</td></tr>`).join('');
+  const rows = d.fields.filter((f) => d.editable || f.text.trim()).map((f) => `<tr><th>${esc(f.label)} :</th><td${ed(d, f.k, f.label)}>${lines(f.text)}</td></tr>`).join('');
   const cols = d.quantities.map((q) => `<td class="q">${esc(q.qty)}</td>`).join('');
   const units = d.quantities.map((q) => `<td class="r">${esc(q.unit)}</td>`).join('');
   const totals = d.quantities.map((q) => `<td class="r b">${esc(q.total)}</td>`).join('');
   const filler = '<td class="fill"></td>';
-  const termParas = d.terms.split('\n').filter((x) => x.trim()).map((x) => `<p>${esc(x)}</p>`).join('');
   return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>${esc(L.title)} ${esc(d.proposalNo)}</title>
 <style>
 @page { size: letter; margin: 0.45in 0.5in; }
@@ -72,28 +74,33 @@ table.p td.b { font-weight: 700; }
 table.p td.fill { border-right: 0; }
 table.p tr.hd td:first-child { font-weight: 400; }
 .foot { margin-top: auto; padding-top: 34px; display: flex; justify-content: space-between; align-items: flex-end; gap: 28px; }
-.terms { width: 4.1in; font-size: 8.5px; line-height: 1.5; text-align: justify; }
-.terms p { margin: 0; }
+.terms { width: 4.1in; font-size: 8.5px; line-height: 1.5; text-align: justify; white-space: pre-wrap; }
 .sign { width: 2.7in; }
 .sign .line { border-top: 1px solid #111; padding-top: 3px; text-align: right; font-size: 12px; }
-@media print { .page { min-height: 0; height: 10.05in; } }
+td, .intro, .terms, .v, .sign span { white-space: pre-wrap; }
+[contenteditable] { outline: 0; border-radius: 3px; }
+[contenteditable]:hover { background: #eef5ff; box-shadow: 0 0 0 1px #9ec2ff; }
+[contenteditable]:focus { background: #fffbe6; box-shadow: 0 0 0 1.5px #e0a800; }
+[contenteditable]:empty::before { content: attr(data-ph); color: #aaa; font-style: italic; }
+@media screen { body { background: #d7d9dc; padding: 14px 0; } .page { background: #fff; width: 8.5in; padding: 0.45in 0.5in; min-height: 11in; box-shadow: 0 1px 8px rgba(0,0,0,.3); } }
+@media print { .page { min-height: 0; height: 10.05in; } [contenteditable]:hover, [contenteditable]:focus { background: none; box-shadow: none; } [contenteditable]:empty::before { content: ''; } table.f tr:has(td:empty) { display: none; } }
 </style></head><body><div class="page">
 <div class="head"><div><img src="${esc(d.logoUrl)}" alt="PUBCO"><div class="addr"><span>${esc(COMPANY.address)}</span></div><div class="addr" style="margin-top:2px"><span>${esc(COMPANY.tel)}</span><span>${esc(COMPANY.web)}</span></div></div><div class="title">${esc(L.title)}</div></div>
 <div class="meta">
 <div><div class="h"><span>${esc(L.client)}</span><small>${esc(d.clientCode)}</small></div><div class="v name">${esc(d.clientName)}</div></div>
 <div><div class="h"><span>${esc(L.proposal)}</span></div><div class="v">${esc(d.proposalNo)}</div></div>
-<div><div class="h"><span>${esc(L.date)}</span></div><div class="v">${esc(d.date)}</div></div>
+<div><div class="h"><span>${esc(L.date)}</span></div><div class="v"${ed(d, 'date', 'Date')}>${esc(d.date)}</div></div>
 <div><div class="h"><span>${esc(L.pages)}</span></div><div class="v">${esc(L.page)} 1 / 1</div></div>
 ${d.contact ? `<div class="att">${esc(L.contactPrefix)} ${esc(d.contact)} Att:</div>` : ''}
 </div>
 <hr>
-<p class="intro">${lines(d.intro)}</p>
+<p class="intro"${ed(d, 'intro', 'Introduction')}>${lines(d.intro)}</p>
 <table class="f"><tbody>${rows}</tbody></table>
 <table class="p"><tbody>
 <tr class="hd"><td>${esc(L.quantity)}</td>${cols}${filler}</tr>
 <tr><td>${esc(d.unitLabel)}</td>${units}${filler}</tr>
 <tr><td>${esc(L.total)}</td>${totals}${filler}</tr>
 </tbody></table>
-<div class="foot"><div class="terms">${termParas}</div><div class="sign"><div class="line">${esc(L.by)} ${esc(d.signedBy)}</div></div></div>
-</div></body></html>`;
+<div class="foot"><div class="terms"${ed(d, 'terms', 'Conditions')}>${esc(d.terms)}</div><div class="sign"><div class="line">${esc(L.by)} <span${ed(d, 'signedBy', L.by)}>${esc(d.signedBy)}</span></div></div></div>
+</div>${d.editable ? `<script>document.querySelectorAll('[data-k]').forEach(function(el){el.addEventListener('input',function(){parent.postMessage({imagoProposal:true,k:el.dataset.k,v:el.innerText.replace(/\\n$/,'')},'*');});el.addEventListener('keydown',function(e){if(e.key==='Enter'&&(el.dataset.k==='date'||el.dataset.k==='signedBy')){e.preventDefault();el.blur();}});});</script>` : ''}</body></html>`;
 }
