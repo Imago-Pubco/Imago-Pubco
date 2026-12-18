@@ -228,6 +228,9 @@ export interface ItemOperation {
   crew?: number;
   /** Make-ready, minutes. */
   makeReadyMin?: number;
+  /** Total quantity typed by hand instead of the computed one (the field turns amber), and the same for the material's. */
+  qtyOverride?: number;
+  matQtyOverride?: number;
   /** Hours typed by hand (the pencil next to the total time) instead of the computed ones. */
   hoursOverride?: number;
   /** Press sheet the operation runs on (inches). */

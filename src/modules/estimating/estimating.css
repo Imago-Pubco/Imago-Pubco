@@ -1470,15 +1470,26 @@ textarea.qh-input { height: auto; padding: 8px 10px; resize: vertical; line-heig
 .opx-bill summary { cursor: pointer; font-size: 13.5px; color: var(--text-2); }
 @media (max-width: 700px) { .opx-top, .opx-grid { grid-template-columns: 1fr; } .opx-side { border-left: 0; padding-left: 0; } }
 
-/* Operations list: the figures that matter on each line (qty, waste, speed, crew, cost, sell) */
-.ops-card .prod-row { align-items: center; }
-.ops-card .prod-row .num { text-align: right; font-variant-numeric: tabular-nums; }
-.ops-colhead { font-size: 12px; color: var(--text-3); padding-block: 2px 6px !important; border-bottom: 1px solid var(--border); }
+/* Operations list: one grid for the header and every line, so the columns line up (qty, waste, speed, crew, cost, margin, sell) */
+.ops-cols { display: grid; grid-template-columns: 20px minmax(150px, 1fr) 92px 68px 104px 84px 100px 76px 100px 34px 34px; align-items: center; column-gap: 8px; }
+.ops-cols.ro { grid-template-columns: minmax(150px, 1fr) 92px 68px 104px 84px 100px 76px 100px 34px 34px; }
+.ops-card .prod-row { padding-block: 10px; }
+.ops-card .ops-cols > .num, .ops-colhead > .num { text-align: center; justify-self: stretch; font-variant-numeric: tabular-nums; }
+.ops-card .ops-cols > .prod-open { justify-self: stretch; text-align: left; min-width: 0; }
+.ops-card .ops-cols > .prod-open * { text-align: left; }
+.ops-card .ops-cols > .prod-ico, .ops-card .ops-cols > .btn { justify-self: center; }
+.ops-colhead { font-size: 12px; color: var(--text-3); padding-block: 4px 8px !important; border-bottom: 1px solid var(--border); }
 .ops-colhead .num { font-weight: 500; }
-.ops-card .prod-row { justify-items: stretch; }
-.ops-card .prod-row > .num, .ops-colhead > .num { text-align: right !important; justify-self: end; }
-.ops-card .prod-open { text-align: left; justify-self: start; }
-.ops-card .prod-open { justify-self: stretch; text-align: left; }
-.ops-card .prod-row > span.num, .ops-colhead > span.num:nth-child(n+3):nth-child(-n+6) { text-align: center !important; justify-self: center; }
-.ops-card .prod-row .prod-open, .ops-card .prod-row .prod-open * { text-align: left !important; }
-.ops-card .prod-row .prod-open { justify-self: stretch !important; }
+.ops-margin { color: var(--text-2); }
+@media (max-width: 760px) { .ops-card .table-scroll, .ops-card { overflow-x: auto; } .ops-cols { min-width: 760px; } }
+
+/* A value typed over the automatic one is amber (Support & Impression, operation sheet); the ↺ button brings the automatic value back */
+.input.csh-over, .csh-auto .input.csh-over { color: #b45309; font-weight: 600; border-color: #f0b35a; background: #fff7e8; }
+[data-theme='dark'] .input.csh-over, [data-theme='dark'] .csh-auto .input.csh-over { color: #fbbf5a; border-color: #8a5a14; background: #3a2a0c; }
+.csh-reset { color: #b45309; }
+
+/* Overridable quantities inside the operation sheet: fill the cell, the ↺ button sits inside the field */
+.opx-ro .csh-auto { position: relative; width: 100%; display: block; }
+.opx-ro .csh-auto .input { width: 100%; text-align: center; }
+.opx-ro .csh-auto .input.csh-over { padding-right: 26px; }
+.opx-ro .csh-reset { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); background: none; border: 0; padding: 0; cursor: pointer; font-size: 14px; line-height: 1; }

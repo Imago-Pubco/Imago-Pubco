@@ -7,7 +7,7 @@ import { fileUrl } from '@/modules/sales/stores';
 import { uploadEstimateFile } from '../ai';
 import { estPresses, materials } from '../stores';
 import { ensureCatalogs } from '../items';
-import { opCost, opHours, opLabour, opMaterial, opQtyFromDef, opTotalQty, packCost, packCount, packLabourCost, packMaterialCost, shipCost } from '../extras';
+import { opAutoQty, opCost, opHours, opLabour, opMaterial, opQtyFromDef, opTotalQty, packCost, packCount, packLabourCost, packMaterialCost, shipCost } from '../extras';
 import { SHIP_METHODS } from '../catalogSeeds';
 import { PROOF_TYPES, fmtHours, parseHours, prepressTotals, proofKind, proofSell } from '../prepress';
 import { componentPrint } from '../componentPrint';
@@ -150,17 +150,17 @@ export function OperationsEditor({ value, onChange, qty, editable = true, pickRe
     <div>
       {shown.length === 0 && <div className="prod-empty">{emptyText ?? t('Aucune opération.', 'No operation.')}</div>}
       {compact && shown.length > 0 && (
-        <div className="prod-row ops-colhead" style={{ gridTemplateColumns: editable ? '20px minmax(130px,1fr) repeat(4, 58px) 82px 82px auto auto' : 'minmax(130px,1fr) repeat(4, 58px) 82px 82px auto auto' }} aria-hidden="true">
+        <div className={`prod-row ops-colhead ops-cols ${editable ? '' : 'ro'}`} aria-hidden="true">
           {editable && <span />}
           <span />
-          <span className="num">{t('Qté', 'Qty')}</span><span className="num">{t('Perte', 'Waste')}</span><span className="num">{t('Vitesse', 'Speed')}</span><span className="num">{t('Employés', 'Crew')}</span><span className="num">{t('Coûtant', 'Cost')}</span><span className="num">{t('Vendant', 'Sell')}</span>
-          <span style={{ width: 28 }} /><span style={{ width: 28 }} />
+          <span className="num">{t('Qté', 'Qty')}</span><span className="num">{t('Perte', 'Waste')}</span><span className="num">{t('Vitesse', 'Speed')}</span><span className="num">{t('Employés', 'Crew')}</span><span className="num">{t('Coûtant', 'Cost')}</span><span className="num">{t('Marge', 'Margin')}</span><span className="num">{t('Vendant', 'Sell')}</span>
+          <span /><span />
         </div>
       )}
       {shown.map((o) => {
         const hours = opHours(o, qty);
         return (
-          <div key={o.id} {...reorder.row(o.id)} className={`prod-row prod-lined ${reorder.row(o.id).className}`} style={{ gridTemplateColumns: compact ? (editable ? '20px minmax(130px,1fr) repeat(4, 58px) 82px 82px auto auto' : 'minmax(130px,1fr) repeat(4, 58px) 82px 82px auto auto') : editable ? '20px minmax(0,1fr) auto auto auto' : 'minmax(0,1fr) auto auto auto' }}>
+          <div key={o.id} {...reorder.row(o.id)} className={`prod-row prod-lined ${compact ? `ops-cols ${editable ? '' : 'ro'}` : ''} ${reorder.row(o.id).className}`} style={compact ? undefined : { gridTemplateColumns: editable ? '20px minmax(0,1fr) auto auto auto' : 'minmax(0,1fr) auto auto auto' }}>
             {reorder.grip(o.id, t('Glisser pour changer l’ordre (ou flèches haut / bas)', 'Drag to reorder (or up / down arrows)'))}
             <div
               className={editable ? 'prod-open' : undefined}
@@ -186,6 +186,7 @@ export function OperationsEditor({ value, onChange, qty, editable = true, pickRe
               </>
             )}
             <strong className="num">{fmtMoney(opCost(o, qty))}</strong>
+            {compact && <span className="num ops-margin">{opMarginPct(o, qty)}</span>}
             {compact && <strong className="num">{fmtMoney(opSell(o, qty))}</strong>}
             {editable ? (
               <button className="prod-ico" type="button" aria-label={t('Ouvrir la fiche de l’opération', 'Open the operation sheet')} title={t('Ouvrir la fiche de l’opération', 'Open the operation sheet')} onClick={() => setEditId(o.id)}>
@@ -263,6 +264,9 @@ export function PackagingEditor({ value, onChange, qty, editable = true, pickReq
 /* ---------------------------------------------------------------- operation and packaging sheets */
 
 /** One operation of an item: every number the price uses, editable for this item only (the catalog is not changed). */
+/** Units of the material of an operation. "forfait" is a flat charge: the quantity is 1 whatever the item quantity. */
+const MAT_UNITS = ['unité', 'forfait', 'feuille', 'pi²', 'm²', 'pi', 'm', 'lb', 'kg', 'L', 'rouleau', 'boîte', 'heure'];
+
 function OperationModal({ op, qty, component, onSave, onRemove, onClose }: { op: ItemOperation; qty: number; component?: ItemComponent; onSave: (p: Partial<ItemOperation>) => void; onRemove?: () => void; onClose: () => void }) {
   const { t, fmtMoney, fmtNum } = useI18n();
   const { rows: mats } = useCollection(materials);
@@ -275,6 +279,8 @@ function OperationModal({ op, qty, component, onSave, onRemove, onClose }: { op:
   const labour = opLabour(d, qty);
   const labourSell = d.sellOverride ?? sellOf(labour, margin);
   const mat = opMaterial(d, qty);
+  const matDefault = mats.find((m) => m.id === d.materialId);
+  const matCostOver = !!matDefault && d.matUnitCost !== undefined && d.matUnitCost !== (matDefault.bcUnitCost ?? matDefault.costPerM2);
   const matSell = sellOf(mat.cost, margin);
   const misc = d.miscCost ?? 0;
   const miscSell = sellOf(misc, margin);
@@ -313,6 +319,8 @@ function OperationModal({ op, qty, component, onSave, onRemove, onClose }: { op:
                 waste: d.waste || undefined,
                 qtyOp: d.qtyOp,
                 qtyFactor: d.qtyFactor,
+                qtyOverride: d.qtyOverride,
+                matQtyOverride: d.matQtyOverride,
                 speed: d.speed || undefined,
                 speedUnit: d.speedUnit,
                 efficiency: d.efficiency,
@@ -376,7 +384,7 @@ function OperationModal({ op, qty, component, onSave, onRemove, onClose }: { op:
                   </select>
                 </label>
                 <label><span>{t('Facteur', 'Factor')}</span><input className="input num" type="number" min={0} step="0.01" value={d.qtyFactor ?? ''} onChange={(e) => set({ qtyFactor: e.target.value === '' ? undefined : num(e.target.value) })} /></label>
-                <div className="opx-ro"><span>{t('Qté totale', 'Total qty')}</span><strong>{fmtNum(opTotalQty(d, qty), 2)}</strong></div>
+                <div className="opx-ro"><span>{t('Qté totale', 'Total qty')}</span><AutoNum wide step="0.01" label={t('Quantité totale de l’opération', 'Total quantity of the operation')} value={d.qtyOverride} auto={Math.round(opAutoQty(d, qty) * 100) / 100} onChange={(n) => set({ qtyOverride: n })} /></div>
                 <label><span>{t('Vitesse unité/h.', 'Speed unit/h')}</span><input className="input num" type="number" min={0} step="0.1" value={d.speed ?? ''} onChange={(e) => set({ speed: e.target.value === '' ? undefined : num(e.target.value) })} /></label>
                 <label><span>{t('Vitesse efficace', 'Efficiency')}</span><input className="input num" type="number" min={1} max={200} value={d.efficiency ?? 100} onChange={(e) => set({ efficiency: num(e.target.value) || 100 })} /></label>
                 <label><span>{t('Aide(s) requis', 'Helpers')}</span><input className="input num" type="number" min={0} value={d.crew ?? ''} onChange={(e) => set({ crew: e.target.value === '' ? undefined : num(e.target.value) })} /></label>
@@ -396,9 +404,13 @@ function OperationModal({ op, qty, component, onSave, onRemove, onClose }: { op:
                   <select className="select" value={d.matOp ?? '/'} onChange={(e) => set({ matOp: e.target.value as ItemOperation['matOp'] })}><option value="x">X</option><option value="/">/</option><option value="+">+</option></select>
                 </label>
                 <label><span>{t('Facteur', 'Factor')}</span><input className="input num" type="number" min={0} step="0.01" value={d.matFactor ?? ''} onChange={(e) => set({ matFactor: e.target.value === '' ? undefined : num(e.target.value) })} /></label>
-                <div className="opx-ro"><span>{t('Qté totale', 'Total qty')}</span><strong>{fmtNum(mat.qty, 5)}</strong></div>
-                <label><span>{t('Coûtant', 'Cost')}</span><input className="input num" type="number" min={0} step="0.001" value={d.matUnitCost ?? ''} onChange={(e) => set({ matUnitCost: e.target.value === '' ? undefined : num(e.target.value) })} /></label>
-                <label><span>{t('Unité', 'Unit')}</span><input className="input" value={d.matUnit ?? ''} placeholder={t('unité', 'unit')} onChange={(e) => set({ matUnit: e.target.value })} /></label>
+                <div className="opx-ro"><span>{t('Qté totale', 'Total qty')}</span><AutoNum wide step="0.00001" label={t('Quantité totale du matériel', 'Total quantity of the material')} value={d.matQtyOverride} auto={Math.round(mat.auto * 100000) / 100000} onChange={(n) => set({ matQtyOverride: n })} /></div>
+                <label><span>{t('Coûtant', 'Cost')}</span><input className={`input num ${matCostOver ? 'csh-over' : ''}`} type="number" min={0} step="0.001" value={d.matUnitCost ?? ''} onChange={(e) => set({ matUnitCost: e.target.value === '' ? undefined : num(e.target.value) })} title={matCostOver ? t('Différent du coût du matériel', 'Different from the material cost') : undefined} /></label>
+                <label><span>{t('Unité', 'Unit')}</span>
+                  <select className="select" value={d.matUnit ?? 'unité'} onChange={(e) => set({ matUnit: e.target.value })}>
+                    {[...MAT_UNITS, ...(d.matUnit && !MAT_UNITS.includes(d.matUnit) ? [d.matUnit] : [])].map((u) => <option key={u} value={u}>{u}</option>)}
+                  </select>
+                </label>
               </div>
               <div className="opx-row opx-misc">
                 <label className="opx-grow"><span>{t('Frais divers', 'Miscellaneous')}</span><input className="input" value={d.miscDesc ?? ''} placeholder={t('Description', 'Description')} onChange={(e) => set({ miscDesc: e.target.value })} /></label>
@@ -475,6 +487,12 @@ const opSell = (o: ItemOperation, qty: number) => {
   const m = o.marginPct ?? 35;
   const labour = opLabour(o, qty);
   return (o.sellOverride ?? sellOf(labour, m)) + sellOf(opMaterial(o, qty).cost, m) + sellOf(o.miscCost ?? 0, m);
+};
+/** The margin the operation really makes: (sell − cost) ÷ sell, as a percentage (the typed selling price can differ from the 35 % default). */
+const opMarginPct = (o: ItemOperation, qty: number): string => {
+  const sell = opSell(o, qty);
+  const cost = opCost(o, qty);
+  return sell > 0 ? `${(Math.round(((sell - cost) / sell) * 1000) / 10).toLocaleString('fr-CA')} %` : '—';
 };
 /** Selling price that gives a margin on the selling price. */
 const sellOf = (cost: number, marginPct: number) => (marginPct >= 100 ? cost : cost / (1 - marginPct / 100));
@@ -720,7 +738,7 @@ function AutoNum({ value, auto, onChange, label, step = '1', suffix, blue, wide 
   return (
     <span className={`csh-auto ${wide ? 'csh-wide' : ''}`}>
       <input
-        className={`input num ${blue ? 'csh-blue' : ''}`}
+        className={`input num ${blue ? 'csh-blue' : ''} ${over ? 'csh-over' : ''}`}
         type="number"
         min={0}
         step={step}

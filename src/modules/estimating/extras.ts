@@ -15,11 +15,13 @@ export function opCost(op: ItemOperation, qty: number): number {
 }
 
 /** The material linked to the operation: quantity (base ÷ or × factor) and cost. */
-export function opMaterial(op: ItemOperation, qty: number): { base: number; qty: number; cost: number } {
+export function opMaterial(op: ItemOperation, qty: number): { base: number; auto: number; qty: number; cost: number } {
   const base = opTotalQty(op, qty);
   const f = op.matFactor && op.matFactor > 0 ? op.matFactor : 1;
-  const q = op.matOp === 'x' ? base * f : op.matOp === '+' ? base + f : base / f;
-  return { base, qty: fin(q), cost: op.materialId || op.matUnitCost ? fin(q * fin(op.matUnitCost ?? 0)) : 0 };
+  // A flat charge (a die, a set-up) is one unit whatever the quantity; otherwise base ÷ × + factor.
+  const auto = fin(op.matUnit === 'forfait' ? 1 : op.matOp === 'x' ? base * f : op.matOp === '+' ? base + f : base / f);
+  const q = op.matQtyOverride !== undefined && op.matQtyOverride >= 0 ? op.matQtyOverride : auto;
+  return { base, auto, qty: fin(q), cost: op.materialId || op.matUnitCost ? fin(q * fin(op.matUnitCost ?? 0)) : 0 };
 }
 
 /** Labour (or the subcontract price) of the operation: time × rate, or the quantity rules, plus its set-up. */
@@ -36,6 +38,11 @@ export const opUnits = (op: ItemOperation, qty: number): number => (op.units && 
 
 /** Total quantity: (units + waste) combined with the factor by the rule (x, ÷ or +). */
 export function opTotalQty(op: ItemOperation, qty: number): number {
+  return op.qtyOverride !== undefined && op.qtyOverride >= 0 ? op.qtyOverride : opAutoQty(op, qty);
+}
+
+/** The computed total quantity, before any value typed over it. */
+export function opAutoQty(op: ItemOperation, qty: number): number {
   const base = opUnits(op, qty) + fin(op.waste ?? 0);
   const f = op.qtyFactor ?? 1;
   const total = op.qtyOp === 'x' ? base * f : op.qtyOp === '/' ? (f > 0 ? base / f : base) : op.qtyOp === '+' ? base + f : base;
