@@ -81,6 +81,7 @@ export function HuddleDescription({ huddle, week, weeks, canEdit }: { huddle: Al
     >
       {editing ? (
         <div className="stack">
+          <div className="align-agenda">
           <RichTextEditor
             value={draft}
             onChange={setDraft}
@@ -88,6 +89,7 @@ export function HuddleDescription({ huddle, week, weeks, canEdit }: { huddle: Al
             ariaLabel={t('Ordre du jour', 'Agenda')}
             minHeight={140}
           />
+          </div>
           <div className="row" style={{ justifyContent: 'flex-end', gap: 8 }}>
             <button className="btn btn-sm" disabled={busy} onClick={() => setEditing(false)}>
               {t('Annuler', 'Cancel')}
@@ -106,7 +108,7 @@ export function HuddleDescription({ huddle, week, weeks, canEdit }: { huddle: Al
               {t(`Reprise de la semaine du ${fmtDay(shown.from, 'fr')}`, `Carried from the week of ${fmtDay(shown.from, 'en')}`)}
             </div>
           )}
-          <RichText html={shown.text} className={`align-desc-text${shown.source === 'week' ? '' : ' muted'}`} />
+          <RichText html={shown.text} className={`align-desc-text align-agenda${shown.source === 'week' ? '' : ' muted'}`} />
         </>
       )}
     </Collapsible>

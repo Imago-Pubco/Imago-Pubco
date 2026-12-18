@@ -157,7 +157,7 @@ function Toolbar({ editor, onFiles, t }: { editor: Editor; onFiles: (f: File[]) 
   const s = useEditorState({
     editor,
     selector: ({ editor: e }) => ({
-      block: e.isActive('heading', { level: 1 }) ? 'h1' : e.isActive('heading', { level: 2 }) ? 'h2' : e.isActive('heading', { level: 3 }) ? 'h3' : 'p',
+      block: e.isActive('heading', { level: 1 }) ? 'h1' : e.isActive('heading', { level: 2 }) ? 'h2' : e.isActive('heading', { level: 3 }) ? 'h3' : e.isActive('bulletList') ? 'bullet' : 'p',
       font: (e.getAttributes('textStyle').fontFamily as string | undefined) ?? '',
       size: (e.getAttributes('textStyle').fontSize as string | undefined) ?? '',
       bold: e.isActive('bold'),
@@ -177,7 +177,14 @@ function Toolbar({ editor, onFiles, t }: { editor: Editor; onFiles: (f: File[]) 
   const c = () => editor.chain().focus();
 
   const setBlock = (v: string) => {
-    if (v === 'p') c().setParagraph().run();
+    if (v === 'bullet') {
+      // A bullet, set in by one indent step from the text (joins a bullet list right above or below).
+      if (!editor.isActive('paragraph')) c().setParagraph().run();
+      if (!editor.isActive('bulletList')) c().toggleBulletList().run();
+      return;
+    }
+    if (v === 'p' && editor.isActive('bulletList')) c().toggleBulletList().run();
+    else if (v === 'p') c().setParagraph().run();
     else c().toggleHeading({ level: Number(v.slice(1)) as 1 | 2 | 3 }).run();
   };
   const setLink = () => {
@@ -203,6 +210,7 @@ function Toolbar({ editor, onFiles, t }: { editor: Editor; onFiles: (f: File[]) 
         <option value="h1">{t('Titre 1', 'Heading 1')}</option>
         <option value="h2">{t('Titre 2', 'Heading 2')}</option>
         <option value="h3">{t('Titre 3', 'Heading 3')}</option>
+        <option value="bullet">{t('• Puce', '• Bullet')}</option>
       </select>
       <select className="rt-select" value={s.font} onChange={(e) => (e.target.value ? c().setFontFamily(e.target.value).run() : c().unsetFontFamily().run())} aria-label={t('Police', 'Font')}>
         {FONTS.map((f) => (

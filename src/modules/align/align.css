@@ -2532,3 +2532,15 @@ a.align-dash-title:hover {
   flex: 1;
   min-width: 0;
 }
+
+/* Agenda: every "Titre 1" is numbered 1, 2, 3… in document order; the numbers are worked out by the browser,
+   so they always follow each other when headings are added, moved or removed. */
+.align-agenda {
+  counter-reset: agenda-h1;
+}
+.align-agenda h1 {
+  counter-increment: agenda-h1;
+}
+.align-agenda h1::before {
+  content: counter(agenda-h1) '. ';
+}

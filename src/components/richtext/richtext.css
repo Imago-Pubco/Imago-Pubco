@@ -142,6 +142,10 @@
   margin: 0 0 6px;
   padding-left: 22px;
 }
+/* Bullets set further in from the text (about one tab). */
+.rt-content ul {
+  padding-left: 44px;
+}
 .rt-content ul[data-type='taskList'] {
   list-style: none;
   padding-left: 2px;
