@@ -240,12 +240,16 @@ export function MemberWeek() {
   const prevText = allCheckins.find((c) => c.id === checkinId(userId, prevWeek))?.whatsUp ?? '';
   const lastWhatsUp = hasRichContent(prevText) ? prevText : '';
 
-  async function carryOver() {
+  // Last week's open actions not yet carried over to this week (same title), that can still be stored (a Rock action
+  // whose Rock was deleted cannot).
+  const toCarry = useMemo(() => {
     const titles = new Set(weekTasks.map((x) => x.title.trim().toLowerCase()));
-    // A Rock action whose Rock was deleted cannot be stored again: it is left behind.
-    const copy = prevOpen.filter(
-      (x) => !titles.has(x.title.trim().toLowerCase()) && (x.kind === 'weekly' || (x.rockId !== null && rockById.has(x.rockId))),
-    );
+    return prevOpen
+      .filter((x) => !titles.has(x.title.trim().toLowerCase()) && (x.kind === 'weekly' || (x.rockId !== null && rockById.has(x.rockId))))
+      .sort((a, b) => a.order - b.order);
+  }, [prevOpen, weekTasks, rockById]);
+
+  async function carryOver(copy = toCarry) {
     if (!copy.length) {
       toast(t('Rien à reporter', 'Nothing to carry over'));
       return;
@@ -268,7 +272,7 @@ export function MemberWeek() {
           ...postponeFields(x),
         });
       }
-      toast(t(`${copy.length} tâche(s) reportée(s)`, `${copy.length} task(s) carried over`));
+      toast(copy.length === 1 ? t(`« ${copy[0].title} » reportée à cette semaine`, `“${copy[0].title}” carried over`) : t(`${copy.length} tâche(s) reportée(s)`, `${copy.length} task(s) carried over`));
     } catch (err) {
       toast(errorText(err), 'err');
     } finally {
@@ -423,18 +427,41 @@ export function MemberWeek() {
           )}
         </Collapsible>
 
-        <Collapsible id="member.plan" info={{ what: t("Le plan d'action de la semaine : actions hebdo ou actions Rock. Une action peut être assignée à n'importe quel membre (par défaut, celui qui la crée).", "The week's action plan: weekly or Rock actions. An action can be assigned to any member (by default, its creator)."), source: t("Align › Tâches hebdo, semaine choisie, assignées à cette personne.", "Align › Weekly tasks, selected week, assigned to this person.") }} title={t("Plan d'action", 'Action plan')} icon={<ListTodo size={16} />} count={openTaskCount}>
+        <Collapsible id="member.plan" info={{ what: t("Le plan d'action de la semaine : actions hebdo ou actions Rock. Une action peut être assignée à n'importe quel membre (par défaut, celui qui la crée).", "The week's action plan: weekly or Rock actions. An action can be assigned to any member (by default, its creator)."), source: t("Align › Tâches hebdo, semaine choisie, assignées à cette personne.", "Align › Weekly tasks, selected week, assigned to this person.") }} title={t("Plan d'action de la semaine", 'Action plan for the week')} icon={<ListTodo size={16} />} count={openTaskCount}>
           <TaskComposer key={userId} ownerId={userId} week={week} huddleId={huddleId} rocks={quarterRocks} priorities={activePriorities} nextOrder={nextOrder} preferredIds={nav.ids} />
-          {prevOpen.length > 0 && (
-            <div className="row row-wrap align-carry">
-              <span className="small muted">
-                {t(`${prevOpen.length} tâche(s) non terminée(s) la semaine précédente`, `${prevOpen.length} unfinished task(s) last week`)}
-              </span>
-              {canEdit && (
-                <button className="btn btn-sm" disabled={carryBusy} onClick={() => void carryOver()}>
-                  {t('Reporter à cette semaine', 'Carry over')}
-                </button>
-              )}
+          {toCarry.length > 0 && (
+            <div className="align-carry-box">
+              <div className="row row-wrap align-carry">
+                <span className="small muted">
+                  {t(`${toCarry.length} action(s) non terminée(s) la semaine dernière`, `${toCarry.length} unfinished action(s) last week`)}
+                </span>
+                {canEdit && toCarry.length > 1 && (
+                  <button className="btn btn-sm" disabled={carryBusy} onClick={() => void carryOver()}>
+                    {t('Tout reporter à cette semaine', 'Carry all over')}
+                  </button>
+                )}
+              </div>
+              <ul className="align-carry-list">
+                {toCarry.map((x) => {
+                  const next = (x.postponed ?? 0) + 1;
+                  return (
+                    <li key={x.id}>
+                      <span className="align-carry-title">{x.title}</span>
+                      {(x.postponed ?? 0) > 0 && <span className={`align-stale ${x.postponed! >= 2 ? 'is-alert' : 'is-warn'}`}>{t('Reportée', 'Postponed')} <span className="align-stale-n">×{x.postponed}</span></span>}
+                      {canEdit && (
+                        <button
+                          className="btn btn-sm"
+                          disabled={carryBusy}
+                          onClick={() => void carryOver([x])}
+                          title={next >= 2 ? t(`Reportée ${next} fois : elle clignotera en rouge.`, `Postponed ${next} times: it will flash red.`) : t('Reportée une fois : elle sera en jaune.', 'Postponed once: it will be yellow.')}
+                        >
+                          {t('Reporter', 'Carry over')}
+                        </button>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
             </div>
           )}
           <TaskList tasks={weekTasks} rockById={rockById} priorityById={prioById} dropOwnerId={userId} emptyText={t('Aucune action pour cette semaine', 'No action for this week')} />

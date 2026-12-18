@@ -562,7 +562,7 @@ export const HELP_B: HelpTopic[] = [
     },
     tips: [
       { fr: 'Filtres : « Toutes les actions », « Actions hebdo », « Actions Rock », « Masquer les terminées ».', en: 'Filters: “Toutes les actions”, “Actions hebdo”, “Actions Rock”, “Masquer les terminées”.' },
-      { fr: 'Une action non terminée est signalée « 2 sem. » (orange) après 14 jours et « 3 sem. » (rouge) après 21 jours.', en: 'An open action is flagged “2 sem.” (orange) after 14 days and “3 sem.” (red) after 21 days.' },
+      { fr: 'Une action reportée une fois à une autre semaine est en jaune (« Reportée ×1 ») ; reportée deux fois ou plus, elle clignote en rouge. Une action non terminée depuis 14 jours est aussi en jaune, depuis 21 jours en rouge.', en: 'An action carried over once to another week is yellow (“Reportée ×1”); carried over twice or more, it flashes red. An action open for 14 days is also yellow, for 21 days red.' },
       { fr: '« Modifier » et « Supprimer » sont réservés au propriétaire, à son créateur et aux gestionnaires des priorités. La suppression demande confirmation.', en: '“Modifier” and “Supprimer” are reserved to the owner, its creator and priority managers. Deletion asks for confirmation.' },
       { fr: '« Ajouter pour… » (pour une autre personne) n’apparaît qu’aux gestionnaires des priorités.', en: '“Ajouter pour…” (for another person) only appears to priority managers.' },
     ],

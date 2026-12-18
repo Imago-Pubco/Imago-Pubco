@@ -212,7 +212,7 @@ export function ElectricFx() {
   );
 }
 
-/** "2 sem." (orange) or ⚡ "3 sem." (red): an action still not done 2 / 3+ weeks after it was first created. */
+/** "Reportée ×1" (yellow) or ⚡ "Reportée ×2" (flashing red): an open action carried over to a later week, or 2 / 3+ weeks old. */
 export function StaleBadge({ task, level }: { task: AlignTask; level: 'warn' | 'alert' }) {
   const { t, fmtDate } = useI18n();
   const days = taskAgeDays(task);
@@ -227,7 +227,7 @@ export function StaleBadge({ task, level }: { task: AlignTask; level: 'warn' | '
   return (
     <span className={`align-stale is-${level}`} title={tip} aria-label={tip}>
       {level === 'alert' ? <Zap size={12} /> : <Clock size={12} />}
-      {t(`${weeks} sem.`, `${weeks} wk`)}
+      {n > 0 ? t('Reportée', 'Postponed') : t(`${weeks} sem.`, `${weeks} wk`)}
       {n > 0 && <span className="align-stale-n">×{n}</span>}
     </span>
   );

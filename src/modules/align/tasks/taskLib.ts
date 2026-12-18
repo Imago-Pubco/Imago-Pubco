@@ -27,11 +27,15 @@ export function taskAgeDays(t: AlignTask, today = new Date()): number {
 
 export type Staleness = 'none' | 'warn' | 'alert';
 
-/** Not done after 2 weeks: warn (orange). After 3 weeks: alert (red). */
+/**
+ * An open action carried over once to a later week (or 2 weeks old): warn (yellow). Carried over twice or more (or 3 weeks
+ * old): alert (flashing red).
+ */
 export function taskStaleness(t: AlignTask, today = new Date()): Staleness {
   if (t.done) return 'none';
+  const n = t.postponed ?? 0;
   const days = taskAgeDays(t, today);
-  return days >= 21 ? 'alert' : days >= 14 ? 'warn' : 'none';
+  return n >= 2 || days >= 21 ? 'alert' : n === 1 || days >= 14 ? 'warn' : 'none';
 }
 
 /** The fields a copy (or a move) to a later week carries over: same start day, one more postponement. */

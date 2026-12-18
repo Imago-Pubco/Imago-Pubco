@@ -2007,7 +2007,17 @@ a.align-dash-title:hover {
   background: var(--accent-soft);
 }
 
-/* ---------- stale actions: 2 weeks (orange pulse), 3+ weeks (red lightning flash) ---------- */
+/* ---------- postponed actions: carried over once (yellow pulse), twice or more (red lightning flash) ---------- */
+.align-stale,
+.align-task-row {
+  --align-yellow: #e0b100;
+  --align-yellow-text: #7a5a00;
+}
+:root[data-theme='dark'] .align-stale,
+:root[data-theme='dark'] .align-task-row {
+  --align-yellow: #facc15;
+  --align-yellow-text: #facc15;
+}
 .align-stale {
   display: inline-flex;
   align-items: center;
@@ -2021,8 +2031,8 @@ a.align-dash-title:hover {
   cursor: help;
 }
 .align-stale.is-warn {
-  background: color-mix(in srgb, var(--warn) 18%, transparent);
-  color: var(--warn);
+  background: color-mix(in srgb, var(--align-yellow) 22%, transparent);
+  color: var(--align-yellow-text);
 }
 .align-stale.is-alert {
   background: var(--err);
@@ -2034,7 +2044,7 @@ a.align-dash-title:hover {
   opacity: 0.85;
 }
 .align-task-row.is-stale-warn {
-  box-shadow: inset 3px 0 0 var(--warn);
+  box-shadow: inset 3px 0 0 var(--align-yellow);
   animation: align-glow-warn 2.6s ease-in-out infinite;
 }
 .align-task-row.is-stale-alert {
@@ -2047,7 +2057,7 @@ a.align-dash-title:hover {
     background: transparent;
   }
   50% {
-    background: color-mix(in srgb, var(--warn) 14%, transparent);
+    background: color-mix(in srgb, var(--align-yellow) 16%, transparent);
   }
 }
 /* A lightning strike: two quick bright flashes, then a fading afterglow. */
@@ -2091,7 +2101,7 @@ a.align-dash-title:hover {
     animation: none;
   }
   .align-task-row.is-stale-warn {
-    background: color-mix(in srgb, var(--warn) 10%, transparent);
+    background: color-mix(in srgb, var(--align-yellow) 12%, transparent);
   }
   .align-task-row.is-stale-alert {
     background: color-mix(in srgb, var(--err) 14%, transparent);
@@ -2209,4 +2219,36 @@ a.align-dash-title:hover {
   color: var(--info, #3b82f6);
   font-weight: 600;
   flex: 0 0 auto;
+}
+
+/* ---------- Plan d'action de la semaine: last week's open actions, each can be carried over ---------- */
+.align-carry-box {
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+  padding: 8px 12px;
+  margin: 8px 0;
+}
+.align-carry-box .align-carry {
+  margin: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+.align-carry-list {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+}
+.align-carry-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 0;
+  border-top: 1px solid var(--border);
+}
+.align-carry-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
