@@ -18,7 +18,7 @@ export const DEFAULT_SECTIONS: { id: string; label: L | null; moduleIds: string[
   { id: 'production', label: { fr: 'Production', en: 'Production' }, moduleIds: ['purchasing', 'workorders', 'shipping'] },
   { id: 'accounting', label: { fr: 'Comptabilité', en: 'Accounting' }, moduleIds: ['accounting'] },
   { id: 'database', label: { fr: 'Base de données', en: 'Database' }, moduleIds: ['database'] },
-  { id: 'dev', label: { fr: 'Développement', en: 'Development' }, moduleIds: ['punchcard', 'bctest'] },
+  { id: 'dev', label: { fr: 'Développement', en: 'Development' }, moduleIds: ['punchcard', 'bctest', 'calculator'] },
   { id: 'archive', label: { fr: 'Archive', en: 'Archive' }, moduleIds: ['tools'] },
 ];
 
