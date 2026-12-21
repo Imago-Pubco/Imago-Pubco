@@ -12,7 +12,7 @@ export const chosenQty = (it: EstimateItem): number => it.quantity ?? it.quantit
 /** Cost of one operation for a quantity. */
 export function opCost(op: ItemOperation, qty: number): number {
   if (op.costOverride !== undefined && op.costOverride >= 0) return fin(op.costOverride);
-  return fin(opLabour(op, qty) + opMaterial(op, qty).cost + fin(op.miscCost ?? 0));
+  return fin(opLabour(op, qty) + opMaterial(op, qty).cost + fin(op.miscCost ?? 0) + fin(op.transport ?? 0));
 }
 
 /** The material linked to the operation: quantity (base ÷ or × factor) and cost. */
@@ -31,7 +31,8 @@ export function opLabour(op: ItemOperation, qty: number): number {
   const total = opTotalQty(op, qty);
   const hours = opHours(op, qty) ?? a;
   const run = op.unit === 'hour' ? hours * op.rate : op.unit === 'unit' ? total * a * op.rate : op.unit === 'thousand' ? (total / 1000) * a * op.rate : a * op.rate;
-  return fin(run + op.setup);
+  // A supplier's minimum charge: the work is never billed under it.
+  return fin(Math.max(run + op.setup, op.minCost && op.minCost > 0 ? op.minCost : 0));
 }
 
 /** Units the operation works on: its own count (sheets…) or the quantity of the item. */

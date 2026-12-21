@@ -146,6 +146,9 @@ export interface OperationDef {
   /** One-time set-up cost. */
   setup: number;
   supplier?: string;
+  /** External operations: shown to the customer on the proposal, and the supplier's minimum charge ($). */
+  showOnProposal?: boolean;
+  minCost?: number;
 
   /* ---- Standard operation sheet (all optional: older operations keep working) ---- */
   /** Off = hidden from the pickers, kept in the catalog. Default on. */
@@ -203,6 +206,11 @@ export interface ItemOperation {
   rate: number;
   setup: number;
   supplier?: string;
+  /** Supplier's minimum charge ($), copied from the catalog. */
+  minCost?: number;
+  /** Subcontract operations: shipping to and from the supplier ($), and the subcontract / purchase reference. */
+  transport?: number;
+  subRef?: string;
   /** Hours, or times per piece / per 1 000 pieces, or count — see OpUnit. */
   amount: number;
   notes?: string;

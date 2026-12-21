@@ -4,6 +4,7 @@ import { uid, useCollection } from '@/data/db';
 import { useI18n } from '@/i18n';
 import { Modal, useToast } from '@/components/ui';
 import { estOperations, materials as materialsStore } from '../estimating/stores';
+import { bcVendors } from '../accounting/stores';
 import { machineOf } from '../estimating/machine';
 import type { OperationDef, QtyOp } from '../estimating/types';
 
@@ -81,6 +82,8 @@ export function OperationEditor({
   const file = useRef<HTMLInputElement>(null);
   const { rows: mats } = useCollection(materialsStore);
   const { rows: allOps } = useCollection(estOperations);
+  const { rows: vendors } = useCollection(bcVendors);
+  const suppliers = useMemo(() => [...new Set([...vendors.map((x) => x.name), ...allOps.map((o) => o.supplier ?? '')].map((x) => x.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b)), [vendors, allOps]);
   const machines = useMemo(() => [...new Set(allOps.map(machineOf).filter(Boolean))].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' })), [allOps]);
   const [busy, setBusy] = useState(false);
   const v = value;
@@ -132,7 +135,6 @@ export function OperationEditor({
               <F label={t('Nom interne', 'Internal name')}><input className="input" value={v.name} onChange={(e) => set({ name: e.target.value })} /></F>
               <F label={t('Nom client (Français)', 'Customer name (French)')}><input className="input" value={v.nameFr ?? ''} onChange={(e) => set({ nameFr: e.target.value })} /></F>
               <F label={t('Nom client (Anglais)', 'Customer name (English)')}><input className="input" value={v.nameEn ?? ''} onChange={(e) => set({ nameEn: e.target.value })} /></F>
-              {v.kind === 'external' && <F label={t('Fournisseur', 'Supplier')}><input className="input" value={v.supplier ?? ''} onChange={(e) => set({ supplier: e.target.value })} /></F>}
             </div>
             <div style={{ marginTop: 12 }}>
               <F label={t('Notes (machine, capacité, limites)', 'Notes (machine, capacity, limits)')}>
@@ -141,7 +143,36 @@ export function OperationEditor({
             </div>
           </div>
 
+          {/* External (supplier) operation: cost-based sheet */}
+          {v.kind === 'external' && (
+            <div style={box}>
+              <h4 style={h4}>{t('Externe', 'External')}</h4>
+              <label className="row" style={{ gap: 8, marginBottom: 12, fontSize: 13 }}>
+                <input type="checkbox" checked={!!v.showOnProposal} onChange={(e) => set({ showOnProposal: e.target.checked })} />
+                {t('Afficher sur proposition client', 'Show on the customer proposal')}
+              </label>
+              <div style={{ display: 'grid', gridTemplateColumns: 'minmax(220px, 1.6fr) repeat(3, minmax(120px, 1fr)) minmax(120px, 1fr)', gap: 12 }}>
+                <F label={t('Fournisseur par défaut', 'Default supplier')}>
+                  <input className="input" list="op-suppliers" value={v.supplier ?? ''} placeholder={t('Choisir ou écrire…', 'Pick or type…')} onChange={(e) => set({ supplier: e.target.value })} />
+                  <datalist id="op-suppliers">{suppliers.map((n) => <option key={n} value={n} />)}</datalist>
+                </F>
+                <F label={t('Coûtant minimum ($)', 'Minimum cost ($)')}><Num v={v.minCost} step={0.01} on={(n) => set({ minCost: n })} /></F>
+                <F label={t('Mise en train ($)', 'Set-up ($)')}><Num v={v.setup} step={0.01} on={(n) => set({ setup: n ?? 0 })} /></F>
+                <F label={t('Coûtant unitaire ($)', 'Unit cost ($)')}><Num v={v.rate} step={0.0001} on={(n) => set({ rate: n ?? 0 })} /></F>
+                <F label={t('Unité', 'Unit')}>
+                  <select className="select" value={v.unit} onChange={(e) => set({ unit: e.target.value as OperationDef['unit'] })}>
+                    <option value="thousand">{t('mille', 'thousand')}</option>
+                    <option value="unit">{t('unité', 'unit')}</option>
+                    <option value="hour">{t('heure', 'hour')}</option>
+                    <option value="flat">{t('forfait', 'flat charge')}</option>
+                  </select>
+                </F>
+              </div>
+            </div>
+          )}
+
           {/* Calculation */}
+          {v.kind !== 'external' && (
           <div style={box}>
             <div className="row row-wrap" style={{ gap: 16, marginBottom: 12 }}>
               <Seg
@@ -181,6 +212,7 @@ export function OperationEditor({
               <F label={t('Facteur Qté', 'Qty factor')}><Num v={v.qtyFactor} step={0.01} on={(n) => set({ qtyFactor: n })} /></F>
             </div>
           </div>
+          )}
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 14 }}>
             {/* Formats and speed penalty */}
@@ -210,8 +242,8 @@ export function OperationEditor({
             <div style={box}>
               <h4 style={h4}>{t('Pertes applicables', 'Applicable waste')}</h4>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 8 }}>
-                <F label={t('Départ (feuilles presse)', 'Start (press sheets)')}><Num v={v.wasteStart} on={(n) => set({ wasteStart: n })} /></F>
-                <F label={t('Minimum (feuilles presse)', 'Minimum (press sheets)')}><Num v={v.wasteMin} on={(n) => set({ wasteMin: n })} /></F>
+                <F label={v.kind === 'external' ? t('Départ (unités)', 'Start (units)') : t('Départ (feuilles presse)', 'Start (press sheets)')}><Num v={v.wasteStart} on={(n) => set({ wasteStart: n })} /></F>
+                <F label={v.kind === 'external' ? t('Minimum (unités)', 'Minimum (units)') : t('Minimum (feuilles presse)', 'Minimum (press sheets)')}><Num v={v.wasteMin} on={(n) => set({ wasteMin: n })} /></F>
               </div>
               <div className="row" style={{ margin: '14px 0 6px' }}>
                 <strong className="small">{t('Tirage', 'Run length')}</strong>
@@ -256,6 +288,7 @@ export function OperationEditor({
           </div>
 
           {/* Materials */}
+          {v.kind !== 'external' && (
           <div style={box}>
             <div className="row" style={{ marginBottom: 8 }}>
               <h4 style={{ ...h4, margin: 0 }}>{t('Matériel relié à cette opération', 'Material linked to this operation')}</h4>
@@ -295,6 +328,7 @@ export function OperationEditor({
               <p className="faint small" style={{ margin: 0 }}>{t('Aucun matériel relié.', 'No linked material.')}</p>
             )}
           </div>
+          )}
         </div>
       )}
     </Modal>

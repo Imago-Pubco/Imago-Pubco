@@ -6,6 +6,7 @@ import { Modal, useToast } from '@/components/ui';
 import { fileUrl } from '@/modules/sales/stores';
 import { uploadEstimateFile } from '../ai';
 import { estPresses, materials } from '../stores';
+import { bcVendors } from '@/modules/accounting/stores';
 import { ensureCatalogs } from '../items';
 import { compQty, opAutoQty, opCost, opHours, opLabour, opMaterial, opQtyFromDef, opTotalQty, packCost, packCount, packLabourCost, packMaterialCost, shipCost } from '../extras';
 import { SHIP_METHODS } from '../catalogSeeds';
@@ -42,7 +43,7 @@ export const blankComponent = (name = ''): ItemComponent => ({
 });
 
 const toOperation = (d: OperationDef): ItemOperation => ({
-  id: uid('io_'), defId: d.id, name: d.name, family: d.family, kind: d.kind, unit: d.unit, rate: d.rate, setup: d.setup, supplier: d.supplier, amount: 1, ...opQtyFromDef(d),
+  id: uid('io_'), defId: d.id, name: d.name, family: d.family, kind: d.kind, unit: d.unit, rate: d.rate, setup: d.setup, supplier: d.supplier, minCost: d.minCost, amount: 1, ...opQtyFromDef(d),
 });
 const toPackaging = (p: ProductDef): ItemPackaging => ({
   id: uid('ip_'), productId: p.id, code: p.code, category: p.category, description: p.description, unitCost: p.unitCost, perPackage: 1,
@@ -270,7 +271,9 @@ const MAT_UNITS = ['unité', 'forfait', 'feuille', 'pi²', 'm²', 'pi', 'm', 'lb
 function OperationModal({ op, qty, component, onSave, onRemove, onClose }: { op: ItemOperation; qty: number; component?: ItemComponent; onSave: (p: Partial<ItemOperation>) => void; onRemove?: () => void; onClose: () => void }) {
   const { t, fmtMoney, fmtNum } = useI18n();
   const { rows: mats } = useCollection(materials);
+  const { rows: vendors } = useCollection(bcVendors);
   const [d, setD] = useState<ItemOperation>(op);
+  const ext = d.kind === 'external';
   const [editTime, setEditTime] = useState(op.hoursOverride !== undefined);
   const set = (p: Partial<ItemOperation>) => setD((x) => ({ ...x, ...p }));
   const hoursNow = opHours(d, qty);
@@ -284,8 +287,11 @@ function OperationModal({ op, qty, component, onSave, onRemove, onClose }: { op:
   const matSell = sellOf(mat.cost, margin);
   const misc = d.miscCost ?? 0;
   const miscSell = sellOf(misc, margin);
-  const totalCost = labour + mat.cost + misc;
-  const totalSell = labourSell + matSell + miscSell;
+  const trans = ext ? d.transport ?? 0 : 0;
+  const otherCost = (ext ? 0 : mat.cost) + misc + trans;
+  const otherSell = (ext ? 0 : matSell) + miscSell + sellOf(trans, margin);
+  const totalCost = labour + otherCost;
+  const totalSell = labourSell + otherSell;
   const inch = (v: number) => (v ? `${fmtNum(v, 3)}"` : '—');
   const pickMaterial = (id: string) => {
     const m = mats.find((x) => x.id === id);
@@ -337,6 +343,9 @@ function OperationModal({ op, qty, component, onSave, onRemove, onClose }: { op:
                 matUnit: d.matUnit?.trim() || undefined,
                 miscDesc: d.miscDesc?.trim() || undefined,
                 miscCost: d.miscCost || undefined,
+                minCost: d.minCost || undefined,
+                transport: d.transport || undefined,
+                subRef: d.subRef?.trim() || undefined,
                 marginPct: d.marginPct,
                 sellOverride: d.sellOverride,
               })
@@ -351,11 +360,21 @@ function OperationModal({ op, qty, component, onSave, onRemove, onClose }: { op:
         <div className="opx-top">
           <section className="csh-card opx-head">
             <input className="opx-name" autoFocus value={d.name} onChange={(e) => set({ name: e.target.value })} aria-label={t('Nom', 'Name')} />
-            <label className="opx-notes"><span>{t('Notes', 'Notes')}</span><textarea className="textarea" rows={2} value={d.notes ?? ''} onChange={(e) => set({ notes: e.target.value })} /></label>
-            <div className="opx-mat">
+            {!ext && <label className="opx-notes"><span>{t('Notes', 'Notes')}</span><textarea className="textarea" rows={2} value={d.notes ?? ''} onChange={(e) => set({ notes: e.target.value })} /></label>}
+            {ext && (
+              <div className="opx-ext-head">
+                <label><span>{t('Fournisseur', 'Supplier')}</span>
+                  <input className="input" list="opx-suppliers" value={d.supplier ?? ''} placeholder={t('Choisir ou écrire…', 'Pick or type…')} onChange={(e) => set({ supplier: e.target.value })} />
+                  <datalist id="opx-suppliers">{[...new Set(vendors.map((x) => x.name))].map((n) => <option key={n} value={n} />)}</datalist>
+                </label>
+                <label><span>{t('Notes', 'Notes')}</span><input className="input" value={d.notes ?? ''} onChange={(e) => set({ notes: e.target.value })} /></label>
+                <label><span>{t('Sous-traitance #', 'Subcontract #')}</span><input className="input" value={d.subRef ?? ''} placeholder={t('Réf. ou bon d’achat', 'Ref. or purchase order')} onChange={(e) => set({ subRef: e.target.value })} /></label>
+              </div>
+            )}
+            {!ext && <div className="opx-mat">
               <div className="opx-mat-top"><span>{t('Matériel relié à cette opération', 'Material linked to this operation')}</span>{mats.find((m) => m.id === d.materialId)?.code && <span className="csh-code">{mats.find((m) => m.id === d.materialId)?.code}</span>}</div>
               <MaterialPicker value={d.materialId ?? ''} options={mats} categories={['carton', 'corrugated', 'rigid', 'plastic']} onChange={pickMaterial} />
-            </div>
+            </div>}
           </section>
           {component && (
             <aside className="csh-card opx-comp">
@@ -372,6 +391,50 @@ function OperationModal({ op, qty, component, onSave, onRemove, onClose }: { op:
 
         <div className="opx-pick"><span>{t('Quantité de l’item', 'Item quantity')}</span><strong>{fmtNum(qty)}</strong></div>
 
+        {ext ? (
+        <section className="csh-card opx-sheet">
+          <div className="opx-grid">
+            <div className="opx-main">
+              <div className="opx-row">
+                <label><span>{t('Quantité base', 'Base qty')}</span><input className="input num opx-blue" type="number" min={0} value={d.units ?? ''} placeholder={fmtNum(qty)} onChange={(e) => set({ units: e.target.value === '' ? undefined : num(e.target.value) })} /></label>
+                <label><span>{t('Perte requise (unités)', 'Waste (units)')}</span><input className="input num" type="number" min={0} value={d.waste ?? ''} onChange={(e) => set({ waste: e.target.value === '' ? undefined : num(e.target.value) })} /></label>
+                <label className="opx-s"><span>{t('Opérateur', 'Operator')}</span>
+                  <select className="select" value={d.qtyOp ?? ''} onChange={(e) => set({ qtyOp: (e.target.value || undefined) as ItemOperation['qtyOp'] })}>
+                    <option value="">—</option><option value="x">X</option><option value="/">/</option><option value="+">+</option>
+                  </select>
+                </label>
+                <label><span>{t('Facteur', 'Factor')}</span><input className="input num" type="number" min={0} step="0.01" value={d.qtyFactor ?? ''} onChange={(e) => set({ qtyFactor: e.target.value === '' ? undefined : num(e.target.value) })} /></label>
+                <div className="opx-ro"><span>{t('Total', 'Total')}</span><AutoNum wide step="0.01" label={t('Quantité totale de l’opération', 'Total quantity of the operation')} value={d.qtyOverride} auto={Math.round(opAutoQty(d, qty) * 100) / 100} onChange={(n) => set({ qtyOverride: n })} /></div>
+              </div>
+              <div className="opx-sep" />
+              <h4 className="opx-h">{t('Opération externe', 'External operation')}</h4>
+              <div className="opx-row">
+                <label><span>{t('Frais min.', 'Min. charge')}</span><input className="input num opx-blue" type="number" min={0} step="0.01" value={d.minCost ?? ''} placeholder="0 $" onChange={(e) => set({ minCost: e.target.value === '' ? undefined : num(e.target.value) })} /></label>
+                <label><span>{t('Mise en train', 'Set-up')}</span><input className="input num" type="number" min={0} step="0.01" value={d.setup || ''} onChange={(e) => set({ setup: num(e.target.value) })} /></label>
+                <label><span>{t('Coûtant', 'Cost')}</span><input className="input num opx-blue" type="number" min={0} step="0.0001" value={d.rate || ''} onChange={(e) => set({ rate: num(e.target.value) })} /></label>
+                <label><span>{t('Unité', 'Unit')}</span>
+                  <select className="select" value={d.unit} onChange={(e) => set({ unit: e.target.value as ItemOperation['unit'] })}>
+                    <option value="flat">{t('total', 'total')}</option><option value="unit">{t('unité', 'unit')}</option><option value="thousand">{t('mille', 'thousand')}</option><option value="hour">{t('heure', 'hour')}</option>
+                  </select>
+                </label>
+                {d.unit === 'hour' && <label><span>{t('Heures', 'Hours')}</span><input className="input num" type="number" min={0} step="0.25" value={d.amount || ''} onChange={(e) => set({ amount: num(e.target.value) })} /></label>}
+                <label><span>{t('Autre coût', 'Other cost')}</span><input className="input num" type="number" min={0} step="0.01" value={d.miscCost ?? ''} onChange={(e) => set({ miscCost: e.target.value === '' ? undefined : num(e.target.value) })} /></label>
+                <label><span>{t('Transport', 'Transport')}</span><input className="input num" type="number" min={0} step="0.01" value={d.transport ?? ''} onChange={(e) => set({ transport: e.target.value === '' ? undefined : num(e.target.value) })} /></label>
+                <label><span>{t('Marge', 'Margin')}</span><span className="csh-auto"><input className="input num" type="number" min={0} max={90} step="0.1" value={margin} onChange={(e) => set({ marginPct: e.target.value === '' ? undefined : num(e.target.value) })} /><span className="faint small">%</span></span></label>
+              </div>
+              {d.miscCost ? <label className="opx-misc-d"><span>{t('Description de l’autre coût', 'Other cost description')}</span><input className="input" value={d.miscDesc ?? ''} onChange={(e) => set({ miscDesc: e.target.value })} /></label> : null}
+            </div>
+            <div className="opx-side">
+              <div className="opx-money opx-money-h"><span>{t('Coûtant', 'Cost')}</span><span>{t('Vendant', 'Sell')}</span></div>
+              <div className="opx-money"><strong>{fmtMoney(labour)}</strong>
+                <input className="input num" type="number" min={0} step="0.01" aria-label={t('Vendant de l’opération', 'Selling price of the operation')} value={Math.round(labourSell * 100) / 100} onChange={(e) => set({ sellOverride: e.target.value === '' ? undefined : num(e.target.value) })} />
+              </div>
+              <div className="opx-money opx-gap"><strong>{fmtMoney(otherCost)}</strong><strong>{fmtMoney(otherSell)}</strong></div>
+              <div className="opx-money opx-total"><strong>{fmtMoney(totalCost)}</strong><strong>{fmtMoney(totalSell)}</strong></div>
+            </div>
+          </div>
+        </section>
+        ) : (
         <section className="csh-card opx-sheet">
           <div className="opx-grid">
             <div className="opx-main">
@@ -429,6 +492,7 @@ function OperationModal({ op, qty, component, onSave, onRemove, onClose }: { op:
             </div>
           </div>
         </section>
+        )}
 
         <details className="opx-bill">
           <summary>{t('Type, fournisseur et facturation', 'Type, supplier and billing')}</summary>

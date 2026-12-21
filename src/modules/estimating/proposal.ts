@@ -24,7 +24,9 @@ export function proposalAuto(item: EstimateItem, qty: number, mats: Material[], 
   const comps: ItemComponent[] = item.components ?? [];
   const spec = item.spec;
   const opName = (o: ItemOperation) => defs.find((d) => d.id === o.defId)?.nameFr?.trim() || o.name;
-  const allOps = [...(item.operations ?? []), ...comps.flatMap((c) => c.operations)];
+  // A supplier's operation is named on the customer proposal only when its catalog sheet says so.
+  const shown = (o: ItemOperation) => o.kind !== 'external' || !o.defId || !!defs.find((d) => d.id === o.defId)?.showOnProposal;
+  const allOps = [...(item.operations ?? []), ...comps.flatMap((c) => c.operations)].filter(shown);
   const matName = (id?: string) => {
     const m = mats.find((x) => x.id === id);
     return m ? [m.name, m.caliper].filter(Boolean).join(' ') : '';
