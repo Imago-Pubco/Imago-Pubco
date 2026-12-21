@@ -1615,3 +1615,13 @@ textarea.qh-input { height: auto; padding: 8px 10px; resize: vertical; line-heig
 .opx-misc-d { margin-top: 12px; max-width: 420px; }
 .opx-gap.opx-money { margin-top: 24px; }
 @media (max-width: 700px) { .opx-ext-head { grid-template-columns: 1fr; } }
+
+/* Operation window: all the quantities of the item */
+.opx-q { padding: 6px 20px; background: var(--bg-elev); border: 1px solid var(--border); border-radius: var(--radius); color: var(--text-2); font: inherit; font-weight: 600; cursor: pointer; }
+.opx-q:hover { border-color: var(--accent); color: var(--accent); }
+.opx-q.on { background: #e8f0fe; border-color: #c4d6fb; color: #1f4fd8; }
+[data-theme='dark'] .opx-q.on { background: #1d2b4d; border-color: #35508f; color: #9db8ff; }
+.opx-pick { flex-wrap: wrap; }
+.opx-all { margin-top: 14px; }
+.opx-all .table tbody tr { cursor: pointer; }
+.opx-all-on { background: var(--accent-soft, rgba(42, 127, 85, .1)); }

@@ -136,7 +136,7 @@ function useReorder<T extends { id: string }>(value: T[], onChange: (v: T[]) => 
 }
 
 /** The operations of a component or of the whole item, each with how much of it is used (hours, times per piece…). */
-export function OperationsEditor({ value, onChange, qty, editable = true, pickRequest = 0, hideAdd = false, onlyKind, emptyText, compact, component }: { value: ItemOperation[]; onChange: (v: ItemOperation[]) => void; qty: number; editable?: boolean; /** Goes up by one each time the card header's Add button is pressed. */ pickRequest?: number; hideAdd?: boolean; /** Lists, and offers, one kind of operation only. */ onlyKind?: OpKind; emptyText?: string; /** Plain list: name, a hand icon for subcontracting, the cost. */ compact?: boolean; /** The component the operations belong to: shown on the operation sheet. */ component?: ItemComponent }) {
+export function OperationsEditor({ value, onChange, qty, editable = true, pickRequest = 0, hideAdd = false, onlyKind, emptyText, compact, component, quantities, qtyOf }: { value: ItemOperation[]; onChange: (v: ItemOperation[]) => void; qty: number; editable?: boolean; /** Goes up by one each time the card header's Add button is pressed. */ pickRequest?: number; hideAdd?: boolean; /** Lists, and offers, one kind of operation only. */ onlyKind?: OpKind; emptyText?: string; /** Plain list: name, a hand icon for subcontracting, the cost. */ compact?: boolean; /** The component the operations belong to: shown on the operation sheet. */ component?: ItemComponent; /** Every quantity of the item, and how the operation's quantity follows each (component share): the operation sheet shows all of them. */ quantities?: number[]; qtyOf?: (itemQty: number) => number }) {
   const { t, fmtMoney, fmtNum } = useI18n();
   const [picking, setPicking] = useState(false);
   useEffect(() => {
@@ -210,7 +210,7 @@ export function OperationsEditor({ value, onChange, qty, editable = true, pickRe
         </button>
       )}
       <OperationPicker open={picking} onlyKind={onlyKind} onClose={() => setPicking(false)} onPick={(d) => { const op = toOperation(d); onChange([...value, op]); setPicking(false); setEditId(op.id); }} />
-      {editing && <OperationModal op={editing} qty={qty} component={component} onClose={() => setEditId(null)} onRemove={editable ? () => { onChange(value.filter((x) => x.id !== editing.id)); setEditId(null); } : undefined} onSave={(p) => { patch(editing.id, p); setEditId(null); }} />}
+      {editing && <OperationModal op={editing} qty={qty} quantities={quantities} qtyOf={qtyOf} component={component} onClose={() => setEditId(null)} onRemove={editable ? () => { onChange(value.filter((x) => x.id !== editing.id)); setEditId(null); } : undefined} onSave={(p) => { patch(editing.id, p); setEditId(null); }} />}
     </div>
   );
 }
@@ -268,12 +268,17 @@ export function PackagingEditor({ value, onChange, qty, editable = true, pickReq
 /** Units of the material of an operation. "forfait" is a flat charge: the quantity is 1 whatever the item quantity. */
 const MAT_UNITS = ['unité', 'forfait', 'feuille', 'pi²', 'm²', 'pi', 'm', 'lb', 'kg', 'L', 'rouleau', 'boîte', 'heure'];
 
-function OperationModal({ op, qty, component, onSave, onRemove, onClose }: { op: ItemOperation; qty: number; component?: ItemComponent; onSave: (p: Partial<ItemOperation>) => void; onRemove?: () => void; onClose: () => void }) {
+function OperationModal({ op, qty: qtyProp, quantities, qtyOf, component, onSave, onRemove, onClose }: { op: ItemOperation; qty: number; quantities?: number[]; qtyOf?: (itemQty: number) => number; component?: ItemComponent; onSave: (p: Partial<ItemOperation>) => void; onRemove?: () => void; onClose: () => void }) {
   const { t, fmtMoney, fmtNum } = useI18n();
   const { rows: mats } = useCollection(materials);
   const { rows: vendors } = useCollection(bcVendors);
   const [d, setD] = useState<ItemOperation>(op);
   const ext = d.kind === 'external';
+  // Every quantity of the item: pick one to see the sheet for it (the values typed here are the same for all).
+  const qList = quantities && quantities.length > 1 ? quantities : [];
+  const toQty = (q: number) => (qtyOf ? qtyOf(q) : q);
+  const [viewQ, setViewQ] = useState<number>(() => qList.find((q) => toQty(q) === qtyProp) ?? qList[0] ?? 0);
+  const qty = qList.length ? toQty(viewQ) : qtyProp;
   const [editTime, setEditTime] = useState(op.hoursOverride !== undefined);
   const set = (p: Partial<ItemOperation>) => setD((x) => ({ ...x, ...p }));
   const hoursNow = opHours(d, qty);
@@ -389,7 +394,16 @@ function OperationModal({ op, qty, component, onSave, onRemove, onClose }: { op:
           )}
         </div>
 
-        <div className="opx-pick"><span>{t('Quantité de l’item', 'Item quantity')}</span><strong>{fmtNum(qty)}</strong></div>
+        <div className="opx-pick">
+          <span>{qList.length ? t('Choisir la quantité de l’item à voir', 'Pick the item quantity to see') : t('Quantité de l’item', 'Item quantity')}</span>
+          {qList.length ? (
+            qList.map((q) => (
+              <button key={q} type="button" className={`opx-q ${q === viewQ ? 'on' : ''}`} onClick={() => setViewQ(q)}>{fmtNum(q)}</button>
+            ))
+          ) : (
+            <strong>{fmtNum(qty)}</strong>
+          )}
+        </div>
 
         {ext ? (
         <section className="csh-card opx-sheet">
@@ -492,6 +506,43 @@ function OperationModal({ op, qty, component, onSave, onRemove, onClose }: { op:
             </div>
           </div>
         </section>
+        )}
+
+        {qList.length > 0 && (
+          <section className="csh-card opx-all">
+            <h4 className="opx-h">{t('Toutes les quantités', 'All quantities')}</h4>
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>{t('Quantité de l’item', 'Item quantity')}</th>
+                  <th className="num">{t('Qté de l’opération', 'Operation qty')}</th>
+                  <th className="num">{t('Qté totale', 'Total qty')}</th>
+                  <th className="num">{t('Temps', 'Time')}</th>
+                  <th className="num">{t('Coûtant', 'Cost')}</th>
+                  <th className="num">{t('Vendant', 'Sell')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {qList.map((q) => {
+                  const oq = toQty(q);
+                  const cost = opCost(d, oq);
+                  const lab = opLabour(d, oq);
+                  const sell = d.sellOverride !== undefined ? d.sellOverride + sellOf(cost - lab, margin) : sellOf(cost, margin);
+                  const h = opHours(d, oq);
+                  return (
+                    <tr key={q} className={q === viewQ ? 'opx-all-on' : ''} onClick={() => setViewQ(q)}>
+                      <td><strong>{fmtNum(q)}</strong></td>
+                      <td className="num">{fmtNum(oq)}</td>
+                      <td className="num">{fmtNum(Math.round(opTotalQty(d, oq) * 100) / 100, 2)}</td>
+                      <td className="num">{h === null ? '—' : fmtHM(h * 60)}</td>
+                      <td className="num">{fmtMoney(cost)}</td>
+                      <td className="num"><strong>{fmtMoney(sell)}</strong></td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </section>
         )}
 
         <details className="opx-bill">
@@ -844,10 +895,12 @@ function TimeBox({ value, onChange, label }: { value: number; onChange: (h: numb
 const INK_COUNTS = [0, 1, 2, 3, 4, 5, 6, 7, 8];
 
 export function ComponentModal({
-  value, qty, isNew, editable, onSave, onDelete, onDuplicate, onClose,
+  value, qty, quantities, isNew, editable, onSave, onDelete, onDuplicate, onClose,
 }: {
   value: ItemComponent;
   qty: number;
+  /** Every quantity of the item (the operation sheets show all of them). */
+  quantities?: number[];
   isNew: boolean;
   editable: boolean;
   onSave: (c: ItemComponent) => void;
@@ -1228,7 +1281,7 @@ export function ComponentModal({
               <strong className="ops-total">{fmtMoney(opsCost)}</strong>
               {editable && <button type="button" className="btn btn-sm" onClick={() => setOpsPick((n) => n + 1)}>{t('Ajouter', 'Add')} <Plus size={14} /></button>}
             </div>
-            <OperationsEditor compact hideAdd component={c} pickRequest={opsPick} value={c.operations} onChange={(operations) => set({ operations })} qty={cq} editable={editable} />
+            <OperationsEditor compact hideAdd component={c} pickRequest={opsPick} value={c.operations} onChange={(operations) => set({ operations })} qty={cq} quantities={quantities} qtyOf={(q) => compQty(c, q)} editable={editable} />
             <p className="ops-legend"><Handshake size={15} /> {t('Sous-traitance', 'Subcontracting')}</p>
           </section>
         )}
@@ -1404,7 +1457,7 @@ export function ProductionPanels({ item, onChange, qty, editable }: { item: Esti
         total={fmtMoney(ops.reduce((s, o) => s + opCost(o, qty), 0))}
         action={add(() => setOpAsk((n) => n + 1))}
       >
-        <OperationsEditor compact value={ops} onChange={(operations) => onChange({ operations })} qty={qty} editable={editable} pickRequest={opAsk} hideAdd emptyText={t('Aucune opération globale : découpage, collage, finition, sous-traitance…', 'No global operation: cutting, gluing, finishing, subcontracting…')} />
+        <OperationsEditor compact value={ops} onChange={(operations) => onChange({ operations })} qty={qty} quantities={item.quantities} editable={editable} pickRequest={opAsk} hideAdd emptyText={t('Aucune opération globale : découpage, collage, finition, sous-traitance…', 'No global operation: cutting, gluing, finishing, subcontracting…')} />
       </Card>
 
       <Card
@@ -1478,6 +1531,7 @@ export function ProductionPanels({ item, onChange, qty, editable }: { item: Esti
           value={editing.c}
           isNew={editing.isNew}
           qty={qty}
+          quantities={item.quantities}
           editable={editable}
           onClose={() => setEditing(null)}
           onSave={saveComponent}
