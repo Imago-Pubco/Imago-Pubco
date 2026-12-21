@@ -31,7 +31,7 @@ const MATERIAL_FOR: Record<PackagingType, Material['category'][]> = {
   copacking: ['carton', 'corrugated', 'plastic'],
 };
 
-type TabId = 'base' | 'config' | 'plan' | 'blueprint' | 'production' | 'proposal' | 'price' | 'report';
+type TabId = 'base' | 'config' | 'plan' | 'blueprint' | 'production' | 'proposal' | 'price';
 const TABS: { id: TabId; label: L; icon: LucideIcon }[] = [
   { id: 'base', label: { fr: 'Informations de base', en: 'Basic information' }, icon: Package },
   { id: 'config', label: { fr: 'Configuration', en: 'Configuration' }, icon: Layers },
@@ -39,8 +39,7 @@ const TABS: { id: TabId; label: L; icon: LucideIcon }[] = [
   { id: 'blueprint', label: { fr: 'Blueprint 3D', en: '3D blueprint' }, icon: Palette },
   { id: 'production', label: { fr: 'Composantes & opérations', en: 'Components & operations' }, icon: Factory },
   { id: 'proposal', label: { fr: 'Proposition client', en: 'Customer proposal' }, icon: Receipt },
-  { id: 'price', label: { fr: 'Quantités et prix', en: 'Quantities & price' }, icon: Calculator },
-  { id: 'report', label: { fr: 'Rapport', en: 'Report' }, icon: FileText },
+  { id: 'price', label: { fr: 'Sommaire et rapport', en: 'Summary & report' }, icon: FileText },
 ];
 
 type DiffKey = 'type' | 'style' | 'lengthMm' | 'widthMm' | 'heightMm' | 'materialId' | 'printProcess' | 'colorsOutside' | 'colorsInside' | 'finishes' | 'options' | 'newDie';
@@ -837,9 +836,13 @@ export function ItemModal({ est, item, isNew, editable, seeCosts, onSave, onClos
           {tab === 'config' && configTab}
           {tab === 'plan' && planTab}
           {tab === 'blueprint' && blueprintTab}
-          {tab === 'price' && priceTab}
+          {tab === 'price' && (
+            <div className="stack">
+              {priceTab}
+              {reportTab}
+            </div>
+          )}
           {tab === 'proposal' && proposalTab}
-          {tab === 'report' && reportTab}
         </div>
         <aside className="item-summary">
           <div className="card">
