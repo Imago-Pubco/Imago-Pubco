@@ -652,6 +652,11 @@ export function ItemModal({ est, item, isNew, editable, seeCosts, onSave, onClos
 
   const priceTab = (
     <fieldset disabled={!editable} className="stack est-fieldset">
+      {seeCosts && (
+        <Section id="i-detail" title={t('Détail de la soumission', 'Quote breakdown')} icon={<Calculator size={16} />}>
+          <QuoteDetail item={draft} prices={prices} mats={mats} chosen={chosen} material={material} settings={settings} editable={editable} onApply={(patch) => set(patch)} />
+        </Section>
+      )}
       <Section
         id="i-price"
         title={t('Quantités et prix', 'Quantities & price')}
@@ -740,11 +745,6 @@ export function ItemModal({ est, item, isNew, editable, seeCosts, onSave, onClos
           </table>
         </div>
       </Section>
-      {seeCosts && (
-        <Section id="i-detail" title={t('Détail de la soumission', 'Quote breakdown')} icon={<Calculator size={16} />}>
-          <QuoteDetail item={draft} prices={prices} mats={mats} chosen={chosen} />
-        </Section>
-      )}
     </fieldset>
   );
 

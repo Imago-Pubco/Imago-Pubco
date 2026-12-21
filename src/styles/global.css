@@ -647,3 +647,8 @@ a.kpi:hover {
     padding: 10px 16px;
   }
 }
+
+/* Windows follow the page zoom (sizes in vh/vw are divided so they still fit the screen) */
+.modal { zoom: var(--ui-zoom, 1); max-height: calc((100vh - 40px) / var(--ui-zoom, 1)); }
+.modal-xl { height: calc((100vh - 40px) / var(--ui-zoom, 1)); max-height: calc((100vh - 40px) / var(--ui-zoom, 1)); }
+.modal-full { width: calc(100vw / var(--ui-zoom, 1)); height: calc(100vh / var(--ui-zoom, 1)); max-height: calc(100vh / var(--ui-zoom, 1)); }

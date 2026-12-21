@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { NavLink, Route, Routes, useLocation, Navigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Home as HomeIcon, UserRound, PanelLeftClose, PanelLeftOpen, Moon, Sun, LogOut, Menu, ChevronDown } from 'lucide-react';
+import { Home as HomeIcon, UserRound, PanelLeftClose, PanelLeftOpen, Moon, Sun, LogOut, Menu, ChevronDown, ZoomIn, ZoomOut } from 'lucide-react';
 import { useAuth } from '@/auth/AuthContext';
 import { useI18n } from '@/i18n';
 import { COMPLIANCE_SEGMENT } from '@/modules/compliance';
@@ -336,6 +336,7 @@ export function AppShell() {
           <span className="spacer" />
           <BusyIndicator />
           {ModuleActions && <ModuleActions />}
+          <ZoomControl />
           <HowItWorks />
           <button
             className="btn btn-ghost btn-sm lang-toggle"
@@ -356,6 +357,36 @@ export function AppShell() {
         {workspace}
       </div>
       <FloatingHelper />
+    </div>
+  );
+}
+
+const ZOOM_KEY = 'imago:ui:zoom';
+const ZOOM_STEPS = [70, 80, 90, 100, 110, 120, 130, 150];
+const readZoom = () => {
+  const v = Number(localStorage.getItem(ZOOM_KEY));
+  return ZOOM_STEPS.includes(v) ? v : 100;
+};
+/** Zoom of the page content (not the menu or the top bar): − / percentage (click = back to 100 %) / +. Kept for next time. */
+function ZoomControl() {
+  const { t } = useI18n();
+  const [zoom, setZoom] = useState(readZoom);
+  useEffect(() => {
+    document.documentElement.style.setProperty('--ui-zoom', String(zoom / 100));
+    localStorage.setItem(ZOOM_KEY, String(zoom));
+  }, [zoom]);
+  const i = ZOOM_STEPS.indexOf(zoom);
+  return (
+    <div className="zoom-ctl" role="group" aria-label={t('Zoom', 'Zoom')}>
+      <button type="button" className="btn btn-ghost btn-icon btn-sm" disabled={i <= 0} onClick={() => setZoom(ZOOM_STEPS[i - 1])} title={t('Dézoomer', 'Zoom out')} aria-label={t('Dézoomer', 'Zoom out')}>
+        <ZoomOut size={16} />
+      </button>
+      <button type="button" className="zoom-val" onClick={() => setZoom(100)} title={t('Revenir à 100 %', 'Back to 100 %')}>
+        {zoom} %
+      </button>
+      <button type="button" className="btn btn-ghost btn-icon btn-sm" disabled={i >= ZOOM_STEPS.length - 1} onClick={() => setZoom(ZOOM_STEPS[i + 1])} title={t('Zoomer', 'Zoom in')} aria-label={t('Zoomer', 'Zoom in')}>
+        <ZoomIn size={16} />
+      </button>
     </div>
   );
 }

@@ -5,8 +5,17 @@ import { PREPRESS_RATE, filesHoursOf, graphicsHoursOf, prepressTotals } from './
 
 const fin = (n: number) => (Number.isFinite(n) ? n : 0);
 
+/** Columns of the breakdown you can type in, and the operation field each one sets. */
+export type EditCol = 'qty' | 'waste' | 'totalQty' | 'speed' | 'hours' | 'crew' | 'cost';
+export const EDIT_FIELD: Record<EditCol, keyof ItemOperation> = { qty: 'units', waste: 'waste', totalQty: 'qtyOverride', speed: 'speed', hours: 'hoursOverride', crew: 'crew', cost: 'costOverride' };
+
 export interface DetailRow {
   key: string;
+  /** Where the row lives (component id or 'global') and which operation or prepress field it edits. */
+  scope?: string;
+  opId?: string;
+  pp?: 'graphicsHours' | 'hours';
+  can?: Partial<Record<EditCol, boolean>>;
   kind: 'line' | 'prepress' | 'op' | 'pack' | 'ship';
   label: string;
   /** Small line under the label (supplier, material, set-up…). */
@@ -57,7 +66,7 @@ export function quoteDetail(item: EstimateItem, p: ItemPrice): QuoteDetail {
   };
   const row = (r: Omit<DetailRow, 'sell'>): DetailRow => ({ ...r, sell: sellOf(r.cost) });
 
-  const opRow = (o: ItemOperation, qty: number): DetailRow => {
+  const opRow = (o: ItemOperation, qty: number, scope: string): DetailRow => {
     const mat = opMaterial(o, qty);
     const notes = [
       o.supplier,
@@ -66,10 +75,15 @@ export function quoteDetail(item: EstimateItem, p: ItemPrice): QuoteDetail {
       fin(o.setup) > 0 ? `Mise en route : ${fin(o.setup).toFixed(2)}` : '',
       fin(o.makeReadyMin ?? 0) > 0 ? `Préparation : ${o.makeReadyMin} min` : '',
       o.replaces ? 'Remplace une étape du modèle de base' : '',
+      o.costOverride !== undefined ? 'Coût fixé à la main' : '',
     ].filter(Boolean);
     const hours = opHours(o, qty) ?? (o.unit === 'hour' ? fin(o.amount) : null);
+    const hourly = o.unit === 'hour';
     return row({
       key: o.id,
+      scope,
+      opId: o.id,
+      can: { qty: true, waste: true, totalQty: true, speed: hourly, hours: hourly, crew: true, cost: true },
       kind: 'op',
       label: o.name,
       note: notes.join(' · ') || undefined,
@@ -104,10 +118,10 @@ export function quoteDetail(item: EstimateItem, p: ItemPrice): QuoteDetail {
     const cq = compQty(c, q);
     const pp = prepressTotals(c.prepress);
     const rows: DetailRow[] = [];
-    if (graphicsHoursOf(c.prepress) > 0) rows.push(row({ key: `${c.id}:g`, kind: 'prepress', label: 'Infographie', hours: graphicsHoursOf(c.prepress), note: `${PREPRESS_RATE.cost} $/h`, cost: pp.graphics.cost }));
-    if (filesHoursOf(c.prepress) > 0) rows.push(row({ key: `${c.id}:f`, kind: 'prepress', label: 'Traitement des fichiers', hours: filesHoursOf(c.prepress), note: `${PREPRESS_RATE.cost} $/h`, cost: pp.files.cost }));
+    if (graphicsHoursOf(c.prepress) > 0) rows.push(row({ key: `${c.id}:g`, scope: c.id, pp: 'graphicsHours', can: { hours: true }, kind: 'prepress', label: 'Infographie', hours: graphicsHoursOf(c.prepress), note: `${PREPRESS_RATE.cost} $/h`, cost: pp.graphics.cost }));
+    if (filesHoursOf(c.prepress) > 0) rows.push(row({ key: `${c.id}:f`, scope: c.id, pp: 'hours', can: { hours: true }, kind: 'prepress', label: 'Traitement des fichiers', hours: filesHoursOf(c.prepress), note: `${PREPRESS_RATE.cost} $/h`, cost: pp.files.cost }));
     if (pp.proofs.cost > 0) rows.push(row({ key: `${c.id}:p`, kind: 'prepress', label: 'Épreuves', cost: pp.proofs.cost, note: (c.prepress.proofs ?? []).map((x) => `${x.qty} × ${x.type}`).join(', ') || undefined }));
-    for (const o of c.operations) rows.push(opRow(o, cq));
+    for (const o of c.operations) rows.push(opRow(o, cq, c.id));
     for (const pk of c.packaging) rows.push(packRow(pk, cq));
     push({
       key: c.id,
@@ -117,7 +131,7 @@ export function quoteDetail(item: EstimateItem, p: ItemPrice): QuoteDetail {
     });
   }
 
-  push({ key: 'global', title: 'Opérations globales', rows: [...(item.operations ?? []).map((o) => opRow(o, q)), ...(item.packaging ?? []).map((pk) => packRow(pk, q))] });
+  push({ key: 'global', title: 'Opérations globales', rows: [...(item.operations ?? []).map((o) => opRow(o, q, 'global')), ...(item.packaging ?? []).map((pk) => packRow(pk, q))] });
   push({
     key: 'ship',
     title: 'Transport et livraison',
@@ -127,4 +141,33 @@ export function quoteDetail(item: EstimateItem, p: ItemPrice): QuoteDetail {
   const cost = groups.reduce((s, g) => s + g.cost, 0);
   const sell = groups.reduce((s, g) => s + g.sell, 0);
   return { quantity: q, marginPct: m, groups, cost, margin: sell - cost, sell, unit: q > 0 ? sell / q : 0, hours: groups.reduce((s, g) => s + g.hours, 0), gap: p.price - sell };
+}
+
+/** Key of one edited cell: scope | operation id (or "pp" for prepress) | field. */
+export const editKey = (r: DetailRow, col: EditCol): string => (r.pp ? `${r.scope}|pp|${r.pp}` : `${r.scope}|${r.opId}|${String(EDIT_FIELD[col])}`);
+
+/** The value a cell shows. */
+export function cellValue(r: DetailRow, col: EditCol): number | null {
+  const v = col === 'qty' ? r.qty : col === 'waste' ? r.waste : col === 'totalQty' ? r.totalQty : col === 'speed' ? r.speed?.value : col === 'hours' ? r.hours : col === 'crew' ? r.crew : r.cost;
+  return v === undefined || v === null || !Number.isFinite(v) ? null : v;
+}
+
+/** The item with the typed changes applied (nothing is changed in the item itself). */
+export function applyEdits(item: EstimateItem, edits: Record<string, number>): EstimateItem {
+  const keys = Object.keys(edits);
+  if (!keys.length) return item;
+  const by = new Map<string, Record<string, number>>();
+  const pp = new Map<string, Record<string, number>>();
+  for (const k of keys) {
+    const [scope, id, field] = k.split('|');
+    const bucket = id === 'pp' ? pp : by;
+    const mk = id === 'pp' ? scope : `${scope}|${id}`;
+    bucket.set(mk, { ...(bucket.get(mk) ?? {}), [field]: edits[k] });
+  }
+  const patchOps = (ops: ItemOperation[], scope: string) => ops.map((o) => (by.has(`${scope}|${o.id}`) ? { ...o, ...by.get(`${scope}|${o.id}`) } : o));
+  return {
+    ...item,
+    operations: patchOps(item.operations ?? [], 'global'),
+    components: (item.components ?? []).map((c) => ({ ...c, operations: patchOps(c.operations, c.id), prepress: pp.has(c.id) ? { ...c.prepress, ...pp.get(c.id) } : c.prepress })),
+  };
 }

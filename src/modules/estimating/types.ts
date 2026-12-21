@@ -251,6 +251,8 @@ export interface ItemOperation {
   /** Margin (%) on the material and miscellaneous costs, and on the labour unless a selling price is typed. */
   marginPct?: number;
   sellOverride?: number;
+  /** Cost of the operation typed in the quote breakdown (approved there) instead of the computed one. */
+  costOverride?: number;
 }
 
 /** A product of the catalog used to pack or ship the item (box, envelope, pallet…). */
@@ -495,8 +497,21 @@ export interface ItemProposal {
   priceMode?: 'unit' | 'thousand';
 }
 
+/** One approved change made from the quote breakdown: who, when, what, and the price before and after. */
+export interface ItemEditLog {
+  id: string;
+  at: string;
+  by: string;
+  lines: string[];
+  qty: number;
+  before: number;
+  after: number;
+}
+
 export interface EstimateItem {
   id: string;
+  /** Changes approved from the quote breakdown. */
+  edits?: ItemEditLog[];
   /** Item number inside the estimate, e.g. S26-0004.1 (set when the estimate gets its number). */
   no?: string;
   name: string;

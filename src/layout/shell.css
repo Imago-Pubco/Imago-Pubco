@@ -993,3 +993,11 @@ html:has(.shell) body {
     display: none;
   }
 }
+
+/* Zoom of the page content */
+.zoom-ctl { display: inline-flex; align-items: center; gap: 2px; border: 1px solid var(--border); border-radius: 8px; padding: 1px 2px; background: var(--bg-elev); }
+.zoom-ctl .btn-icon { width: 26px; height: 26px; padding: 0; }
+.zoom-val { min-width: 46px; height: 26px; border: 0; background: none; color: var(--text); font: inherit; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; cursor: pointer; border-radius: 6px; }
+.zoom-val:hover { background: var(--accent-soft, rgba(127, 127, 127, .12)); color: var(--accent); }
+.module-frame { zoom: var(--ui-zoom, 1); }
+@media (max-width: 720px) { .zoom-ctl { display: none; } }

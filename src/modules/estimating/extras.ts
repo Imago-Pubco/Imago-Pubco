@@ -11,6 +11,7 @@ export const chosenQty = (it: EstimateItem): number => it.quantity ?? it.quantit
 
 /** Cost of one operation for a quantity. */
 export function opCost(op: ItemOperation, qty: number): number {
+  if (op.costOverride !== undefined && op.costOverride >= 0) return fin(op.costOverride);
   return fin(opLabour(op, qty) + opMaterial(op, qty).cost + fin(op.miscCost ?? 0));
 }
 
