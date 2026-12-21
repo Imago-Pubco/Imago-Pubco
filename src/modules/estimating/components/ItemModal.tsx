@@ -11,6 +11,7 @@ import { ValidationBanner } from '../setup/SetupWizard';
 import { BoxPreview, EstStatusBadge, useEstSettings } from '../ui';
 import { compQty, itemPriceBreaks } from '../extras';
 import { ProposalTab } from './ProposalTab';
+import { QuoteDetail } from './QuoteDetail';
 import { ProductionPanels } from './ProductionPanels';
 import { MaterialPicker } from './MaterialPicker';
 import { DielinePanel } from './DielinePanel';
@@ -739,6 +740,11 @@ export function ItemModal({ est, item, isNew, editable, seeCosts, onSave, onClos
           </table>
         </div>
       </Section>
+      {seeCosts && (
+        <Section id="i-detail" title={t('Détail de la soumission', 'Quote breakdown')} icon={<Calculator size={16} />}>
+          <QuoteDetail item={draft} prices={prices} mats={mats} chosen={chosen} />
+        </Section>
+      )}
     </fieldset>
   );
 
@@ -754,7 +760,7 @@ export function ItemModal({ est, item, isNew, editable, seeCosts, onSave, onClos
   const reportTab = (
     <>
       {seeCosts && <ValidationBanner />}
-      <PriceReport estimate={view} material={material} settings={settings} canSeeCosts={seeCosts} />
+      <PriceReport estimate={view} item={draft} material={material} settings={settings} canSeeCosts={seeCosts} />
     </>
   );
 

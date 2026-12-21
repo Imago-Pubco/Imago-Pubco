@@ -36,6 +36,16 @@ export function AppShell() {
   const current = moduleForPath(location.pathname);
   const moduleKey = current?.id ?? 'home';
   const accent = current?.accent ?? HOME_ACCENT;
+  // Windows open in the page body (outside the shell): give them the module's colour too, not the default red.
+  useEffect(() => {
+    const root = document.documentElement;
+    root.style.setProperty('--accent', accent);
+    root.style.setProperty('--accent-soft', `color-mix(in srgb, ${accent} 14%, transparent)`);
+    return () => {
+      root.style.removeProperty('--accent');
+      root.style.removeProperty('--accent-soft');
+    };
+  }, [accent]);
   // Full-screen modules (e.g. IT support's embedded site): no top bar, and the sidebar becomes a thin bar on top.
   const topNav = current?.chrome === 'topnav';
   const ModuleActions = current?.topbarActions;

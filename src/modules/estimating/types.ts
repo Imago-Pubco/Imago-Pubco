@@ -466,6 +466,12 @@ export interface ItemProduction {
 
 /** One thing to build in an estimate (a box, a display…), with its own spec, quantities and price. */
 /** Texts of the customer proposal typed over the generated ones (absent = generated), and how the price is shown. */
+/** The price table of the proposal: one label per row, one column per quantity (each column holds one cell per row). */
+export interface ProposalTable {
+  labels: string[];
+  cols: string[][];
+}
+
 export interface ItemProposal {
   intro?: string;
   project?: string;
@@ -481,6 +487,8 @@ export interface ItemProposal {
   /** Terms printed at the foot and who signs ("Par …"), typed over the defaults. */
   terms?: string;
   signedBy?: string;
+  /** The price table typed by hand (columns and rows added, cells changed). Absent = built from the quantities. */
+  table?: ProposalTable;
   /** Date printed on the proposal (default: today). */
   date?: string;
   /** Price column: per unit (default) or per 1 000. */

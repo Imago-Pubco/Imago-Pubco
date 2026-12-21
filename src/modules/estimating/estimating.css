@@ -121,7 +121,7 @@
   font-variant-numeric: tabular-nums;
 }
 .est-prices strong {
-  color: var(--accent);
+  color: var(--text);
   font-size: 16px;
 }
 
@@ -451,8 +451,14 @@
 .price-table tr.clickable.on td { background: var(--accent-soft); }
 .waterfall { width: 100%; height: auto; display: block; }
 .waterfall .wf-label { font-size: 11px; fill: var(--text-2); }
-.waterfall .wf-value { font-size: 11px; fill: var(--text); font-variant-numeric: tabular-nums; }
-.waterfall .wf-axis { stroke: var(--border-strong); stroke-width: 1; }
+.waterfall .wf-value { font-size: 12px; fill: var(--text); font-variant-numeric: tabular-nums; font-weight: 500; }
+.waterfall .wf-pct { font-size: 10px; fill: var(--text-2); font-variant-numeric: tabular-nums; }
+.waterfall .wf-strong { font-weight: 700; fill: var(--text); }
+.waterfall .wf-tick { font-size: 10px; fill: var(--text-2); font-variant-numeric: tabular-nums; }
+.waterfall .wf-axis { stroke: var(--border-strong); stroke-width: 1.5; }
+.waterfall .wf-grid { stroke: var(--border); stroke-width: 1; stroke-dasharray: 2 4; opacity: .8; }
+.waterfall .wf-sep { stroke: var(--border-strong); stroke-width: 1; stroke-dasharray: 3 3; }
+.waterfall .wf-bar:hover path { filter: brightness(1.12); }
 
 .trace-list { display: grid; gap: 10px; }
 .trace-step {
@@ -794,7 +800,7 @@
 .sm-proposal h4 { margin: 0; font-size: 18px; color: #2a7f55; }
 .sm-to { margin: 0; }
 .sm-lines tfoot td { border-top: 2px solid var(--border); }
-.sm-total { font-size: 20px; color: #2a7f55; font-variant-numeric: tabular-nums; }
+.sm-total { font-size: 20px; color: var(--text); font-variant-numeric: tabular-nums; }
 .sm-internal td { border-top: 0 !important; }
 /* ---- costing sheet (grid like the shop's spreadsheet) ---- */
 .sm-detail { border: 1px solid var(--border); border-radius: 12px; background: var(--bg); }
@@ -858,12 +864,13 @@
 .qh-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(215px, 1fr)); gap: 14px; align-items: stretch; }
 .qh-card { border: 1px solid var(--border); border-radius: 12px; background: var(--bg-elev); padding: 14px 16px; box-shadow: 0 1px 2px rgba(0, 0, 0, .04); }
 .qh-label { font-size: 11px; letter-spacing: .02em; color: var(--text-3); margin-bottom: 4px; }
-.qh-red { color: #2a7f55; font-weight: 700; font-size: 13px; }
-.qh-input { width: 100%; height: 36px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text); padding: 0 10px; font: inherit; font-size: 13.5px; }
+/* One colour system for the cards: grey labels, dark values, green only for what you can click. White field = you can type; grey field = filled in for you. */
+.qh-red { color: var(--text-3); font-weight: 400; font-size: 11px; }
+.qh-input { width: 100%; height: 36px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-elev); color: var(--text); padding: 0 10px; font: inherit; font-size: 13.5px; }
 textarea.qh-input { height: auto; padding: 8px 10px; resize: vertical; line-height: 1.45; }
 .qh-input:focus { outline: 2px solid rgba(42, 127, 85, .45); outline-offset: 0; border-color: #2a7f55; }
-.qh-name { font-weight: 700; font-size: 15px; color: #2a7f55; background: transparent; border-color: transparent; padding-left: 0; }
-.qh-name:hover, .qh-name:focus { background: var(--bg); border-color: var(--border); padding-left: 10px; }
+.qh-name { font-weight: 700; font-size: 15px; color: var(--text); background: transparent; border-color: transparent; padding-left: 0; }
+.qh-name:hover, .qh-name:focus { background: var(--bg-elev); border-color: var(--border); padding-left: 10px; }
 .qh-ro { font-size: 13.5px; line-height: 36px; color: var(--text); }
 .qh-name.qh-ro { line-height: 1.5; padding: 7px 0; }
 .qh-address { font-size: 13px; line-height: 1.5; color: var(--text-2); min-height: 56px; margin-top: 2px; }
@@ -878,17 +885,17 @@ textarea.qh-input { height: auto; padding: 8px 10px; resize: vertical; line-heig
 .qh-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; margin-bottom: 2px; }
 .qh-top .qh-label { margin: 0; }
 .qh-code { display: inline-flex; align-items: center; gap: 8px; }
-.qh-codeno { color: #2a7f55; font-size: 14px; font-weight: 600; }
+.qh-codeno { color: var(--text-2); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .qh-icon { display: inline-grid; place-items: center; flex: 0 0 auto; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 6px; background: none; color: #2a7f55; cursor: pointer; }
 .qh-icon:hover:not(:disabled), .qh-icon:focus-visible { background: rgba(42, 127, 85, .12); outline: none; }
 .qh-icon:disabled { color: var(--text-faint, #9a9a9a); cursor: not-allowed; }
 .qh-contact { display: flex; align-items: center; gap: 6px; }
 .qh-contact .qh-input { flex: 1 1 auto; min-width: 0; }
-.qh-ro-box { display: flex; align-items: center; background: var(--bg-elev); }
+.qh-ro-box { display: flex; align-items: center; background: var(--bg); color: var(--text-2); }
 .qh-num { font-family: var(--mono, ui-monospace, monospace); font-weight: 800; font-size: 15px; line-height: 36px; }
 .qs2-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 22px; align-items: start; }
 @media (max-width: 1000px) { .qs2-grid { grid-template-columns: 1fr; } }
-.qs2-title { font-weight: 700; font-size: 14px; color: #2a7f55; margin-bottom: 10px; min-height: 34px; display: flex; align-items: center; }
+.qs2-title { font-weight: 700; font-size: 14px; color: var(--text); margin-bottom: 10px; min-height: 34px; display: flex; align-items: center; }
 .qs2-head { justify-content: space-between; margin-top: 0; }
 .qs2-field { display: grid; gap: 4px; margin-bottom: 12px; font-size: 11px; color: var(--text-3); }
 .qs2-gap { margin-top: 22px; margin-bottom: 26px; }
@@ -1547,3 +1554,30 @@ textarea.qh-input { height: auto; padding: 8px 10px; resize: vertical; line-heig
 .pr-frame { width: 100%; height: 1040px; border: 1px solid var(--border); border-radius: 8px; background: #fff; }
 .pr-stage { width: 100%; overflow: hidden; border: 1px solid var(--border); border-radius: 8px; background: #d7d9dc; }
 .pr-stage .pr-frame { width: 816px; height: 1110px; border: 0; border-radius: 0; display: block; background: #d7d9dc; }
+.pr-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 8px; }
+.pr-manual { font-size: 12px; color: var(--warning, #b26a00); }
+
+/* Quote breakdown (Quantités et prix) */
+.qd-q { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--border); background: var(--bg-elev); color: var(--text); border-radius: 999px; padding: 3px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+.qd-q.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.qd-star { font-size: 11px; color: var(--accent); }
+.qd-table { min-width: 0; width: 100%; font-size: 12.5px; }
+.qd-table th, .qd-table td { white-space: nowrap; padding: 6px 5px; }
+.table.qd-table th { font-size: 11px; letter-spacing: 0; text-transform: none; font-weight: 600; white-space: nowrap; }
+.qd-table td:first-child, .qd-table th:first-child { white-space: normal; min-width: 150px; padding-left: 8px; }
+.qd-sub { display: block; font-size: 10.5px; color: var(--text-2); }
+.qd-group td { background: var(--bg-sunken, rgba(127,127,127,.1)); border-top: 1px solid var(--border); }
+.qd-facts { margin-left: 12px; font-size: 12px; color: var(--text-2); font-weight: 400; }
+.qd-row td { border-bottom: 1px solid var(--border); }
+.qd-row .qd-name { display: block; padding-left: 14px; }
+.qd-row .qd-note { display: block; padding-left: 14px; font-size: 11px; color: var(--text-2); white-space: normal; }
+.qd-margin { color: var(--text-2); }
+.qd-total td { border-top: 2px solid var(--text); font-weight: 600; background: var(--bg-sunken, rgba(127,127,127,.08)); }
+.qd-unit td { font-size: 13px; }
+
+/* Estimating tabs: clear green, easy to read */
+.est-tabs .tab { border-radius: 8px 8px 0 0; transition: background .15s, color .15s; }
+.est-tabs .tab:hover { background: var(--accent-soft); color: var(--accent); }
+.est-tabs .tab.active { color: var(--accent); font-weight: 600; background: var(--accent-soft); }
+.est-tabs .tab.active::after { left: 0; right: 0; height: 3px; }
+[data-theme='dark'] .est-tabs .tab.active, [data-theme='dark'] .est-tabs .tab:hover { color: color-mix(in srgb, var(--accent) 55%, white); }

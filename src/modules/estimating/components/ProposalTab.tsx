@@ -1,13 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
-import { Eye, Pencil, Printer, Undo2 } from 'lucide-react';
+import { Columns3, Eye, Pencil, Printer, Rows3, Undo2 } from 'lucide-react';
 import { useCollection } from '@/data/db';
 import { users } from '@/data/stores';
 import { useI18n } from '@/i18n';
 import pubcoLogo from '@/branding/pubco-logo-black.png';
+import certGmp from '@/branding/cert-gmp.png';
+import certEco from '@/branding/cert-ecosmart.png';
+import certHaccp from '@/branding/cert-haccp.png';
 import { DEFAULT_TERMS, proposalHtml } from '../proposalDoc';
 import { estClients } from '../stores';
 import { PROPOSAL_FIELDS, proposalAuto, proposalText, type ProposalField } from '../proposal';
-import type { Estimate, EstimateItem, ItemProposal, Material, OperationDef } from '../types';
+import type { Estimate, EstimateItem, ItemProposal, Material, OperationDef, ProposalTable } from '../types';
 import type { ItemPrice } from '../extras';
 
 const LABEL: Record<ProposalField, [string, string]> = {
@@ -51,6 +54,12 @@ export function ProposalTab({ est, item, qty, mats, defs, prices, editable, onCh
     onChange({ proposal: next });
   };
   const money = (n: number) => fmtMoney(mode === 'thousand' ? n * 1000 : n);
+  /** The price table built from the quantities, and the one in use (typed by hand once you change it). */
+  const autoTable: ProposalTable = {
+    labels: [t('Quantité', 'Quantity'), mode === 'thousand' ? t('Prix / 1 000', 'Price / 1,000') : t('Prix / un.', 'Price / unit'), 'Total'],
+    cols: prices.map((x) => [fmtNum(x.quantity), money(x.unitPrice), `${fmtMoney(x.price)} CAD`]),
+  };
+  const table = p.table ?? autoTable;
 
   const field = (k: ProposalField | 'intro', label: string, rows: number) => {
     const typed = p[k] !== undefined && p[k] !== auto[k];
@@ -86,8 +95,9 @@ export function ProposalTab({ est, item, qty, mats, defs, prices, editable, onCh
   const signedBy = p.signedBy ?? owner;
   const build = () =>
       proposalHtml({
-        editable: true,
+        editable,
         logoUrl: new URL(pubcoLogo, window.location.origin).href,
+        certLogos: [certGmp, certEco, certHaccp].map((u) => new URL(u, window.location.origin).href),
         clientName: est.customer,
         clientCode: saved?.dynamicsNo || saved?.businessNo || '',
         contact: est.contact,
@@ -95,8 +105,7 @@ export function ProposalTab({ est, item, qty, mats, defs, prices, editable, onCh
         date: p.date ?? new Date().toLocaleDateString('fr-CA'),
         intro: text.intro,
         fields: PROPOSAL_FIELDS.map((k) => ({ k, label: t(...LABEL[k]), text: text[k] })),
-        quantities: prices.map((x) => ({ qty: fmtNum(x.quantity), unit: money(x.unitPrice), total: `${fmtMoney(x.price)} CAD` })),
-        unitLabel: mode === 'thousand' ? t('Prix / 1 000', 'Price / 1,000') : t('Prix / un.', 'Price / unit'),
+        table,
         terms,
         signedBy,
         labels: { title: t('Proposition', 'Proposal'), client: t('Client', 'Client'), proposal: t('Proposition', 'Proposal'), date: 'Date', pages: t('Page(s)', 'Page(s)'), page: 'page', quantity: t('Quantité', 'Quantity'), total: 'Total', by: t('Par', 'By'), contactPrefix: 'a/s' },
@@ -104,8 +113,40 @@ export function ProposalTab({ est, item, qty, mats, defs, prices, editable, onCh
   /** The page is rebuilt when something outside it changes; what you type in the page never rebuilds it (that would drop the cursor). */
   const [html, setHtml] = useState(build);
   const typing = useRef(false);
-  const latest = useRef({ p, onChange });
-  latest.current = { p, onChange };
+  const latest = useRef({ p, onChange, table });
+  latest.current = { p, onChange, table };
+  const [frameH, setFrameH] = useState(1110);
+  /** Change the price table: edit a cell or a label, add or remove a column or a row. The first change turns the automatic table into a typed one. */
+  const tableOp = (op: string, r = 0, c = 0, v = '') => {
+    const cur = latest.current;
+    const next: ProposalTable = { labels: [...cur.table.labels], cols: cur.table.cols.map((x) => [...x]) };
+    const last = next.labels.length - 1;
+    if (op === 'cell') {
+      if (!next.cols[c]) return;
+      next.cols[c][r] = v;
+      typing.current = true;
+    } else if (op === 'label') {
+      next.labels[r] = v;
+      typing.current = true;
+    } else if (op === 'addCol') next.cols.push(next.labels.map(() => ''));
+    else if (op === 'delCol') {
+      if (next.cols.length <= 1) return;
+      next.cols.splice(c, 1);
+    } else if (op === 'addRow') {
+      next.labels.splice(last, 0, '');
+      next.cols.forEach((x) => x.splice(last, 0, ''));
+    } else if (op === 'delRow') {
+      if (r <= 0 || r >= last) return;
+      next.labels.splice(r, 1);
+      next.cols.forEach((x) => x.splice(r, 1));
+    } else return;
+    cur.onChange({ proposal: { ...cur.p, table: next } });
+  };
+  const resetTable = () => {
+    const n = { ...p };
+    delete n.table;
+    onChange({ proposal: n });
+  };
   useEffect(() => {
     if (typing.current) {
       typing.current = false;
@@ -116,8 +157,17 @@ export function ProposalTab({ est, item, qty, mats, defs, prices, editable, onCh
   }, [est, item, prices, mode, saved, owner]);
   useEffect(() => {
     const on = (e: MessageEvent) => {
-      const d = e.data as { imagoProposal?: boolean; k?: string; v?: string } | null;
-      if (!d?.imagoProposal || !d.k || e.source !== frame.current?.contentWindow) return;
+      const d = e.data as { imagoProposal?: boolean; k?: string; op?: string; r?: number; c?: number; v?: string | number } | null;
+      if (!d?.imagoProposal || e.source !== frame.current?.contentWindow) return;
+      if (d.op === 'size') {
+        if (typeof d.v === 'number' && d.v > 400) setFrameH(Math.ceil(d.v));
+        return;
+      }
+      if (d.op) {
+        tableOp(d.op, Number.isFinite(d.r) ? d.r : 0, Number.isFinite(d.c) ? d.c : 0, String(d.v ?? ''));
+        return;
+      }
+      if (!d.k) return;
       typing.current = true;
       latest.current.onChange({ proposal: { ...latest.current.p, [d.k]: d.v } });
     };
@@ -149,9 +199,21 @@ export function ProposalTab({ est, item, qty, mats, defs, prices, editable, onCh
       </div>
       {view === 'preview' ? (
         <>
-          <p className="faint small" style={{ margin: '0 0 8px' }}>{t('Cliquez sur un texte de la page pour le modifier directement. Les prix, le client et le numéro viennent de la soumission.', 'Click a text on the page to edit it. Prices, client and number come from the quote.')}</p>
-          <div ref={box} className="pr-stage" style={{ height: 1110 * scale }}>
-            <iframe ref={frame} className="pr-frame" style={{ transform: `scale(${scale})`, transformOrigin: 'top left' }} title={t('Proposition client', 'Customer proposal')} srcDoc={html} />
+          <p className="faint small" style={{ margin: '0 0 8px' }}>{t('Cliquez sur un texte de la page pour le modifier directement. Le tableau des prix aussi : tapez dans une case, ajoutez une colonne ou une ligne. Le client et le numéro viennent de la soumission.', 'Click a text on the page to edit it. The price table too: type in a cell, add a column or a row. Client and number come from the quote.')}</p>
+          {editable && (
+            <div className="pr-tools">
+              <button type="button" className="btn sm" onClick={() => tableOp('addCol')}><Columns3 size={14} /> {t('Colonne', 'Column')} +</button>
+              <button type="button" className="btn sm" onClick={() => tableOp('addRow')}><Rows3 size={14} /> {t('Ligne', 'Row')} +</button>
+              {p.table ? (
+                <button type="button" className="btn sm" onClick={resetTable}><Undo2 size={14} /> {t('Tableau automatique', 'Automatic table')}</button>
+              ) : (
+                <span className="faint small">{t('Tableau : quantités et prix de la soumission', 'Table: quantities and prices of the quote')}</span>
+              )}
+              {p.table && <span className="pr-manual">{t('Tableau modifié à la main : les prix ne suivent plus la soumission', 'Table typed by hand: prices no longer follow the quote')}</span>}
+            </div>
+          )}
+          <div ref={box} className="pr-stage" style={{ height: frameH * scale }}>
+            <iframe ref={frame} className="pr-frame" style={{ height: frameH, transform: `scale(${scale})`, transformOrigin: 'top left' }} title={t('Proposition client', 'Customer proposal')} srcDoc={html} />
           </div>
         </>
       ) : (

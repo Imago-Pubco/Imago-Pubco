@@ -5,8 +5,9 @@ import { useI18n } from '@/i18n';
 import { useToast } from '@/components/ui';
 import { SETTING_GROUPS } from './defaults';
 import { priceBreaks, type CostKey, type QuantityPrice } from './pricing';
+import { itemPriceBreaks, type Extras } from './extras';
 import { provisionalGroups } from './setup/validation';
-import type { Estimate, EstimatingSettings, Material, TraceInput, TraceStep } from './types';
+import type { Estimate, EstimateItem, EstimatingSettings, Material, TraceInput, TraceStep } from './types';
 
 const LINE_NAME: Record<CostKey, { fr: string; en: string }> = {
   material: { fr: 'Matériaux', en: 'Material' },
@@ -29,13 +30,15 @@ const SOURCE: Record<TraceInput['source'], { fr: string; en: string }> = {
 
 interface Props {
   estimate: Estimate;
+  /** The item itself: when given, the summary and the chart carry its operations, packaging, prepress and shipping (the real price). */
+  item?: EstimateItem;
   material?: Material;
   settings: EstimatingSettings;
   canSeeCosts: boolean;
 }
 
 /** The complete "how we got this price" report: summary, step-by-step walkthrough, cost-vs-margin chart, assumptions. */
-export function PriceReport({ estimate, material, settings, canSeeCosts }: Props) {
+export function PriceReport({ estimate, item, material, settings, canSeeCosts }: Props) {
   const { t, lang, fmtNum } = useI18n();
   const toast = useToast();
   const en = lang === 'en';
@@ -43,9 +46,9 @@ export function PriceReport({ estimate, material, settings, canSeeCosts }: Props
   const currency = settings.currency || 'CAD';
   const [sel, setSel] = useState(0);
 
-  const prices = useMemo(
-    () => priceBreaks(estimate.spec, estimate.quantities, estimate.marginPct, material, settings),
-    [estimate, material, settings],
+  const prices: (QuantityPrice & { extras?: Extras })[] = useMemo(
+    () => (item ? itemPriceBreaks(item, material, settings, estimate.quantities) : priceBreaks(estimate.spec, estimate.quantities, estimate.marginPct, material, settings)),
+    [estimate, item, material, settings],
   );
 
   if (!prices.length) {
@@ -56,7 +59,7 @@ export function PriceReport({ estimate, material, settings, canSeeCosts }: Props
     );
   }
 
-  const current: QuantityPrice = prices[Math.min(sel, prices.length - 1)];
+  const current: QuantityPrice & { extras?: Extras } = prices[Math.min(sel, prices.length - 1)];
   const money = (n: number, digits = 2) =>
     n.toLocaleString(locale, { style: 'currency', currency, minimumFractionDigits: digits, maximumFractionDigits: digits });
   const num = (n: number) => (Number.isInteger(n) ? fmtNum(n, 0) : n.toLocaleString(locale, { maximumFractionDigits: 4 }));
@@ -74,31 +77,67 @@ export function PriceReport({ estimate, material, settings, canSeeCosts }: Props
   const provisionalSteps = canSeeCosts ? current.trace.filter((s) => s.provisional) : [];
   const uniqueProvisional = provisionalSteps.filter((s, i, a) => a.findIndex((x) => x.title === s.title) === i);
 
-  /* Waterfall: cost lines accumulate to the total cost, then the margin lifts it to the price. */
-  const waterfall = (() => {
-    type Bar = { label: string; start: number; end: number; kind: 'cost' | 'total' | 'margin' | 'price' };
-    const bars: Bar[] = [];
-    let cum = 0;
-    for (const l of current.lines) {
-      if (l.amount <= 0) continue;
-      const lbl = LINE_NAME[l.key];
-      bars.push({ label: pick(lbl.fr, lbl.en), start: cum, end: cum + l.amount, kind: 'cost' });
-      cum += l.amount;
-    }
-    bars.push({ label: pick('Coût', 'Cost'), start: 0, end: current.cost, kind: 'total' });
-    bars.push({ label: pick('Marge', 'Margin'), start: current.cost, end: current.price, kind: 'margin' });
-    bars.push({ label: pick('Prix', 'Price'), start: 0, end: current.price, kind: 'price' });
-    return bars;
-  })();
+  /* Cost to price: one column per cost line, then the total cost, the margin and the selling price. Every column stands on the same baseline. */
+  type Bar = { label: string; value: number; kind: 'cost' | 'total' | 'margin' | 'price' };
+  const bars: Bar[] = [];
+  for (const l of current.lines) {
+    if (l.amount <= 0) continue;
+    const lbl = LINE_NAME[l.key];
+    bars.push({ label: l.key === 'labor' ? pick('Main-d’œuvre', 'Labour') : pick(lbl.fr, lbl.en), value: l.amount, kind: 'cost' });
+  }
+  const ex = current.extras;
+  if (ex) {
+    const more: [number, string, string][] = [
+      [ex.prepress, 'Prépresse', 'Prepress'],
+      [ex.operations, 'Opérations', 'Operations'],
+      [ex.packaging, 'Emballages', 'Packaging'],
+      [ex.shipping, 'Transport et livraison', 'Transport & delivery'],
+    ];
+    for (const [v, fr, e] of more) if (v > 0) bars.push({ label: pick(fr, e), value: v, kind: 'cost' });
+  }
+  bars.push({ label: pick('Coût total', 'Total cost'), value: current.cost, kind: 'total' });
+  bars.push({ label: pick('Marge', 'Margin'), value: current.margin, kind: 'margin' });
+  bars.push({ label: pick('Prix de vente', 'Selling price'), value: current.price, kind: 'price' });
 
-  const W = 640;
-  const H = 260;
-  const PAD = 24;
-  const BASE = 200;
-  const bw = (W - PAD * 2) / waterfall.length;
-  const scale = current.price > 0 ? (BASE - 24) / current.price : 0;
-  const colorOf = (k: string) =>
-    k === 'cost' ? 'var(--info)' : k === 'total' ? 'var(--text-2)' : k === 'margin' ? 'var(--ok)' : 'var(--accent)';
+  const W = 780;
+  const H = 330;
+  const L = 58;
+  const R = 12;
+  const TOP = 40;
+  const BASE = 270;
+  const slot = (W - L - R) / bars.length;
+  const bw = Math.min(58, slot * 0.64);
+  const nice = (max: number) => {
+    const p = 10 ** Math.floor(Math.log10(Math.max(max, 1)));
+    const f = max / p;
+    return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p;
+  };
+  const top = nice(current.price);
+  const scale = top > 0 ? (BASE - TOP) / top : 0;
+  const ticks = [0, 0.25, 0.5, 0.75, 1].map((k) => k * top);
+  const whole = (n: number) => n.toLocaleString(locale, { style: 'currency', currency, minimumFractionDigits: 0, maximumFractionDigits: 0 });
+  const colorOf = (k: Bar['kind']) => (k === 'cost' ? 'var(--info)' : k === 'total' ? 'var(--text-2)' : k === 'margin' ? 'var(--ok)' : 'var(--accent)');
+  /** Label on two lines at the best break (after a space or a hyphen). */
+  const wrap = (label: string): string[] => {
+    if (label.length <= 10) return [label];
+    const parts = label.match(/[^ -]+[ -]?/g) ?? [label];
+    let best = [label];
+    let gap = Infinity;
+    for (let i = 1; i < parts.length; i++) {
+      const x = parts.slice(0, i).join('').trimEnd();
+      const y = parts.slice(i).join('').trim();
+      if (Math.abs(x.length - y.length) < gap) {
+        gap = Math.abs(x.length - y.length);
+        best = [x, y];
+      }
+    }
+    return best;
+  };
+  const firstSummary = bars.findIndex((b) => b.kind === 'total');
+  const barPath = (x: number, y: number, w: number, h: number) => {
+    const r = Math.min(5, w / 2, h);
+    return `M${x},${BASE} V${y + r} Q${x},${y} ${x + r},${y} H${x + w - r} Q${x + w},${y} ${x + w},${y + r} V${BASE} Z`;
+  };
 
   const toText = () => {
     const out: string[] = [];
@@ -212,21 +251,33 @@ export function PriceReport({ estimate, material, settings, canSeeCosts }: Props
             <h3 style={{ marginTop: 0 }}>
               {t(`Du coût au prix — ${num(current.quantity)} unités`, `From cost to price — ${num(current.quantity)} units`)}
             </h3>
-            <svg viewBox={`0 0 ${W} ${H}`} className="waterfall" role="img" aria-label={t('Cascade des coûts et de la marge', 'Cost and margin waterfall')}>
-              {waterfall.map((b, i) => {
-                const x = PAD + i * bw + bw * 0.15;
-                const w = bw * 0.7;
-                const top = BASE - b.end * scale;
-                const h = Math.max(1, (b.end - b.start) * scale);
+            <svg viewBox={`0 0 ${W} ${H}`} className="waterfall" role="img" aria-label={t('Du coût au prix de vente, ligne par ligne', 'From cost to selling price, line by line')}>
+              {ticks.map((v) => (
+                <g key={v}>
+                  <line x1={L} x2={W - R} y1={BASE - v * scale} y2={BASE - v * scale} className={v === 0 ? 'wf-axis' : 'wf-grid'} />
+                  <text x={L - 8} y={BASE - v * scale + 4} textAnchor="end" className="wf-tick">{v === 0 ? '0' : whole(v)}</text>
+                </g>
+              ))}
+              {firstSummary > 0 && <line x1={L + firstSummary * slot} x2={L + firstSummary * slot} y1={TOP - 14} y2={BASE + 46} className="wf-sep" />}
+              {bars.map((b, i) => {
+                const cx = L + i * slot + slot / 2;
+                const x = cx - bw / 2;
+                const h = Math.max(2, b.value * scale);
+                const y = BASE - h;
+                const pct = current.price > 0 ? Math.round((b.value / current.price) * 1000) / 10 : 0;
+                const lines = wrap(b.label);
                 return (
-                  <g key={`${b.label}-${i}`}>
-                    <rect x={x} y={top} width={w} height={h} rx={2} style={{ fill: colorOf(b.kind) }} />
-                    <text x={x + w / 2} y={top - 4} textAnchor="middle" className="wf-value">{money(b.end - b.start, 2)}</text>
-                    <text x={x + w / 2} y={BASE + 16} textAnchor="middle" className="wf-label">{b.label}</text>
+                  <g key={`${b.label}-${i}`} className={`wf-bar wf-${b.kind}`}>
+                    <title>{`${b.label} : ${money(b.value)} (${pct} %)`}</title>
+                    <path d={barPath(x, y, bw, h)} style={{ fill: colorOf(b.kind) }} />
+                    <text x={cx} y={y - 18} textAnchor="middle" className={b.kind === 'cost' ? 'wf-value' : 'wf-value wf-strong'}>{whole(b.value)}</text>
+                    <text x={cx} y={y - 5} textAnchor="middle" className="wf-pct">{pct} %</text>
+                    {lines.map((ln, k) => (
+                      <text key={k} x={cx} y={BASE + 18 + k * 13} textAnchor="middle" className={b.kind === 'cost' ? 'wf-label' : 'wf-label wf-strong'}>{ln}</text>
+                    ))}
                   </g>
                 );
               })}
-              <line x1={PAD} x2={W - PAD} y1={BASE} y2={BASE} className="wf-axis" />
             </svg>
           </div>
 
