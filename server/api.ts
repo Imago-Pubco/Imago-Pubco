@@ -131,6 +131,8 @@ const RULES: Record<string, Rule> = {
   // Development -> Registre Expéditions.
   'dev.shipRegister': { read: any('registre.access'), write: any('registre.edit') },
   'dev.shipRegisterSettings': { read: any('registre.access'), write: any('registre.edit') },
+  // Development -> Non-conformité.
+  'dev.nonconformities': { read: any('nc.access'), write: any('nc.edit') },
 
   'o365.tenants': { read: any('o365.access'), write: any('o365.tenants.manage') },
   // E-mail signatures: templates, assignment rules and settings (images go through the signature routes).
