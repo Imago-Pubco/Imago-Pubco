@@ -36,6 +36,8 @@ export interface BannerTheme {
   neon: string;
   /** The date line. */
   accent: string;
+  /** The photograph has things to see behind the greeting too: shade them, so the text stays easy to read. */
+  shade?: boolean;
   particles: readonly ParticleSpec[];
 }
 
@@ -44,69 +46,70 @@ export const BANNER_THEMES: readonly BannerTheme[] = [
     month: 1,
     scene: 'frost',
     name: { fr: 'Hiver', en: 'Winter' },
-    sky: ['#0b1a33', '#071021', '#02050c'],
-    glow: ['#3f74b8', '#16325c'],
-    metal: { hi: '#e4eef8', mid: '#8fa3b8', lo: '#34434f', light: '#eef6ff' },
-    neon: '#5db8ff',
+    sky: ['#061428', '#040d1c', '#020710'],
+    glow: ['#1c4a80', '#12305a'],
+    metal: { hi: '#8fa8c8', mid: '#50678a', lo: '#3c5274', light: '#e6f1ff' },
+    neon: '#4db4ff',
     accent: '#a9d6ff',
     particles: [
-      { kind: 'snow', count: 60, size: [1.5, 4], speed: [10, 24], alpha: [0.35, 0.9], colors: ['#ffffff', '#dcebff'] },
-      { kind: 'crystal', count: 9, size: [11, 20], speed: [7, 13], alpha: [0.3, 0.65], colors: ['#eaf4ff'] },
+      { kind: 'snow', count: 130, size: [2.4, 7.5], speed: [10, 24], alpha: [0.45, 0.95], colors: ['#ffffff', '#dcebff'] },
+      { kind: 'crystal', count: 10, size: [9, 15], speed: [8, 14], alpha: [0.45, 0.8], colors: ['#eaf4ff'] },
     ],
   },
   {
     month: 2,
     scene: 'silk',
     name: { fr: 'Saint-Valentin', en: 'Valentine’s Day' },
-    sky: ['#33060f', '#1c0309', '#080103'],
-    glow: ['#a02a3e', '#4a0b18'],
-    metal: { hi: '#ffd3c2', mid: '#b8745f', lo: '#472019', light: '#ffe3d6' },
-    neon: '#ff5a72',
-    accent: '#f5b8a8',
+    sky: ['#26040c', '#170207', '#0b0103'],
+    glow: ['#7a1830', '#4a0b1c'],
+    metal: { hi: '#e0748c', mid: '#a3304d', lo: '#6d1731', light: '#ffb3c2' },
+    neon: '#ff3f6c',
+    accent: '#ffa3b4',
     particles: [
-      { kind: 'dust', count: 34, size: [1.5, 3.6], speed: [4, 10], alpha: [0.35, 0.85], colors: ['#ff5b6e', '#ff8f8a', '#f7bda6'] },
+      { kind: 'petal', count: 18, size: [18, 48], speed: [11, 23], alpha: [0.75, 1], colors: ['#e0304c', '#f0506a', '#c92440'] },
+      { kind: 'dust', count: 22, size: [1.4, 3.4], speed: [3, 8], alpha: [0.35, 0.8], colors: ['#ff6d86', '#ffb0bd'] },
     ],
   },
   {
     month: 3,
     scene: 'sugar',
     name: { fr: 'Temps des sucres', en: 'Maple Syrup Season' },
-    sky: ['#232833', '#15110f', '#070403'],
-    glow: ['#c8701a', '#3b4a5f'],
-    metal: { hi: '#ffc878', mid: '#ad5a17', lo: '#421b07', light: '#ffe6b8' },
-    neon: '#ffa62e',
-    accent: '#f7bf72',
+    sky: ['#241c1c', '#191516', '#0d0b0c'],
+    glow: ['#4a3630', '#3a2a24'],
+    metal: { hi: '#e6cbb9', mid: '#b09484', lo: '#846757', light: '#ffe6d2' },
+    neon: '#ffa03a',
+    accent: '#ffc98c',
+    shade: true,
     particles: [
-      { kind: 'drop', count: 13, size: [6, 11], speed: [16, 34], alpha: [0.55, 0.95], colors: ['#f0901f', '#ffb84d'] },
-      { kind: 'snow', count: 16, size: [1.3, 2.8], speed: [7, 14], alpha: [0.3, 0.65], colors: ['#ffffff'] },
-      { kind: 'fog', count: 3, size: [220, 340], speed: [4, 8], alpha: [0.05, 0.09], colors: ['#ffdcae'] },
+      { kind: 'snow', count: 95, size: [2, 6], speed: [9, 21], alpha: [0.45, 0.95], colors: ['#ffffff', '#fff1e4'] },
     ],
   },
   {
     month: 4,
     scene: 'eggs',
     name: { fr: 'Pâques', en: 'Easter' },
-    sky: ['#2c2431', '#191420', '#09070c'],
-    glow: ['#b08a72', '#54435f'],
-    metal: { hi: '#fff0cf', mid: '#bd9d68', lo: '#4a381d', light: '#fff4dc' },
-    neon: '#ffd9a0',
-    accent: '#f2d8ae',
+    sky: ['#0a2a22', '#051a15', '#020c0a'],
+    glow: ['#1f5a48', '#123c30'],
+    metal: { hi: '#e6cfa2', mid: '#b0925f', lo: '#7c6238', light: '#fff0cc' },
+    neon: '#ffd27a',
+    accent: '#f0d59a',
     particles: [
-      { kind: 'petal', count: 12, size: [8, 14], speed: [9, 17], alpha: [0.45, 0.85], colors: ['#fbe4ea', '#f6d3c9', '#e6dcf3'] },
-      { kind: 'dust', count: 14, size: [1.3, 2.6], speed: [3, 7], alpha: [0.3, 0.7], colors: ['#ffe7bd'] },
+      { kind: 'petal', count: 13, size: [13, 30], speed: [9, 18], alpha: [0.7, 1], colors: ['#ffdfe2', '#f9cdd3', '#fff3f1'] },
+      { kind: 'dust', count: 26, size: [1.4, 3.6], speed: [2, 6], alpha: [0.35, 0.85], colors: ['#ffd98a', '#ffeabf'] },
     ],
   },
   {
     month: 5,
     scene: 'bloom',
     name: { fr: 'Floraison', en: 'Spring Bloom' },
-    sky: ['#371a2b', '#1e0e1a', '#0a0409'],
-    glow: ['#c0668a', '#4d2a44'],
-    metal: { hi: '#ffe3ea', mid: '#a98791', lo: '#3c2830', light: '#ffeaf1' },
-    neon: '#ff9cc0',
-    accent: '#f9bdd0',
+    sky: ['#1c161d', '#120e14', '#08060a'],
+    glow: ['#5a3a46', '#38262f'],
+    metal: { hi: '#cdc0c8', mid: '#8d7f8a', lo: '#584a54', light: '#ffd3c9' },
+    neon: '#ff8094',
+    accent: '#ffb9c6',
     particles: [
-      { kind: 'petal', count: 26, size: [11, 22], speed: [10, 20], alpha: [0.55, 1], colors: ['#f7b7cb', '#fbd9e2', '#e58fae'] },
+      { kind: 'petal', count: 16, size: [16, 42], speed: [10, 21], alpha: [0.75, 1], colors: ['#f7b3c8', '#f49dba', '#fbd0dc'] },
+      { kind: 'dust', count: 20, size: [1.4, 3.4], speed: [2, 6], alpha: [0.3, 0.75], colors: ['#ffb3a8', '#ffd0d6'] },
     ],
   },
   {
@@ -229,18 +232,21 @@ export const themeVars = (th: BannerTheme) =>
   }) as CSSProperties;
 
 /**
- * Photographic backgrounds: `backgrounds/01.webp` … `12.webp`, 2000 × 667 (3:1, like the banner then becomes), shown
- * whole. The butterfly is not in the picture: the live one is laid on the spot reserved for it (banner.css). A month without a file shows its drawn scene instead.
+ * Photographic backgrounds: `backgrounds/01.webp` … `12.webp`, 2700 × 667: the 2000 × 667 picture, and its dark left
+ * side continued by 700 for the text. The butterfly is not in the picture: the live one is laid on the spot reserved for it (banner.css). A month without a file shows its drawn scene instead.
  * `12-light-1.webp`…: the same picture's lights on a transparent ground, which slowly dim in and out over it.
  * Only addresses are listed here; the browser downloads just the picture being shown.
  */
 const PHOTOS = import.meta.glob<string>('./backgrounds/*.webp', { query: '?url', import: 'default', eager: true });
 export const photoOf = (month: number): string | undefined => PHOTOS[`./backgrounds/${String(month).padStart(2, '0')}.webp`];
-export const lightsOf = (month: number): string[] =>
+const partsOf = (month: number, part: string): string[] =>
   Object.keys(PHOTOS)
-    .filter((k) => k.startsWith(`./backgrounds/${String(month).padStart(2, '0')}-light-`))
+    .filter((k) => k.startsWith(`./backgrounds/${String(month).padStart(2, '0')}-${part}-`))
     .sort()
     .map((k) => PHOTOS[k]!);
+export const lightsOf = (month: number) => partsOf(month, 'light');
+/** `02-petal-1.webp`…: things cut out of the picture, which then fall in place of the drawn ones of that kind. */
+export const cutoutsOf = (month: number, kind: ParticleKind) => partsOf(month, kind);
 
 /** The month to show: the person's own choice if there is one, otherwise the current month. */
 export const bannerMonth = (chosen: number | undefined, now: Date): number =>

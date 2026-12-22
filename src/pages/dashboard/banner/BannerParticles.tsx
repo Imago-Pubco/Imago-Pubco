@@ -6,7 +6,7 @@
  * A few items are close to the lens: larger, dimmer and out of focus.
  */
 import { useEffect, useRef } from 'react';
-import type { BannerTheme, ParticleKind, ParticleSpec } from './themes';
+import { cutoutsOf, type BannerTheme, type ParticleKind, type ParticleSpec } from './themes';
 import { rand } from './random';
 
 const FRAME_MS = 1000 / 30;
@@ -140,6 +140,19 @@ function sprite(kind: ParticleKind, color: string, box: number): HTMLCanvasEleme
   return c;
 }
 
+/** A cut-out picture as a sprite: empty until it has loaded, then `ready` is called. */
+function photoSprite(src: string, box: number, ready: () => void): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = c.height = box;
+  const img = new Image();
+  img.onload = () => {
+    c.getContext('2d')!.drawImage(img, 0, 0, box, box);
+    ready();
+  };
+  img.src = src;
+  return c;
+}
+
 interface Item {
   kind: ParticleKind;
   img: HTMLCanvasElement;
@@ -156,18 +169,21 @@ interface Item {
   spin: number;
 }
 
-function itemsOf(specs: readonly ParticleSpec[], width: number): Item[] {
+function itemsOf(theme: BannerTheme, width: number, ready: () => void): Item[] {
+  const specs: readonly ParticleSpec[] = theme.particles;
   const density = Math.min(1.25, Math.max(0.4, width / 1200));
   return specs.flatMap((s, k) => {
-    const crisp = s.colors.map((c) => sprite(s.kind, c, BOX * 2));
-    const soft = s.colors.map((c) => sprite(s.kind, c, SOFT_BOX));
+    const cut = cutoutsOf(theme.month, s.kind);
+    const make = (box: number) => (cut.length ? cut.map((src) => photoSprite(src, box, ready)) : s.colors.map((c) => sprite(s.kind, c, box)));
+    const crisp = make(BOX * 2);
+    const soft = make(SOFT_BOX);
     const n = Math.max(1, Math.round(s.count * density));
     return Array.from({ length: n }, (_, i): Item => {
       const r = (j: number) => rand(i + k * 97 + s.kind.length * 13, j);
       const between = ([a, b]: readonly [number, number], j: number) => a + r(j) * (b - a);
       const near = s.kind !== 'fog' && s.kind !== 'crystal' && i % 8 === 3;
       const floats = s.kind === 'petal' || s.kind === 'leaf' || s.kind === 'maple';
-      const c = Math.floor(r(1) * s.colors.length);
+      const c = Math.floor(r(1) * crisp.length);
       return {
         kind: s.kind,
         img: (near ? soft : crisp)[c]!,
@@ -208,7 +224,7 @@ function draw(g: CanvasRenderingContext2D, items: Item[], w: number, h: number, 
       x += (y / h) * p.sway * 0.8;
     }
     /* Quieter behind the greeting, so the text stays easy to read. */
-    const quiet = p.kind === 'snow' ? 0.75 : 0.4;
+    const quiet = p.kind === 'snow' ? 0.75 : p.kind === 'petal' ? 0.6 : 0.4;
     alpha *= quiet + (1 - quiet) * Math.min(1, Math.max(0, (x / w - 0.32) / 0.25));
     if (alpha < 0.01) continue;
 
@@ -269,7 +285,7 @@ export function BannerParticles({ theme }: { theme: BannerTheme }) {
       h = nh;
       canvas.width = Math.round(w * dpr);
       canvas.height = Math.round(h * dpr);
-      items = itemsOf(theme.particles, w);
+      items = itemsOf(theme, w, () => raf || update());
       update();
     });
     const seen = new IntersectionObserver(([e]) => {

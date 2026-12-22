@@ -50,7 +50,7 @@ function Welcome() {
     }
   }, []);
   return (
-    <div className={`hero ${intro ? 'intro' : ''} ${photoOf(theme.month) ? 'photo' : ''}`} style={themeVars(theme)}>
+    <div className={`hero ${intro ? 'intro' : ''} ${photoOf(theme.month) ? 'photo' : ''} ${theme.shade ? 'shade' : ''}`} style={themeVars(theme)}>
       <AnimatePresence initial={false}>
         <motion.div key={theme.month} className="b-stage" aria-hidden="true" {...fade}>
           <BannerScene theme={theme} />
