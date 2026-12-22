@@ -58,6 +58,11 @@ import { getBranding, inspectSite, resetBranding, saveBranding } from './brandin
 import { sandboxPreviewRoute, sandboxRoutes } from './sandbox.ts';
 import { updateRoutes } from './updates.ts';
 import { mayOpenFile } from './fileAccess.ts';
+import { logRequestChange, registerActivityRoutes } from './activities.ts';
+import { registerTaskRuleRoutes } from './taskRules.ts';
+import { afterTask, changeTask, mayOpenTaskFile, registerTaskRoutes, TASKS } from './tasks.ts';
+import type { Task } from '../src/modules/tools/pm/schemas.ts';
+import type { SalesRequest } from '../src/modules/sales/types.ts';
 import { registerSalesRoutes, salesPublicRouter } from './sales.ts';
 import { registerQuoteCheckRoutes } from './quoteCheck.ts';
 import { DEALS, registerOpportunityRoutes } from './opportunities.ts';
@@ -182,7 +187,10 @@ const SERVER_OWNED: Record<string, string[]> = {
   'wo.orders': ['no', 'requestId', 'quoteId', 'estimateId', 'createdAt', 'accountId', 'accountLink', 'bcOrder'],
   'acc.pos': ['mailId', 'attIndex', 'fileId', 'direction', 'stage', 'match', 'bcOrderId', 'bcOrderNo', 'bcInvoiceId', 'bcInvoiceNo', 'approvedBy', 'approvedAt', 'overrideNote', 'automated', 'history', 'partyNo', 'createdAt'],
   'acc.invoices': ['approvedBy', 'approvedAt', 'overrideNote', 'bcInvoiceNo', 'postedAt'],
+  'pm.tasks': ['seriesId', 'followerIds', 'completedAt', 'completedBy', 'outcome', 'comments', 'attachments', 'history', 'auto', 'external'],
 };
+/** Tasks without a project belong to the people concerned: only server/tasks.ts serves them. */
+const privateTask = (c: string, doc: unknown) => c === TASKS && !(doc as { projectId?: unknown } | null)?.projectId;
 /** Ids the system uses for itself (the automation signs its actions as "system"). */
 const RESERVED_IDS = new Set(['system']);
 
@@ -458,13 +466,6 @@ export function apiRouter() {
   const me = (req: Request) => req.auth!;
   // From here on, AI calls made while handling a request are charged to the signed-in user (monthly quotas).
   r.use((req, _res, next) => runAsUser(me(req).user.id, next));
-  registerSalesRoutes(r, { wrap, me, forbid, baseUrl });
-  registerQuoteCheckRoutes(r, { wrap, me, forbid });
-  registerAccountRoutes(r, { wrap, me, forbid, audit });
-  registerOpportunityRoutes(r, { wrap, me, forbid, audit });
-  registerAiUsageRoutes(r, { wrap, me, forbid, audit });
-  registerAssistantRoutes(r, { wrap, me, forbid, audit });
-
 
   /* ---------- "view as": an administrator sees the portal exactly as another user does (read-only) ---------- */
 
@@ -488,6 +489,14 @@ export function apiRouter() {
     next();
   });
 
+  // After the rule above: these change records too.
+  registerSalesRoutes(r, { wrap, me, forbid, baseUrl });
+  registerQuoteCheckRoutes(r, { wrap, me, forbid });
+  registerAccountRoutes(r, { wrap, me, forbid, audit });
+  registerOpportunityRoutes(r, { wrap, me, forbid, audit });
+  registerAiUsageRoutes(r, { wrap, me, forbid, audit });
+  registerAssistantRoutes(r, { wrap, me, forbid, audit });
+
   // Automatic audit trail: every state-changing request by a signed-in user is logged
   // (successes as api.<METHOD>, refused attempts as api.denied). Bodies are never stored.
   r.use((req, res, next) => {
@@ -502,6 +511,10 @@ export function apiRouter() {
     });
     next();
   });
+
+  registerActivityRoutes(r, { wrap, me, forbid });
+  registerTaskRuleRoutes(r, { wrap, me, forbid, audit });
+  registerTaskRoutes(r, { wrap, me, forbid, reads: (a, c) => !!RULES[c]?.read(a) });
 
   /* Sandbox (user menu): requests, the agent, preview, submit, review — server/sandbox.ts. */
   sandboxRoutes(r, { me, audit, wrap, forbid, broadcast });
@@ -1253,6 +1266,7 @@ export function apiRouter() {
     );
     const byName = new Map(readable.map((s) => [s.collection, s]));
     const hits = rows.rows
+      .filter((row) => !privateTask(row.collection as string, row.data))
       .map((row) => scoreRecord(byName.get(row.collection as string)!, row.data as Record<string, unknown>, words))
       .filter((h): h is NonNullable<typeof h> => !!h);
     hits.push(...(await searchBcCustomers(a, words)));
@@ -1377,7 +1391,7 @@ export function apiRouter() {
 
   r.get('/files/:id', wrap(async (req, res) => {
     const a = me(req);
-    if (!(await mayOpenFile(String(req.params.id), a.user.id, (c) => !!RULES[c]?.read(a)))) return forbid(res);
+    if (!(await mayOpenFile(String(req.params.id), a.user.id, (c) => !!RULES[c]?.read(a))) && !(await mayOpenTaskFile(String(req.params.id), a))) return forbid(res);
     const f = await db.getFile(String(req.params.id));
     if (!f) return res.status(404).end();
     res.setHeader('Content-Type', f.contentType);
@@ -1542,7 +1556,8 @@ export function apiRouter() {
     if (!rl) return;
     if (!rl.read(me(req))) return forbid(res);
     const rows = await db.listDocs(String(req.params.c));
-    const visible = scopeOf(me(req)) ? rows.filter((d) => sigVisible(me(req), String(req.params.c), d)) : rows;
+    const c = String(req.params.c);
+    const visible = scopeOf(me(req)) || c === TASKS ? rows.filter((d) => sigVisible(me(req), c, d) && !privateTask(c, d)) : rows;
     res.json(visible.map((d) => redact(String(req.params.c), d, me(req))));
   }));
 
@@ -1551,7 +1566,7 @@ export function apiRouter() {
     if (!rl) return;
     if (!rl.read(me(req))) return forbid(res);
     const doc = await db.getDoc(String(req.params.c), String(req.params.id));
-    if (!doc) return res.status(404).json({ error: 'not_found' });
+    if (!doc || privateTask(String(req.params.c), doc)) return res.status(404).json({ error: 'not_found' });
     if (!sigVisible(me(req), String(req.params.c), doc)) return forbid(res);
     res.json(redact(String(req.params.c), doc, me(req)));
   }));
@@ -1584,6 +1599,7 @@ export function apiRouter() {
       if (conflict.code === '23505') return res.status(409).json({ error: conflict.constraint === db.BC_NUMBER_INDEX ? numberTaken() : 'duplicate id' });
       throw e;
     }
+    if (String(req.params.c) === TASKS) await afterTask(undefined, doc as unknown as Task, me(req).user.id);
     broadcast(String(req.params.c));
     res.status(201).json(redact(String(req.params.c), doc, me(req)));
   }));
@@ -1603,9 +1619,14 @@ export function apiRouter() {
     let toApply = patch;
     if (String(req.params.c) in TOOLS_SCHEMAS || String(req.params.c) in RH_SCHEMAS || isPmCollection(String(req.params.c)) || isAlignCollection(String(req.params.c))) {
       const existing = await db.getDoc<Record<string, unknown> & db.Doc>(String(req.params.c), String(req.params.id));
-      if (!existing) return res.status(404).json({ error: 'not_found' });
+      if (!existing || privateTask(String(req.params.c), existing)) return res.status(404).json({ error: 'not_found' });
       const guarded = await guardAny(String(req.params.c), patch, me(req), existing);
       if ('status' in guarded) return res.status(guarded.status).json({ error: guarded.error });
+      if (String(req.params.c) === TASKS) {
+        // Same trace, notifications and recurrence as everywhere else a task is changed.
+        const saved = await changeTask(existing as unknown as Task, guarded.doc as Partial<Task>, me(req).user.id);
+        return saved ? res.json(saved) : res.status(404).json({ error: 'not_found' });
+      }
       toApply = guarded.doc;
     }
     if (String(req.params.c) === ACCOUNTS) {
@@ -1619,8 +1640,10 @@ export function apiRouter() {
       const existing = await db.getDoc<db.Doc & { clientId?: string; accountLink?: unknown }>('est.estimates', String(req.params.id));
       if (existing?.accountLink && (existing.clientId ?? null) !== (patch.clientId ?? null)) toApply = { ...patch, accountLink: null };
     }
+    const requestBefore = String(req.params.c) === 'sales.requests' ? await db.getDoc<SalesRequest>('sales.requests', String(req.params.id)) : undefined;
     const doc = await db.updateDoc(String(req.params.c), String(req.params.id), toApply);
     if (!doc) return res.status(404).json({ error: 'not_found' });
+    if (requestBefore) logRequestChange(requestBefore, doc as unknown as SalesRequest, me(req).user.id);
     broadcast(String(req.params.c));
     res.json(redact(String(req.params.c), doc, me(req)));
   }));
@@ -1677,7 +1700,7 @@ export function apiRouter() {
     // Align data is validated document by document; its bulk path is the KPI import (/align/import-kpi).
     if (isAlignCollection(String(req.params.c))) return forbid(res);
     // Accounts and quotes already sent to customers are never replaced as a whole, not even by an administrator.
-    if ([ACCOUNTS, 'sales.quotes'].includes(String(req.params.c))) return forbid(res);
+    if ([ACCOUNTS, 'sales.quotes', TASKS].includes(String(req.params.c))) return forbid(res);
     await db.replaceAll(String(req.params.c), req.body as db.Doc[]);
     broadcast(String(req.params.c));
     res.status(204).end();

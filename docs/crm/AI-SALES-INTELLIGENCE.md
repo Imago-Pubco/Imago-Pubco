@@ -50,7 +50,7 @@ Mockups, in French and English, with fictitious data: [mockups/ai-sales-intellig
 | Costs of a quote | Copied when it is sent | Only since Phase 2 | Estimated margin |
 | Actual costs | Not available: production files have no actual hours or material | Phase 8 | Nothing yet |
 | HubSpot copy | 1,011 contacts, 641 contacted at least once | Only the current state, replaced at each import. No deals, e-mails or calls | Prospects, dormant contacts |
-| E-mails, calls, meetings | **Not recorded in IMAGO** | Phase 3 | Summaries, engagement |
+| E-mails, calls, meetings | Typed by hand since Phase 4; nothing read from Outlook | Phase 3 | Summaries, engagement |
 | Past forecasts | None | Starts with the weekly copy, section 5 | Forecast accuracy |
 
 **Production was not opened**, so real volumes are unknown. A script counts them. It reads only, and prints no name or amount. On the production server:
@@ -214,7 +214,7 @@ Added to Phase 2, tested, not deployed. They were chosen because they cannot be 
 
 **What changes once deployed:** the server makes the weekly copy by itself, inside IMAGO's database, and records the cost of AI features already in use. Nothing new appears on screen.
 
-Still to add, without any rebuild: `crm.rules`, `crm.activities`, `sales.reps.userId`, owner and industry on accounts, choosing the contact on screen, and tasks without a project (Phase 4).
+Added in Phase 4: the rules (kept as `tasks.rules`), `crm.activities`, and tasks without a project. Still to add, without any rebuild: `sales.reps.userId`, owner and industry on accounts, choosing the contact on screen.
 
 ## 6. Management indicators
 
@@ -252,7 +252,7 @@ CRM work continues. Each step has an on/off switch and starts with a pilot group
 |---|---|---|---|---|
 | **A0. Foundation** | Audit, data links, mockups | Phase 2 | S | **Tested**, not deployed |
 | CRM 3 and 4 | Activities, Outlook button, tasks, My day | | L + M | See CRM-AUDIT.md |
-| **A1. Rules without AI** | Engine, `crm.rules`, 7 rules (all except low margin), My day, conversion to task or opportunity | Phases 1 and 2 deployed, Phase 4 | L | The pilot decides on 70% of what it receives |
+| **A1. Rules without AI** (engine, 6 rules, My day and conversion to task **tested**; the rest planned) | Engine, `crm.rules`, 7 rules (all except low margin), My day, conversion to task or opportunity | Phases 1 and 2 deployed, Phase 4 | L | The pilot decides on 70% of what it receives |
 | **A2. Words** | Explanations, meeting preparation, e-mail drafts, assistant tools, cost by use | A1, supplier agreement | M | 80% of texts judged usable without important correction |
 | **A3. Focus and management** | Score, low margin rule, summaries and actions, forecast accuracy, alerts | A2, Phase 3, 3 months of copies | L | The monthly forecast review is done in IMAGO |
 | **A4. Identify and expand** | Customer profile, prospects, cross-selling | Product families checked | L | Prospects retained by Sales are followed in the pipeline |

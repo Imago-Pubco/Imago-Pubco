@@ -75,10 +75,23 @@ export const ProjectSchema = z.strictObject({
   ...stamps,
 });
 
-/** A task (work item and service): time is booked on it. rate = billing rate per hour, 0 = non-billable. */
+/** How often a task comes back. The next one is created when this one is completed. */
+export const RecurrenceSchema = z.strictObject({
+  unit: z.enum(['day', 'weekday', 'week', 'month', 'year']),
+  every: z.number().int().min(1).max(52),
+  /** Last possible due date ('' = no end). */
+  until: optDate,
+  /** Date the series is counted from: postponing one occurrence does not move the others. Set by the server. */
+  anchor: optDate.optional(),
+});
+
+/**
+ * A task, the only one in Imago (src/modules/tasks): with a project it is also a service on which time is booked
+ * (rate = billing rate per hour, 0 = non-billable); without one it is seen only by the people concerned (server/tasks.ts).
+ */
 export const PmTaskSchema = z.strictObject({
   id,
-  projectId: id,
+  projectId: ref,
   name: z.string().min(1).max(200),
   description: txt(4000),
   assigneeIds: z.array(id).max(50).refine(unique, 'duplicates'),
@@ -93,6 +106,13 @@ export const PmTaskSchema = z.strictObject({
   /** CRM: the account (est.clients) and the opportunity (sales.requests) it is about. */
   accountId: ref.optional(),
   requestId: ref.optional(),
+  contactId: ref.optional(),
+  quoteId: ref.optional(),
+  estimateId: ref.optional(),
+  workOrderId: ref.optional(),
+  /** Exact moments (UTC) when the people assigned are reminded. */
+  reminders: z.array(z.iso.datetime()).max(5).optional(),
+  recurrence: RecurrenceSchema.nullable().optional(),
   /** The recommendation it came from: written by the server only. */
   recommendationId: id.optional(),
   order: z.number().int().min(0).max(100000),
@@ -164,6 +184,28 @@ export const TimeOffSchema = z.strictObject({
   ...stamps,
 });
 
+export interface TaskEvent { at: string; by: string; kind: 'created' | 'edited' | 'assigned' | 'due' | 'priority' | 'status' | 'completed' | 'reopened' | 'cancelled' | 'obsolete'; from?: string; to?: string; note?: string }
+export interface TaskComment { id: string; at: string; by: string; text: string }
+export interface TaskFile { id: string; name: string; type: string; at: string; by: string }
+/** Never accepted from the browser: the schema above refuses them. */
+export interface TaskServerFields {
+  /** Every occurrence of a recurring task. */
+  seriesId?: string;
+  /** People who handed the task to somebody else: they go on seeing it. */
+  followerIds?: string[];
+  completedAt?: string | null;
+  completedBy?: string | null;
+  /** Why it is closed: done by a person, no longer needed (closed by its rule), or cancelled. */
+  outcome?: 'done' | 'obsolete' | 'cancelled' | null;
+  comments?: TaskComment[];
+  attachments?: TaskFile[];
+  history?: TaskEvent[];
+  /** Created by a follow-up rule (src/modules/tasks/rules.ts). One open task per key, unique index in server/db.ts. */
+  auto?: { key: string; rule: string; version: number; title: { fr: string; en: string }; since: string };
+  /** The same task in Outlook, Planner or Teams. Reserved: nothing writes it yet. */
+  external?: { provider: 'outlook' | 'planner' | 'teams'; id: string; syncedAt: string }[];
+}
+
 export const PM_SCHEMAS = {
   'pm.clients': ClientSchema,
   'pm.projects': ProjectSchema,
@@ -177,10 +219,15 @@ export const PM_SCHEMAS = {
 
 export type Client = z.infer<typeof ClientSchema>;
 export type Project = z.infer<typeof ProjectSchema>;
-export type PmTask = z.infer<typeof PmTaskSchema>;
 export type TimeEntry = z.infer<typeof TimeEntrySchema>;
 export type Expense = z.infer<typeof ExpenseSchema>;
 export type Staff = z.infer<typeof StaffSchema>;
+/** A task as stored: what a person writes, plus what only the server writes. */
+export interface Task extends z.infer<typeof PmTaskSchema>, TaskServerFields {}
+/** A task of a project, the only kind the project screens receive. */
+export type PmTask = Task & { projectId: string };
+export type TaskPriorityKey = (typeof TASK_PRIORITY)[number];
+export type Recurrence = z.infer<typeof RecurrenceSchema>;
 export type Rate = z.infer<typeof RateSchema>;
 export type TimeOff = z.infer<typeof TimeOffSchema>;
 export type ProjectStatus = (typeof PROJECT_STATUS)[number];

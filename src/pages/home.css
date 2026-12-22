@@ -147,7 +147,7 @@
 }
 @media (max-width: 900px) {
   .widgets {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .widget.w2 {
     grid-column: span 1;

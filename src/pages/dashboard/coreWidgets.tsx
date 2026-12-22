@@ -4,12 +4,14 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Link } from 'react-router-dom';
 import { ArrowUpRight, History } from 'lucide-react';
 import { useAuth } from '@/auth/AuthContext';
-import { useCollection } from '@/data/db';
+import { API_MODE, useCollection } from '@/data/db';
 import { audit } from '@/data/stores';
 import { useI18n } from '@/i18n';
 import { menuModules, pinnedBottomModules, resolveSections, useMenuLayout } from '@/layout/menuLayout';
 import type { WidgetDef } from '@/modules/types';
 import { canAccessModule } from '@/modules/registry';
+import { MyDayWidget } from '@/modules/tasks/MyDay';
+import { MY_DAY } from './myDay';
 import { HeroAtmosphere, HeroButterfly } from './HeroButterfly';
 import { BannerScene } from './banner/BannerScene';
 import { BannerParticles } from './banner/BannerParticles';
@@ -159,6 +161,7 @@ function Notes() {
 
 export const coreWidgets: WidgetDef[] = [
   { id: 'core.welcome', title: { fr: 'Bienvenue', en: 'Welcome' }, permission: '', size: 2, component: Welcome },
+  ...(API_MODE ? [{ id: MY_DAY, title: { fr: 'Ma journée', en: 'My day' }, permission: '', size: 2 as const, component: MyDayWidget }] : []),
   { id: 'core.modules', title: { fr: 'Mes modules', en: 'My modules' }, permission: '', size: 2, component: ModuleShortcuts },
   { id: 'core.activity', title: { fr: 'Mon activité', en: 'My activity' }, permission: '', size: 1, component: MyActivity },
   { id: 'core.notes', title: { fr: 'Notes', en: 'Notes' }, permission: '', size: 1, component: Notes },

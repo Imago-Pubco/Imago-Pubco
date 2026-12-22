@@ -9,6 +9,7 @@ import type { AccountOverview } from '../accounts';
 import { accountOverview } from '../accountStore';
 import { salesRequests } from '../stores';
 import { QUOTE_STATUS } from '../types';
+import { ActivityPanel } from './ActivityPanel';
 import { SalesStageBadge } from './Circuit';
 
 /** What Imago holds for an account. Read again when an account or a request changes. */
@@ -84,6 +85,7 @@ export function AccountPanels({ accountId }: { accountId: string }) {
         <List title={t('Dossiers de production', 'Production files')} empty={t('Aucun dossier de production.', 'No production file.')} heads={[no, project, status, t('Total', 'Total'), t('Livraison', 'Delivery')]}
           rows={data.workOrders.map((w) => ({ key: w.id, to: `/workorders/dossier/${encodeURIComponent(w.id)}`, cells: [<span className="mono">{w.no}</span>, w.project || '—', <WoStatusBadge status={w.status} />, w.total ? fmtMoney(w.total) : '—', w.dueDate ? fmtDate(w.dueDate) : '—'] }))} />
       )}
+      <ActivityPanel accountId={accountId} />
     </>
   );
 }

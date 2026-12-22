@@ -1104,3 +1104,7 @@
 .op-bar { display: block; height: 14px; min-width: 2px; border-radius: 0 4px 4px 0; background: var(--sl); }
 .op-total td { font-weight: 700; }
 @media (max-width: 700px) { .op-board { grid-template-columns: repeat(6, 82vw); } .op-barcell { width: 25%; } }
+.ac-new { display: grid; grid-template-columns: 140px minmax(0, 1fr) auto; gap: 8px; margin: 12px 0; }
+.ac-list { list-style: none; margin: 8px 0; padding: 0; }
+.ac-list li { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 12px; padding: 7px 0; border-top: 1px solid var(--border); font-size: 14px; overflow-wrap: anywhere; }
+@media (max-width: 700px) { .ac-new, .ac-list li { grid-template-columns: minmax(0, 1fr); gap: 4px; } }

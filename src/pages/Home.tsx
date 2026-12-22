@@ -10,6 +10,7 @@ import type { DashboardItem } from '@/data/types';
 import type { ModuleDef, WidgetDef } from '@/modules/types';
 import { coreWidgets } from './dashboard/coreWidgets';
 import { saveDefaultLayout, useDefaultLayout } from './dashboard/layout';
+import { MY_DAY, withMyDay } from './dashboard/myDay';
 import { BannerPicker } from './dashboard/banner/BannerPicker';
 import './home.css';
 
@@ -35,10 +36,10 @@ export function Home() {
   }, [can]);
 
   const personal = user?.prefs?.dashboard;
-  const layout: DashboardItem[] = (personal ?? defaultLayout).filter((i) => catalog.has(i.id));
+  const layout: DashboardItem[] = withMyDay(personal ?? defaultLayout, user?.prefs?.myDayHidden).filter((i) => catalog.has(i.id));
   const hidden = [...catalog.values()].filter((w) => !layout.some((i) => i.id === w.id));
 
-  const save = (next: DashboardItem[]) => updatePrefs({ dashboard: next });
+  const save = (next: DashboardItem[]) => updatePrefs({ dashboard: next, myDayHidden: !next.some((i) => i.id === MY_DAY) });
   const setSize = (id: string, size: 1 | 2) => save(layout.map((i) => (i.id === id ? { ...i, size } : i)));
   const onDrop = (targetId: string) => {
     if (!dragId || dragId === targetId) return;
@@ -50,7 +51,7 @@ export function Home() {
   };
 
   const resetToDefault = async () => {
-    await updatePrefs({ dashboard: undefined });
+    await updatePrefs({ dashboard: undefined, myDayHidden: undefined });
     toast(t('Disposition par défaut rétablie', 'Default layout restored'));
   };
   const publishDefault = async () => {

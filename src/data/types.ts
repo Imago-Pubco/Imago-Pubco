@@ -7,6 +7,8 @@ export interface UserPrefs {
   sidebarCollapsed?: boolean;
   /** Personal dashboard layout. Absent = use the organisation default. */
   dashboard?: DashboardItem[];
+  /** "Ma journée" is added to layouts saved before it existed, unless the person hid it. */
+  myDayHidden?: boolean;
   /** Dashboard banner: the month (1–12) this person chose; absent = automatic, the current month. */
   bannerMonth?: number;
   /** Personal order of sidebar modules (module ids). */

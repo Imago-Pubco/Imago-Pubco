@@ -1,0 +1,209 @@
+/* Tasks and My day. Colours, radii and fonts come from src/styles/tokens.css. */
+.tk-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* ---------- one task ---------- */
+.tk-list { list-style: none; margin: 0; padding: 0; background: var(--bg-elev); border: 1px solid var(--border); border-radius: var(--radius); }
+.tk-line { display: flex; align-items: center; gap: 12px; padding: 9px 12px; border-bottom: 1px solid var(--border); position: relative; }
+.tk-line:last-child { border-bottom: 0; }
+.tk-line[draggable='true'] { cursor: grab; }
+.tk-line.dragging, .tk-card.dragging { opacity: 0.4; }
+.tk-line.over { box-shadow: inset 0 2px 0 var(--accent); }
+.tk-main { flex: 1; min-width: 0; }
+.tk-title { display: block; max-width: 100%; border: 0; background: none; padding: 0; font: inherit; font-size: 14px; font-weight: 500; color: var(--text); text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.tk-title:hover { text-decoration: underline; text-underline-offset: 3px; }
+.done > .tk-main .tk-title, .tk-card.done .tk-title { color: var(--text-3); text-decoration: line-through; }
+.tk-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 10px; font-size: 12.5px; color: var(--text-2); }
+.tk-sub:empty { display: none; }
+.tk-link { color: var(--text-2); text-decoration: none; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+a.tk-link:hover { color: var(--text); text-decoration: underline; }
+.tk-link.off { color: var(--text-3); }
+.tk-meta { display: inline-flex; align-items: center; gap: 4px; color: var(--text-3); }
+.tk-prio { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; color: var(--warn); }
+.tk-prio.urgent { color: var(--err); }
+.tk-due { font-size: 13px; white-space: nowrap; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.tk-due.overdue { color: var(--err); font-weight: 600; }
+.tk-due.today { color: var(--text); font-weight: 600; }
+.tk-check { flex: none; width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--border-strong); background: none; color: transparent; display: grid; place-items: center; cursor: pointer; padding: 0; position: relative; transition: border-color 0.15s, background 0.15s; }
+.tk-check::after { content: ''; position: absolute; inset: -9px; }
+.tk-check:hover:enabled { border-color: var(--ok); color: var(--ok); }
+.tk-check.on { background: var(--ok); border-color: var(--ok); color: var(--bg-elev); }
+.tk-check:disabled { cursor: default; opacity: 0.6; }
+.tk-actions { display: inline-flex; gap: 2px; }
+.tk-people { display: inline-flex; align-items: center; }
+.tk-people .avatar + .avatar { margin-left: -7px; box-shadow: 0 0 0 2px var(--bg-elev); }
+.tk-actions .btn { color: var(--text-3); }
+.tk-actions .btn:hover, .tk-actions .btn[aria-expanded='true'] { color: var(--text); }
+
+/* ---------- small windows ---------- */
+.tk-pop { position: fixed; z-index: 1200; width: 270px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow: auto; padding: 8px; box-shadow: var(--shadow-lg); }
+.tk-pop.wide { width: 380px; }
+.tk-pop-title { font-size: 13px; font-weight: 600; padding: 4px 8px 6px; }
+.tk-pop .select + .input { margin-top: 6px; }
+.tk-pop-list { max-height: 260px; overflow: auto; margin-top: 6px; }
+.tk-pop-list.tall { max-height: min(60vh, 460px); }
+.tk-pop-list > p { padding: 8px; margin: 0; }
+.tk-pop-item { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px; border: 0; border-radius: var(--radius-sm); background: none; font: inherit; font-size: 14px; color: var(--text); text-align: left; cursor: pointer; }
+.tk-pop-item > :last-child:not(:first-child) { margin-left: auto; text-align: right; }
+.tk-pop-item:hover, .tk-notice:hover { background: var(--surface-hover); }
+.tk-pop-date { display: grid; gap: 4px; padding: 8px; }
+.tk-pop-head { display: flex; align-items: center; gap: 4px; padding: 2px 4px 6px 8px; min-height: 34px; }
+.tk-notice { display: grid; gap: 2px; width: 100%; padding: 9px 10px 9px 20px; border: 0; border-radius: var(--radius-sm); background: none; font: inherit; font-size: 13.5px; color: var(--text-2); text-align: left; cursor: pointer; position: relative; }
+.tk-notice.new { color: var(--text); }
+.tk-notice.new::before { content: ''; position: absolute; left: 7px; top: 15px; width: 6px; height: 6px; border-radius: 50%; background: var(--red); }
+.tk-prefs { display: grid; gap: 10px; padding: 6px 8px; font-size: 14px; }
+.tk-prefs p { margin: 0; }
+.tk-bell { position: relative; }
+.tk-dot { position: absolute; top: 1px; right: 0; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: #c02b0a; color: #fff; font-size: 10.5px; font-weight: 700; line-height: 16px; text-align: center; }
+
+/* ---------- dialog ---------- */
+.tk-dialog { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 24px; }
+.tk-form fieldset { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; gap: 14px; justify-items: stretch; }
+.tk-form fieldset > .btn { justify-self: start; }
+.tk-form .field { min-width: 0; }
+.tk-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; align-items: start; }
+.tk-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.tk-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 3px 10px; border-radius: var(--radius-sm); background: var(--bg-sunken); border: 1px solid var(--border); font-size: 13.5px; max-width: 100%; overflow-wrap: anywhere; }
+.tk-chip > .faint { flex: none; }
+.tk-chip button { border: 0; background: none; color: var(--text-3); cursor: pointer; padding: 6px; margin: -4px -8px -4px -2px; display: grid; }
+.tk-chip button:hover { color: var(--text); }
+.tk-day { border: 0; background: none; padding: 3px 0; margin-right: 8px; font: inherit; font-size: 13px; color: var(--text-2); cursor: pointer; text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px; }
+.tk-day.on { color: var(--text); font-weight: 600; text-decoration-color: currentColor; }
+.tk-closed { margin: 0 0 14px; padding: 9px 12px; border-radius: var(--radius-sm); background: var(--ok-bg); font-size: 14px; }
+.tk-warn { color: var(--warn); }
+.tk-side { display: grid; gap: 20px; align-content: start; min-width: 0; }
+.tk-side h4 { margin: 0 0 8px; font-size: 14px; }
+.tk-comment { margin-bottom: 10px; }
+.tk-comment p { margin: 2px 0 0; font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.tk-say { display: flex; gap: 6px; align-items: end; }
+.tk-say .textarea { flex: 1; min-height: 0; }
+.tk-file { display: flex; align-items: center; gap: 6px; font-size: 14px; padding: 4px 0; color: var(--text); overflow-wrap: anywhere; }
+.tk-history { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: 13.5px; }
+.tk-history li { display: grid; }
+
+/* ---------- my day ---------- */
+.md-strip { display: grid; grid-template-columns: repeat(5, 1fr); border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-elev); overflow: hidden; margin-bottom: 14px; }
+.md-count { border: 0; border-right: 1px solid var(--border); background: none; padding: 11px 14px 10px; text-align: left; font: inherit; color: var(--text-2); cursor: pointer; display: grid; gap: 1px; position: relative; }
+.md-count:last-child { border-right: 0; }
+.md-count b { font-size: 23px; line-height: 1.15; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+.md-count span { font-size: 13px; }
+.md-count.zero b { color: var(--text-3); }
+.md-count.overdue:not(.zero) b { color: var(--err); }
+.md-count:hover { background: var(--surface-hover); }
+.md-count[aria-pressed='true'] { box-shadow: inset 0 -2px 0 var(--accent); color: var(--text); }
+.md-cols { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); gap: 24px; align-items: start; }
+.md-empty, .md-wait { padding: 26px 16px; text-align: center; color: var(--text-2); background: var(--bg-elev); border: 1px solid var(--border); border-radius: var(--radius); font-size: 14px; }
+.md-foot { margin-top: 10px; gap: 8px; }
+.md-more { display: inline-flex; align-items: center; gap: 5px; font-size: 13.5px; color: var(--text-2); }
+.md-done { margin-top: 14px; }
+.md-done summary { display: flex; align-items: center; gap: 7px; cursor: pointer; font-size: 13.5px; font-weight: 600; color: var(--text-2); padding: 6px 0; list-style: none; }
+.md-done summary::-webkit-details-marker { display: none; }
+.md-rail { display: grid; gap: 18px; }
+.md-section h3 { display: flex; align-items: center; gap: 7px; margin: 0 0 7px; font-size: 14px; font-weight: 600; }
+.md-section h3 svg { color: var(--text-3); }
+.md-section p { margin: 0; }
+.md-n { font-weight: 500; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.md-plain { list-style: none; margin: 0; padding: 0; font-size: 14px; }
+.md-plain li { display: flex; align-items: center; gap: 10px; border-top: 1px solid var(--border); min-height: 36px; }
+.md-plain li:first-child { border-top: 0; }
+.md-plain a, .md-plain button { color: var(--text); text-decoration: none; }
+.md-plain a:hover, .md-plain button:hover .md-ap { text-decoration: underline; text-underline-offset: 3px; }
+.md-plain li > a:only-child, .md-plain button { flex: 1; min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 2px 8px; padding: 7px 0; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
+.md-plain button { flex-wrap: nowrap; }
+.md-ap { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.md-time { font-variant-numeric: tabular-nums; color: var(--text-2); }
+.md-plain .past { color: var(--text-3); }
+.md-plain .past a { color: var(--text-3); }
+.md-plain .next a:not(.md-join) { font-weight: 600; }
+.md-plain .md-join { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; font-size: 13px; }
+.md-reco { display: grid; gap: 6px; font-size: 14px; padding: 9px 0; border-top: 1px solid var(--border); }
+.md-section .md-reco:first-of-type { border-top: 0; padding-top: 0; }
+.md-reco a { color: var(--text); }
+@media (max-width: 1080px) { .md-cols, .tk-dialog { grid-template-columns: minmax(0, 1fr); } }
+
+/* ---------- task pages ---------- */
+.tk-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; align-items: center; }
+.tk-bar .seg { margin: 0; }
+.tk-bar .seg button { display: inline-flex; align-items: center; gap: 6px; }
+.tk-filter { width: auto; max-width: 210px; }
+.tk-filter.on { border-color: var(--accent); }
+.tk-search { position: relative; flex: 0 1 220px; }
+.tk-search svg { position: absolute; left: 11px; top: 50%; translate: 0 -50%; color: var(--text-3); }
+.tk-search .input { padding-left: 32px; }
+.tk-group { margin-top: 20px; }
+.tk-group h2, .tk-block h2, .tk-col h2, .tk-cal-head h2 { font-size: 16px; font-weight: 600; margin: 0 0 8px; }
+.tk-group h2.overdue { color: var(--err); }
+.tk-block { margin-top: 26px; }
+.tk-board { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(250px, 1fr); gap: 14px; overflow-x: auto; padding-bottom: 8px; align-items: start; }
+.tk-col { background: var(--bg-sunken); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 10px; min-height: 220px; }
+.tk-col.over, .tk-cal-day.over { outline: 2px solid var(--accent); outline-offset: -2px; }
+.tk-col h2 { font-size: 14px; padding: 0 4px; }
+.tk-card { display: grid; gap: 8px; background: var(--bg-elev); border: 1px solid var(--border); border-radius: var(--radius); padding: 11px; margin-bottom: 8px; }
+.tk-card[draggable='true'] { cursor: grab; }
+.tk-card-top { display: flex; gap: 10px; align-items: flex-start; }
+.tk-card-top .tk-title { padding-top: 1px; }
+.tk-card .row { min-height: 30px; gap: 8px; }
+.tk-cal-head { gap: 8px; margin-bottom: 10px; }
+.tk-cal-head h2 { margin: 0; min-width: 160px; text-align: center; }
+.tk-cal-head h2::first-letter { text-transform: uppercase; }
+.tk-cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border: 1px solid var(--border); border-width: 1px 0 0 1px; background: var(--bg-elev); }
+.tk-cal-wd, .tk-cal-day { border: 1px solid var(--border); border-width: 0 1px 1px 0; }
+.tk-cal-wd { padding: 7px 9px; font-size: 13px; color: var(--text-2); }
+.tk-cal-day { min-height: 112px; padding: 5px; display: grid; gap: 3px; align-content: start; }
+.tk-cal-day.out { background: var(--bg-sunken); }
+.tk-cal-day.out .tk-cal-num { color: var(--text-3); }
+.tk-cal-num { display: flex; align-items: center; justify-content: space-between; font-size: 13px; min-height: 24px; }
+.tk-cal-num > span:first-child { min-width: 24px; line-height: 24px; text-align: center; font-variant-numeric: tabular-nums; }
+.tk-cal-day.today .tk-cal-num > span:first-child { background: var(--accent); color: var(--on-accent); border-radius: 50%; font-weight: 600; }
+.tk-cal-long { display: none; }
+.tk-cal-add { border: 0; background: none; color: var(--text-3); padding: 5px; cursor: pointer; display: grid; border-radius: var(--radius-sm); }
+.tk-cal-add:hover { background: var(--surface-hover); color: var(--text); }
+.tk-cal-item { display: block; width: 100%; border: 0; border-radius: 4px; padding: 3px 7px; background: var(--info-bg); color: var(--text); font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tk-cal-item.overdue { background: var(--err-bg); }
+.tk-cal-item.urgent, .tk-cal-item.high { font-weight: 600; }
+.tk-cal-item.done { background: none; color: var(--text-3); text-decoration: line-through; }
+.tk-cal-more summary { cursor: pointer; font-size: 12.5px; color: var(--text-2); padding: 2px 7px; }
+.tk-load .num, .tk-rules .num { text-align: right; font-variant-numeric: tabular-nums; }
+.tk-load a { color: var(--text); }
+.tk-late { color: var(--err); font-weight: 600; }
+.tk-bar-cell { display: flex; align-items: center; gap: 10px; min-width: 170px; }
+.tk-bar-cell b { width: 28px; text-align: right; font-weight: 500; font-variant-numeric: tabular-nums; }
+.tk-loadbar { flex: 1; display: flex; gap: 2px; height: 10px; }
+.tk-loadbar i { background: color-mix(in srgb, var(--text) 32%, transparent); border-radius: 2px; }
+.tk-loadbar i.late { background: var(--err); }
+.tk-rules td { vertical-align: top; }
+.tk-rules td p { margin: 4px 0 0 24px; max-width: 60ch; }
+.tk-rules tr.off td { color: var(--text-3); }
+.tk-rules .select { width: auto; }
+.input.tk-num { width: 76px; }
+.tk-num-cell { display: grid; gap: 3px; }
+.tk-state { margin: 0 0 14px; color: var(--text-2); font-size: 14px; }
+.tk-state.on strong { color: var(--ok); }
+
+@media (max-width: 720px) {
+  /* Room for the two task buttons in the top bar: the page name gives way first. */
+  .topbar .crumbs { min-width: 0; flex: 0 1 auto; overflow: hidden; }
+  .topbar .crumb-module { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+  .topbar .crumb-dot, .topbar .crumb-page { display: none; }
+  .tk-line { flex-wrap: wrap; gap: 4px 10px; }
+  .tk-line .tk-main { flex: 1 1 calc(100% - 40px); }
+  .tk-line .tk-due { margin-left: 32px; }
+  .tk-line .tk-actions { margin-left: auto; }
+  .tk-line .tk-actions .btn, .tk-card .tk-actions .btn { width: 40px; height: 40px; }
+  .md-strip { grid-template-columns: repeat(6, 1fr); }
+  .md-count { grid-column: span 2; padding: 9px 11px; border-bottom: 1px solid var(--border); }
+  .md-count:nth-child(n + 4) { grid-column: span 3; border-bottom: 0; }
+  .md-count:nth-child(3) { border-right: 0; }
+  .tk-bar .seg { flex: 1 1 100%; }
+  .tk-bar .seg button { flex: 1; justify-content: center; min-height: 40px; }
+  .tk-filter { flex: 1 1 45%; max-width: none; }
+  .tk-search { flex: 1 1 100%; }
+  .tk-board { grid-auto-columns: 84%; }
+  /* The month becomes the list of its days that hold something. */
+  .tk-cal-grid { grid-template-columns: minmax(0, 1fr); }
+  .tk-cal-wd, .tk-cal-day.out, .tk-cal-day.none:not(.today) { display: none; }
+  .tk-cal-day { min-height: 0; padding: 8px 10px; }
+  .tk-cal-num > span:first-child { display: none; }
+  .tk-cal-long { display: inline; font-weight: 600; }
+  .tk-cal-item { padding: 8px 10px; font-size: 14px; white-space: normal; }
+}
+@media (prefers-reduced-motion: reduce) { .tk-check { transition: none; } }

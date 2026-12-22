@@ -23,7 +23,12 @@ export function eventsHandler(req: Request, res: Response) {
   });
 }
 
+/** Server code that reacts to changes (follow-up rules, activity log). It must return at once. */
+const listeners: ((collection: string) => void)[] = [];
+export const onChange = (fn: (collection: string) => void) => void listeners.push(fn);
+
 export function broadcast(collection: string) {
+  for (const fn of listeners) fn(collection);
   const msg = `data: ${JSON.stringify({ c: collection })}\n\n`;
   for (const res of clients) res.write(msg);
 }

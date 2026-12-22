@@ -11,7 +11,7 @@ Audit of commit `2e1eb98`, December 22, 2026, and roadmap, updated the same day 
 | **Tested** | Implemented, and checked by automated tests and an end-to-end run on made-up data |
 | **Deployed** | Available in production |
 
-**Nothing in this document is deployed.** Phases 0, 1 and 2 are on the GitHub branch `feat/crm`, and not on `main`:
+**Nothing in this document is deployed.** Phases 0, 1, 2 and 4 are on the GitHub branch `feat/crm`, and not on `main`:
 
 | Phase | Commit |
 |---|---|
@@ -19,6 +19,7 @@ Audit of commit `2e1eb98`, December 22, 2026, and roadmap, updated the same day 
 | 1 | `e56a18e` CRM Phase 1: permanent accounts, matching review, customer and prospect page |
 | 2 | `2e81806` CRM Phase 2: opportunities, pipeline board, single-count report |
 | 2, data links | `960c286` CRM: data links for the sales intelligence, nothing switched on |
+| 4 | "CRM Phase 4: tasks, My day, follow-up rules, activity log" |
 
 The checks to make before production are in [PROCEDURES.md](PROCEDURES.md).
 
@@ -39,20 +40,30 @@ The checks to make before production are in [PROCEDURES.md](PROCEDURES.md).
 | Phase 2: link to the BC order, cost copy kept with each quote | Cost copy tested; choosing a real BC order cannot be tested here |
 | Phase 2: matching open to Accounting without access to the rest of Sales | Tested |
 | Phase 2: links for the sales intelligence, weekly copy of the pipeline, cost of AI calls | Tested; no intelligence feature is built |
-| Sales intelligence: rules, recommendations, AI texts | Planned: [AI-SALES-INTELLIGENCE.md](AI-SALES-INTELLIGENCE.md) |
+| Phase 4: tasks for everybody, links, recurrence, reminders, delegation, comments, files, history | Tested |
+| Phase 4: My day on the dashboard, list, Kanban, calendar, quick creation, notifications in IMAGO | Tested |
+| Phase 4: management view by department and person | Tested on sample data; departments come from HR records |
+| Phase 4: rules on quotes, opportunities, blockers, commitments | Tested; **off until somebody turns them on** |
+| Phase 4: customer inactivity | Calculation tested on made-up orders; not tested with BC connected |
+| Phase 3, started early: activity log, manual calls, e-mails, meetings and notes, history on the customer page | Tested |
+| Outlook and Teams | Planned. Notifications leave from one place (`server/notices.ts`) and tasks keep a list of outside links |
+| Sales intelligence: AI texts, scores, other recommendations | Planned: [AI-SALES-INTELLIGENCE.md](AI-SALES-INTELLIGENCE.md) |
 | BC Sandbox check | Script ready; not run, no Sandbox settings here |
 | Phase 2: import of HubSpot deals | Planned |
-| Phases 3 to 8 | Planned |
+| Rest of Phase 3, Phases 5 to 8 | Planned |
 
-### Results of Phases 0 to 2
+### Results of Phases 0, 1, 2 and 4
 
 | Check | Result |
 |---|---|
 | Type check and build | Pass |
-| Automated tests | 117 of 117 pass, 19 of them on Phase 2 |
+| Automated tests | 136 of 136 pass, 15 of them on Phase 4 |
 | End-to-end run, Phase 0 part | 12 of 12 pass |
 | End-to-end run, Phase 1 part | 41 of 41 pass |
 | End-to-end run, Phase 2 | 44 of 44 pass |
+| End-to-end run, Phase 4 | All pass: visibility, delegation, recurrence, notifications, management scope, rules, activity log |
+
+**Security gap found and fixed.** An administrator using "view as" could change sales data in the name of the person viewed. This view is now read-only there too, like the rest of IMAGO. The gap existed before this work; **production still has it until the release**.
 
 **Quote pricing.** A made-up quote with two items and shipping is sent at $4,929.19, the full price: $2,639.82 + $2,289.37. The customer page, the acceptance and the production file carry the same total. The former calculation gives $1,925.53 for it.
 
@@ -285,6 +296,8 @@ Rules:
 | Loss reasons | `src/modules/estimating/components/LostReasonModal.tsx`, `src/modules/estimating/lost.ts` |
 
 ### 4.4 Tasks and automated follow-ups
+
+**Status: tested (Phase 4).** Module **Tasks** (`src/modules/tasks`, `server/tasks.ts`, `server/taskRules.ts`), and **My day** on the dashboard. What was built differs from the first idea below on these points: My day is part of the dashboard, not a page; no e-mail draft is made; the rules on new leads and on quotes not opened are not built; a customer's inactivity gives a recommendation, not a task.
 
 **Tasks** use `pm.tasks` with an optional project. `server/pmGuard.ts` must accept tasks without a project, and Sales users need access to their own tasks without the full Projects right (`tools.pm.access`). Time tracking and billing stay reserved for project tasks. A **NEW** "My day" page lists what is due.
 
@@ -535,8 +548,8 @@ Each phase is usable alone and can be released separately.
 | **0. Foundations** | Problems A and B, check of the quotes sent, tested production backup | S | Tested, except the production backup and the real report | The price sent equals the price on screen; past quotes are reviewed |
 | **1. Identity and 360°** | Permanent accounts, prospects, matching review, indexes, customer page | L | Tested in development; BC part to test | A customer's requests, quotes and production appear on its page |
 | **2. Opportunities** | Two statuses, classification, financial fields, single-count chain, BC order link, cost copy, loss reasons, board, HubSpot deals | L | Tested in development; BC part to test; HubSpot deals planned | The team can run its pipeline in IMAGO |
-| **3. Activities** | Activity log, timeline, Outlook button, HubSpot history | L | Planned | A call or e-mail is found on the customer's page |
-| **4. Follow-ups** | Tasks, My day, rules, reminders | M | Planned | No sent quote goes without a follow-up |
+| **3. Activities** | Activity log, timeline, Outlook button, HubSpot history | L | Log and history on the customer page tested; Outlook button and HubSpot history planned | A call or e-mail is found on the customer's page |
+| **4. Follow-ups** | Tasks, My day, rules, reminders | M | Tested in development; inactivity to test with BC | No sent quote goes without a follow-up |
 | **5. Forecast and customer intelligence** | Weighted revenue and profit, CAD reports, targets, comparison with BC, measures of 4.7 | L | Planned | The monthly forecast is read in IMAGO |
 | **6. HubSpot off** | Parallel run, checks, archive, key removed | S | Planned | Nobody needs HubSpot |
 | **7. Clean-up** | Retire `pm.clients`, second customer screen, old follow-up notes | M | Planned | One place per subject |
@@ -544,7 +557,7 @@ Each phase is usable alone and can be released separately.
 
 **Sales intelligence** is built on these phases, not beside them: steps A0 to A5 of [AI-SALES-INTELLIGENCE.md](AI-SALES-INTELLIGENCE.md), section 8. A0 is tested. A1, rules without AI, uses the tasks and My day of Phase 4 and the measures of 4.7. The follow-up rules of 4.4 and the recommendations are one engine.
 
-### Before Phases 0 to 2 go to production
+### Before Phases 0, 1, 2 and 4 go to production
 
 0. Bring `main` into `feat/crm` and run all the checks again on the combined code: `main` has moved since.
 1. Take and test a backup, run the BC Sandbox check and prepare the review of the quotes: [PROCEDURES.md](PROCEDURES.md).
@@ -554,6 +567,8 @@ Each phase is usable alone and can be released separately.
 4. Open one BC customer to test the BC part, then create the missing accounts.
 5. Confirm the matches.
 6. In Pipeline, type the USD rate, confirm the probabilities, then review and apply the first stage of the existing requests.
+7. Give the task rights: `tasks.team` to managers (their department), with `tasks.team.all` for all departments, `tasks.team.edit` to reassign, `tasks.rules` to the person in charge of the rules. Check that each person has a department in HR.
+8. In Tasks › Follow-up rules, read the preview, choose who receives what has no owner, then turn the rules on. Begin with a low daily maximum.
 
 **In every phase:** new fields are optional, old data stays readable, migrations are tested on a copy with a preview, and a backup is taken before release. New features can be limited to a pilot group through access rights.
 

@@ -21,6 +21,7 @@ import type { AuthInfo } from './auth.ts';
 import { getBranding } from './branding.ts';
 import { config } from './config.ts';
 import * as db from './db.ts';
+import { logQuoteView, logRequestChange } from './activities.ts';
 import { broadcast } from './events.ts';
 import { noteUpload } from './fileAccess.ts';
 import { renderLayout, sendMail, type Rendered } from './mail.ts';
@@ -251,7 +252,7 @@ function analysisFrom(reading: AiRequestReading, fallback: RequestAnalysis): Req
 }
 
 /** Stores an uploaded image or PDF after checking its type and its first bytes. */
-async function storeUpload(body: unknown, maxBytes: number): Promise<{ id: string } | { status: number; error: string }> {
+export async function storeUpload(body: unknown, maxBytes: number): Promise<{ id: string } | { status: number; error: string }> {
   const b = (body ?? {}) as Record<string, unknown>;
   const contentType = str(b.contentType, 40).toLowerCase();
   const magic = MAGIC[contentType];
@@ -474,6 +475,7 @@ async function moveRequest(
   const ev: StageEvent = { at, by, from: request.stage, to, ...(note ? { note } : {}) };
   const patch: Partial<SalesRequest> = { ...extra, stage: to, operationalStage: to, history: [...request.history, ev], updatedAt: at };
   const updated = (await db.updateDoc<SalesRequest>('sales.requests', request.id, patch)) ?? ({ ...request, ...patch } as SalesRequest);
+  logRequestChange(request, updated, by);
   broadcast('sales.requests');
   if (request.estimateId && est && (est.status || est.action || est.extra)) {
     const e = await db.getDoc<Estimate>('est.estimates', request.estimateId);
@@ -806,6 +808,7 @@ export function registerSalesRoutes(r: express.Router, h: SalesHelpers) {
       updatedAt: at,
       ...(clearBlocker ? { blocker: CLEAR } : {}),
     });
+    if (updated) logRequestChange(request, updated, a.user.id);
     broadcast('sales.requests');
     res.json(updated);
   }));
@@ -1243,6 +1246,7 @@ export function salesPublicRouter(): express.Router {
     if (overLimit(`quote|${req.ip}`, 120)) return res.status(429).json({ error: 'too_many_requests' });
     const quote = await findQuote(String(req.params.token));
     if (!quote) return res.status(404).json({ error: 'not_found' });
+    logQuoteView(quote, await getRequest(quote.requestId));
     if (!quote.viewedAt) {
       await db.updateDoc<Quote>('sales.quotes', quote.id, { viewedAt: now() });
       broadcast('sales.quotes');

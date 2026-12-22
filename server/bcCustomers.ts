@@ -226,6 +226,13 @@ export async function customerSalespeople(): Promise<{ code: string; customers: 
   return [...m].map(([code, customers]) => ({ code, customers })).sort((a, b) => a.code.localeCompare(b.code));
 }
 
+/** Salesperson code of each customer. */
+export async function customerReps(): Promise<Map<string, string>> {
+  assertCustomers();
+  const all = await bcGetAll(`${apiRoot()}/customers?$select=number,salespersonCode`, 50000);
+  return new Map(all.rows.map((c) => [String(c.number ?? ''), String(c.salespersonCode ?? '').trim()]));
+}
+
 /* ---------- card ---------- */
 
 /** Runs one read; a refusal never breaks the other sections. */

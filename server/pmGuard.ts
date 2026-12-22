@@ -3,7 +3,7 @@
  *  - time entries: one's own only (managers excepted), only on projects open to time where one is a member, billable
  *    and rate frozen from the task when the entry is written, approved entries locked, approving only by approvers
  *    (never one's own time), delete only draft/rejected entries
- *  - tasks: written by the project's manager/members or managers; billing rates only by managers
+ *  - tasks: only those of a project (the others go through server/tasks.ts); written by the project's manager/members or managers; billing rates only by managers
  *  - time off: one's own (managers excepted); projects, tasks, clients: refuse deletes that would orphan history
  */
 import type { ZodObject } from 'zod';
@@ -91,7 +91,7 @@ async function guardTask(doc: Doc, t: Doc, a: AuthInfo, existing?: Doc): Promise
   const known = new Set((await db.listDocs<db.Doc>('users')).map((u) => u.id));
   if ((t.assigneeIds as string[]).some((u) => !known.has(u))) return fail(400, 'Unknown assignee.');
   if ('recommendationId' in doc && doc.recommendationId !== existing?.recommendationId) return fail(400, 'The recommendation is set by the server.');
-  for (const [f, collection] of [['accountId', 'est.clients'], ['requestId', 'sales.requests']] as const) {
+  for (const [f, collection] of [['accountId', 'est.clients'], ['requestId', 'sales.requests'], ['contactId', 'sales.customerContacts'], ['quoteId', 'sales.quotes'], ['estimateId', 'est.estimates'], ['workOrderId', 'wo.orders']] as const) {
     if (doc[f] && doc[f] !== existing?.[f] && !(await db.getDoc(collection, String(doc[f])))) return fail(400, `unknown ${f}`);
   }
   if (t.dependsOnId) {
@@ -190,6 +190,7 @@ export async function guardPmDelete(c: string, id: string, a: AuthInfo): Promise
   if (c === 'pm.tasks') {
     if (await used('pm.timeEntries', 'taskId')) return { status: 409, error: 'Time was booked on this task: mark it done instead.' };
     const t = await db.getDoc<PmTask & db.Doc>('pm.tasks', id);
+    if (t && !t.projectId) return { status: 404, error: 'not_found' };
     const p = t ? await db.getDoc<Project & db.Doc>('pm.projects', t.projectId) : undefined;
     if (p && !onProject(p, a)) return { status: 403, error: 'You are not on this project.' };
     // tasks that depended on it lose the dependency

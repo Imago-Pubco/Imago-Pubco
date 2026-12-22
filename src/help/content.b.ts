@@ -1397,4 +1397,61 @@ export const HELP_B: HelpTopic[] = [
     ],
     keywords: ['équipe', 'taux', 'coût', 'cost rate', 'capacité', 'heures', 'jours de travail', 'function fox', 'team'],
   },
+  {
+    id: 'tasks.list',
+    module: 'tasks',
+    path: '/tasks',
+    permission: '',
+    title: { fr: 'Tâches et Ma journée', en: 'Tasks and My day' },
+    summary: {
+      fr: 'Vos tâches et celles que vous avez confiées, en liste, en Kanban ou au calendrier. « Ma journée », sur le tableau de bord, montre l’essentiel du jour.',
+      en: 'Your tasks and those you handed over, as a list, a Kanban board or a calendar. “My day”, on the dashboard, shows what matters today.',
+    },
+    tips: [
+      { fr: 'Le bouton de tâche en haut de l’écran marche partout. Sur la fiche d’un client ou d’une demande, la tâche y est liée d’elle-même.', en: 'The task button at the top of the screen works everywhere. On a customer or request page, the task is linked to it by itself.' },
+      { fr: 'Glissez une tâche pour changer votre ordre, sa colonne ou sa date. Au téléphone, utilisez les boutons Reporter et Confier.', en: 'Drag a task to change your order, its column or its date. On a phone, use the Postpone and Hand over buttons.' },
+      { fr: 'Une tâche n’est visible que par la personne qui la demande, celles qui la font, celles qui la suivent, et leur responsable s’il en a le droit.', en: 'A task is only visible to the person who asked, those who do it, those who follow it, and their manager if allowed.' },
+      { fr: 'Un suivi automatique se ferme seul quand la situation est réglée.', en: 'An automatic follow-up closes by itself once the situation is resolved.' },
+    ],
+    howTo: [
+      { q: { fr: 'Comment créer une tâche ?', en: 'How do I create a task?' }, a: { fr: 'Cliquez le bouton de tâche en haut de l’écran, écrivez quoi faire, choisissez la personne et l’échéance, puis « Créer la tâche ».', en: 'Click the task button at the top of the screen, write what to do, choose the person and the due date, then “Create task”.' } },
+      { q: { fr: 'Comment régler mes notifications ?', en: 'How do I set my notifications?' }, a: { fr: 'Ouvrez la cloche, puis le bouton des réglages, et cochez ce que vous voulez recevoir.', en: 'Open the bell, then the settings button, and tick what you want to receive.' } },
+      { q: { fr: 'Comment retirer Ma journée du tableau de bord ?', en: 'How do I remove My day from the dashboard?' }, a: { fr: 'Cliquez « Personnaliser » et masquez-la. Elle peut être rajoutée de la même façon.', en: 'Click “Customize” and hide it. It can be added back the same way.' } },
+    ],
+    keywords: ['tâche', 'tâches', 'ma journée', 'rappel', 'échéance', 'kanban', 'calendrier', 'déléguer', 'reporter', 'notification', 'task', 'my day', 'reminder', 'due', 'delegate'],
+  },
+  {
+    id: 'tasks.team',
+    module: 'tasks',
+    path: '/tasks/equipe',
+    permission: 'tasks.team',
+    title: { fr: 'Équipe', en: 'Team' },
+    summary: {
+      fr: 'Engagements ouverts, retards, charge et achèvement, par service et par personne. On voit son service, ou tous avec le droit prévu.',
+      en: 'Outstanding commitments, delays, workload and completion, by department and by person. You see your department, or all of them with the matching right.',
+    },
+    tips: [
+      { fr: 'Le service vient de la fiche RH de la personne.', en: 'The department comes from the person’s HR record.' },
+      { fr: 'Le nom d’un client auquel vous n’avez pas accès reste masqué.', en: 'The name of a customer you cannot access stays hidden.' },
+    ],
+    howTo: [{ q: { fr: 'Comment voir les tâches d’une personne ?', en: 'How do I see one person’s tasks?' }, a: { fr: 'Cliquez son nom dans « Charge par personne ».', en: 'Click the name under “Workload by person”.' } }],
+    keywords: ['équipe', 'charge', 'retard', 'goulot', 'gestion', 'team', 'workload', 'overdue', 'bottleneck'],
+  },
+  {
+    id: 'tasks.rules',
+    module: 'tasks',
+    path: '/tasks/regles',
+    permission: 'tasks.rules',
+    title: { fr: 'Règles de suivi', en: 'Follow-up rules' },
+    summary: {
+      fr: 'Les situations qui créent un suivi : soumission sans réponse ou qui expire, opportunité en retard, blocage, engagement manqué, client inactif. Désactivées tant que personne ne les active.',
+      en: 'The situations that create a follow-up: unanswered or expiring quote, overdue opportunity, blocker, missed commitment, inactive customer. Off until somebody turns them on.',
+    },
+    tips: [
+      { fr: 'Avant l’activation, Imago montre combien de suivis seront créés.', en: 'Before turning on, Imago shows how many follow-ups will be created.' },
+      { fr: 'Les règles n’envoient rien aux clients et n’utilisent pas d’IA.', en: 'Rules send nothing to customers and use no AI.' },
+    ],
+    howTo: [{ q: { fr: 'Comment éviter trop de suivis ?', en: 'How do I avoid too many follow-ups?' }, a: { fr: 'Baissez le maximum par personne et par jour, ou allongez les seuils, puis enregistrez.', en: 'Lower the maximum per person per day, or lengthen the thresholds, then save.' } }],
+    keywords: ['règles', 'suivi', 'relance', 'automatique', 'rules', 'follow-up', 'automation'],
+  },
 ];

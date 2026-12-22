@@ -9,12 +9,14 @@
 import { useEffect, useState } from 'react';
 import { appSettings } from '@/data/stores';
 import type { DashboardItem } from '@/data/types';
+import { MY_DAY } from './myDay';
 
 const DEFAULT_KEY = 'dashboard.default';
 
 /** Used until an administrator saves a default. */
 export const FALLBACK_LAYOUT: DashboardItem[] = [
   { id: 'core.welcome', size: 2 },
+  { id: MY_DAY, size: 2 },
   { id: 'core.modules', size: 2 },
   { id: 'accounting.kpis', size: 2 },
   { id: 'accounting.todo', size: 1 },

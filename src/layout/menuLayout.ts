@@ -12,6 +12,8 @@ import { MENU_LAYOUT_ID, MenuLayoutSchema, type MenuLayout } from './menuSchema'
 
 /** Always at the bottom of the sidebar, outside the editable menu (like "Tableau de bord", always at the top). */
 export const PINNED_BOTTOM = ['it'];
+/** Right under "Tableau de bord", for everybody. */
+export const PINNED_TOP = ['tasks'];
 
 export const DEFAULT_MENU: MenuLayout = {
   sections: DEFAULT_SECTIONS.map((s) => ({ id: s.id, label: s.label, moduleIds: [...s.moduleIds] })),
@@ -19,8 +21,9 @@ export const DEFAULT_MENU: MenuLayout = {
 };
 
 /** Modules the administrator arranges (Administration lives in the user menu; Support TI is pinned at the bottom). */
-export const menuModules = () => modules.filter((m) => m.placement !== 'userMenu' && !PINNED_BOTTOM.includes(m.id));
+export const menuModules = () => modules.filter((m) => m.placement !== 'userMenu' && ![...PINNED_BOTTOM, ...PINNED_TOP].includes(m.id));
 
+export const pinnedTopModules = (can: (p: string) => boolean) => modules.filter((m) => PINNED_TOP.includes(m.id) && canAccessModule(m, can));
 /** The pinned bottom modules the user may open. */
 export const pinnedBottomModules = (can: (p: string) => boolean) => modules.filter((m) => PINNED_BOTTOM.includes(m.id) && canAccessModule(m, can));
 

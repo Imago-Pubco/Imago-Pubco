@@ -17,8 +17,10 @@ import { SideModules } from './SideModules';
 import { HowItWorks } from '@/assistant/HowItWorks';
 import { BusyIndicator } from '@/components/BusyIndicator';
 import { FloatingHelper } from '@/assistant/FloatingHelper';
-import { menuModules, pinnedBottomModules, resolveSections, saveMenuLayout, useMenuLayout } from './menuLayout';
+import { menuModules, pinnedBottomModules, pinnedTopModules, resolveSections, saveMenuLayout, useMenuLayout } from './menuLayout';
 import { applyTheme, useTheme } from './theme';
+import { TaskProvider } from '@/modules/tasks/TaskProvider';
+import { TaskTopBar } from '@/modules/tasks/TopBar';
 import './shell.css';
 
 /** Sidebar width (px): standard = the Pubco logo (156 px) and its margins; the range the drag handle allows. */
@@ -77,6 +79,7 @@ export function AppShell() {
   // Sidebar: the organisation's menu (sections, order, names) set by an administrator in Administration → Menu.
   const { layout } = useMenuLayout();
   const sections = [
+    { id: 'pinned-top', label: null, moduleIds: [] as string[], modules: pinnedTopModules(can) },
     ...resolveSections(layout, menuModules().filter((m) => canAccessModule(m, can))),
     // Support TI: always last, never in the editable menu.
     { id: 'pinned-bottom', label: null, moduleIds: [] as string[], modules: pinnedBottomModules(can) },
@@ -199,6 +202,7 @@ export function AppShell() {
   /* ---------- Full-screen layout: horizontal module bar on top ---------- */
   if (topNav) {
     return (
+      <TaskProvider>
       <div className="shell shell-topnav" style={{ ['--accent' as string]: accent }}>
         <header className="topnav">
           <NavLink to="/" className="topnav-brand" aria-label="Imago">
@@ -222,17 +226,20 @@ export function AppShell() {
           <span className="spacer" />
           <BusyIndicator />
           {ModuleActions && <ModuleActions />}
+          <TaskTopBar />
           <HowItWorks />
           <UserMenu compact />
         </header>
         {workspace}
         <FloatingHelper />
       </div>
+      </TaskProvider>
     );
   }
 
   /* ---------- Standard layout: sidebar + top bar ---------- */
   return (
+    <TaskProvider>
     <div className={`shell ${collapsed ? 'collapsed' : ''} ${mobileOpen ? 'mobile-open' : ''} ${resizing ? 'resizing' : ''}`} style={{ ['--accent' as string]: accent, ['--sidebar-w' as string]: `${sideW}px` }}>
       <aside className="sidebar">
         <div className="sidebar-brand">
@@ -273,7 +280,7 @@ export function AppShell() {
                     onModuleClick={onModuleClick}
                     can={can}
                     // Only menu administrators reorder, for everyone; modules this person cannot see keep their place.
-                    reorderable={canEditMenu && s.id !== 'pinned-bottom'}
+                    reorderable={canEditMenu && !s.id.startsWith('pinned-')}
                     onReorder={(ids) => {
                       const next = layout.sections.map((sec) => {
                         if (sec.id !== s.id) return sec;
@@ -336,6 +343,7 @@ export function AppShell() {
           <span className="spacer" />
           <BusyIndicator />
           {ModuleActions && <ModuleActions />}
+          <TaskTopBar />
           <ZoomControl />
           <HowItWorks />
           <button
@@ -358,6 +366,7 @@ export function AppShell() {
       </div>
       <FloatingHelper />
     </div>
+    </TaskProvider>
   );
 }
 

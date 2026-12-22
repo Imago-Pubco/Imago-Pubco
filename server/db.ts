@@ -55,6 +55,10 @@ export async function migrate() {
     -- One live recommendation per rule and subject, whatever runs at the same time.
     create unique index if not exists docs_recommendation_live on docs ((data->>'key'))
       where collection = 'crm.recommendations' and data->>'status' in ('open', 'accepted', 'postponed');
+    -- One open automatic task per rule and subject; one activity list per customer.
+    create unique index if not exists docs_task_live on docs ((data->'auto'->>'key'))
+      where collection = 'pm.tasks' and data->'auto'->>'key' is not null and data->>'status' <> 'done';
+    create index if not exists docs_notice_user on docs ((data->>'userId')) where collection = 'tasks.notices';
     create index if not exists docs_dynamics_no on docs ((data->>'dynamicsNo')) where data->>'dynamicsNo' is not null;
   `);
   try {
@@ -78,6 +82,23 @@ export async function listDocs<T = Doc>(collection: string): Promise<T[]> {
 export async function getDoc<T = Doc>(collection: string, id: string): Promise<T | undefined> {
   const r = await pool.query('select data from docs where collection = $1 and id = $2', [collection, id]);
   return r.rows[0]?.data as T | undefined;
+}
+
+/** Several documents by id, in one read. */
+export async function getDocs<T = Doc>(collection: string, ids: string[]): Promise<T[]> {
+  if (!ids.length) return [];
+  const r = await pool.query('select data from docs where collection = $1 and id = any($2::text[])', [collection, ids]);
+  return r.rows.map((row) => row.data as T);
+}
+
+/** Inserts what is not there yet (same id, or refused by a unique index); returns what was really added. */
+export async function insertNew<T extends Doc>(collection: string, docs: T[]): Promise<T[]> {
+  if (!docs.length) return [];
+  const r = await pool.query(
+    'insert into docs (collection, id, data) select $1, x->>\'id\', x from jsonb_array_elements($2::jsonb) x on conflict do nothing returning data',
+    [collection, JSON.stringify(docs)],
+  );
+  return r.rows.map((row) => row.data as T);
 }
 
 export async function insertDoc<T extends Doc>(collection: string, doc: T): Promise<T> {
