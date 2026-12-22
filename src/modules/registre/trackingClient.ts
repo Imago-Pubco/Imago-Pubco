@@ -34,15 +34,16 @@ export interface TrackingSetup {
   /** Carriers connected on the server (or all of them, simulated, in development). */
   carriers: string[];
   demo: boolean;
-  syncMinutes?: number;
+  /** Times of day of the automatic checks ("01:00"), Montreal time. */
+  syncTimes?: string[];
 }
 
 export function useTrackingSetup(): TrackingSetup | null {
   const [setup, setSetup] = useState<TrackingSetup | null>(API_MODE ? null : { carriers: LIVE_CARRIERS, demo: true });
   useEffect(() => {
     if (!API_MODE) return;
-    api<{ carriers?: string[]; ups?: boolean; syncMinutes: number }>('/registre/tracking').then(
-      (r) => setSetup({ carriers: r.carriers ?? (r.ups ? ['UPS'] : []), demo: false, syncMinutes: r.syncMinutes }),
+    api<{ carriers?: string[]; ups?: boolean; syncTimes?: string[] }>('/registre/tracking').then(
+      (r) => setSetup({ carriers: r.carriers ?? (r.ups ? ['UPS'] : []), demo: false, syncTimes: r.syncTimes }),
       () => setSetup({ carriers: [], demo: false }),
     );
   }, []);

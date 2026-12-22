@@ -3,6 +3,8 @@
  * See `.env.example` for every variable and its meaning.
  */
 
+import { parseTimes } from '../src/modules/registre/schedule.ts';
+
 function str(name: string, fallback = ''): string {
   const v = process.env[name];
   return v === undefined || v === '' ? fallback : v.trim();
@@ -143,13 +145,11 @@ export const config = {
     /** test = UPS's test site (wwwcie.ups.com); production = the real one (onlinetools.ups.com). */
     environment: str('UPS_ENVIRONMENT', 'production').toLowerCase() === 'test' ? ('test' as const) : ('production' as const),
     /**
-     * Minutes between automatic checks of packages not yet delivered, for every connected carrier
-     * (0 = only when someone clicks Refresh). TRACKING_SYNC_MINUTES, or the older UPS_SYNC_MINUTES.
+     * Times of day (24 h, APP_TIMEZONE: Montreal by default) when packages not yet delivered are checked, for every
+     * connected carrier. "off" = only when someone clicks Refresh.
      */
-    syncMinutes: (() => {
-      const n = Number(str('TRACKING_SYNC_MINUTES', str('UPS_SYNC_MINUTES', '60')));
-      return Number.isFinite(n) ? Math.max(0, n) : 60;
-    })(),
+    syncTimes: parseTimes(str('TRACKING_SYNC_TIMES', '01:00,13:00')),
+    timeZone: str('APP_TIMEZONE', 'America/Toronto'),
     get enabled() {
       return !!(this.clientId && this.clientSecret);
     },

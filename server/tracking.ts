@@ -10,6 +10,7 @@ import * as db from './db.ts';
 import { broadcast } from './events.ts';
 import type { AuthInfo } from './auth.ts';
 import { LIVE_CARRIERS, isLiveCarrier, parseCanparTrack, parseFedexTrack, parseUpsTrack, type FedexTrackResponse, type TrackingInfo, type UpsTrackResponse } from '../src/modules/registre/tracking.ts';
+import { lastSlot } from '../src/modules/registre/schedule.ts';
 import type { ShipmentEntry } from '../src/modules/registre/types.ts';
 
 export const REGISTER = 'dev.shipRegister';
@@ -180,9 +181,17 @@ export async function syncTracking(): Promise<number> {
   }
 }
 
+/** Checks the carriers at the set times of day (TRACKING_SYNC_TIMES), and not at startup. */
 export function startTrackingTimer() {
-  if (!connectedCarriers().length || config.ups.syncMinutes <= 0) return;
-  setInterval(() => syncTracking().catch((e) => console.error('[tracking] sync failed:', e.message)), config.ups.syncMinutes * 60_000);
+  const { syncTimes, timeZone } = config.ups;
+  if (!connectedCarriers().length || !syncTimes.length) return;
+  let done = lastSlot(new Date(), syncTimes, timeZone);
+  setInterval(() => {
+    const slot = lastSlot(new Date(), syncTimes, timeZone);
+    if (!slot || slot === done) return;
+    done = slot;
+    syncTracking().catch((e) => console.error('[tracking] sync failed:', e.message));
+  }, 30_000);
 }
 
 interface Helpers {
@@ -195,7 +204,7 @@ export function registerTrackingRoutes(r: express.Router, { wrap, me, forbid }: 
   /** Which carriers are connected (the register shows a note when none is). */
   r.get('/registre/tracking', wrap(async (req, res) => {
     if (!me(req).can('registre.access')) return forbid(res);
-    res.json({ carriers: connectedCarriers(), ups: config.ups.enabled, syncMinutes: config.ups.syncMinutes });
+    res.json({ carriers: connectedCarriers(), ups: config.ups.enabled, syncTimes: config.ups.syncTimes });
   }));
 
   /** Refresh one line now. */
