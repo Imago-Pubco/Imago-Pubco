@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, ChevronDown, ClipboardList, Coins, Eye, FolderOpen, Handshake, HandCoins, Plus, Printer, RefreshCw, Search, SquarePen, Star, X } from 'lucide-react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { ArrowLeft, ChevronDown, ChevronRight, ClipboardList, Coins, Eye, FolderOpen, Handshake, HandCoins, Plus, Printer, RefreshCw, Search, SquarePen, Star, X } from 'lucide-react';
 import { uid, useCollection } from '@/data/db';
 import { useAuth } from '@/auth/AuthContext';
 import { useI18n } from '@/i18n';
@@ -13,6 +13,7 @@ import { changeWorkOrder, changeWorkOrderEstimate, workOrders } from '../stores'
 import { newDocket } from '../docket';
 import { hhmm, itemOfOrder, orderOps, partyOfClient, type EstimateFile, type FileBuy, type FileItem, type Party } from '../fromEstimate';
 import { useEstimateFile } from '../useEstimateFile';
+import { linkOf, purchaseRows } from '../purchaseRows';
 import { favKey, loadFavs } from './ProductionFiles';
 import type { FileSheet, PurchaseForm, PurchaseLine, WorkOrder } from '../types';
 
@@ -97,7 +98,10 @@ function FileScreen({ wo }: { wo: WorkOrder }) {
   const { byId, active } = useUsers();
   const managers = useManagers();
   const { file } = useEstimateFile(wo);
-  const [tab, setTab] = useState<Tab>('base');
+  /** Coming from the purchasing follow-up (?vue=achats): open on the details tab, at the purchasing form. */
+  const [params, setParams] = useSearchParams();
+  const goBuy = params.get('vue') === 'achats';
+  const [tab, setTab] = useState<Tab>(goBuy ? 'details' : 'base');
   const [itemId, setItemId] = useState('');
   const [favs, setFavs] = useState(() => loadFavs(user?.id ?? ''));
   const [menu, setMenu] = useState(false);
@@ -115,6 +119,21 @@ function FileScreen({ wo }: { wo: WorkOrder }) {
   const canManage = can('workorders.manage');
   const canWork = canManage || can('workorders.work');
   const me = user?.id ?? 'system';
+
+  useEffect(() => {
+    if (!goBuy) return;
+    setTab('details');
+    if (!file) return;
+    const id = window.setTimeout(() => {
+      const el = document.getElementById('fl-achats');
+      if (!el) return;
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      el.classList.add('fl-flash');
+      window.setTimeout(() => el.classList.remove('fl-flash'), 2200);
+      setParams({}, { replace: true });
+    }, 250);
+    return () => window.clearTimeout(id);
+  }, [goBuy, file, setParams]);
 
   useEffect(() => {
     if (!menu) return;
@@ -166,6 +185,11 @@ function FileScreen({ wo }: { wo: WorkOrder }) {
 
   const reqIds = state.requisitionIds ?? [];
   const canReq = can('purchasing.requisition');
+  const { rows: allReqs } = useCollection(requisitions);
+  /** Lines of the purchasing form still to request: with a quantity, not ordered, not received and in no requisition yet. */
+  const toRequest = file
+    ? purchaseRows(file.items.flatMap((i) => i.buys), wo.purchaseForm).filter((r) => r.qty > 0 && !state.ordered.includes(r.key) && !r.got && !linkOf(r, wo.id, reqIds, allReqs, []).req)
+    : [];
   const canCost = can('estimating.pricing.view') && !!est;
   const launchable = canManage && (wo.status === 'new' || wo.status === 'planned' || wo.status === 'hold');
   const failed = () => toast(t('Action impossible pour le moment.', 'Could not do that right now.'));
@@ -233,33 +257,41 @@ function FileScreen({ wo }: { wo: WorkOrder }) {
       setBusy(false);
     }
   };
+  /** One draft requisition per supplier, with the lines still to request; each line keeps the key of its line in the form. */
   const makeRequisitions = async () => {
-    const lines = (file?.items ?? []).flatMap((i) => i.buys).filter((b) => b.qty > 0 && !state.ordered.includes(b.key));
-    if (!lines.length) {
-      toast(t('Rien à demander : tout est déjà commandé ou sans quantité.', 'Nothing to request: everything is ordered or has no quantity.'));
+    if (!toRequest.length) {
+      toast(t('Rien à demander : tout est déjà demandé, commandé ou sans quantité.', 'Nothing to request: everything is already requested, ordered or has no quantity.'));
       return;
     }
     setBusy(true);
     try {
       const at = new Date().toISOString();
-      const row: Requisition = {
-        id: uid('req_'),
-        no: await nextReqNo(),
-        title: `${wo.no} — ${wo.project}`,
-        requesterId: me,
-        department: 'Production',
-        neededBy: wo.dueDate,
-        priority: 'normal',
-        status: 'draft',
-        supplier: '',
-        lines: lines.map((b) => ({ id: uid('l_'), description: b.product, qty: b.qty, unit: 'unité', unitPrice: Math.round((b.budget / b.qty) * 100) / 100 })),
-        notes: `Créée depuis le dossier ${wo.no}${est ? ` (estimation ${est.no})` : ''}.`,
-        createdAt: at,
-        updatedAt: at,
-      };
-      await requisitions.insert(row);
-      await save({ fileState: { ...state, requisitionIds: [...reqIds, row.id] } }, `Réquisition ${row.no} créée`);
-      toast(t(`Réquisition ${row.no} créée en brouillon (${lines.length} ligne(s)).`, `Requisition ${row.no} created as a draft (${lines.length} line(s)).`));
+      const bySupplier = new Map<string, typeof toRequest>();
+      for (const r of toRequest) bySupplier.set(r.supplier.trim(), [...(bySupplier.get(r.supplier.trim()) ?? []), r]);
+      const made: Requisition[] = [];
+      for (const [supplier, rows] of bySupplier) {
+        const row: Requisition = {
+          id: uid('req_'),
+          no: await nextReqNo(),
+          title: `${wo.no} — ${wo.project}${supplier ? ` — ${supplier}` : ''}`,
+          requesterId: me,
+          department: 'Production',
+          neededBy: rows.map((r) => r.line.needBy).filter((d): d is string => !!d).sort()[0] ?? wo.dueDate,
+          priority: 'normal',
+          status: 'draft',
+          supplier,
+          workOrderId: wo.id,
+          project: `${wo.no} — ${wo.project}`,
+          lines: rows.map((r) => ({ id: uid('l_'), description: r.product, qty: r.qty, unit: 'unité', unitPrice: Math.round((r.budget / r.qty) * 100) / 100, sourceKey: r.key, ...(r.code ? { code: r.code } : {}) })),
+          notes: `Créée depuis le dossier ${wo.no}${est ? ` (estimation ${est.no})` : ''}.`,
+          createdAt: at,
+          updatedAt: at,
+        };
+        await requisitions.insert(row);
+        made.push(row);
+      }
+      await save({ fileState: { ...state, requisitionIds: [...reqIds, ...made.map((m) => m.id)] } }, `Réquisition${made.length > 1 ? 's' : ''} ${made.map((m) => m.no).join(', ')} créée${made.length > 1 ? 's' : ''}`);
+      toast(t(`${made.length} réquisition(s) créée(s) en brouillon : ${made.map((m) => m.no).join(', ')}.`, `${made.length} draft requisition(s) created: ${made.map((m) => m.no).join(', ')}.`));
     } catch {
       failed();
     } finally {
@@ -357,8 +389,8 @@ function FileScreen({ wo }: { wo: WorkOrder }) {
               <button type="button" role="menuitem" onClick={printTicket}>
                 {t('Imprimer bon production', 'Print production ticket')}
               </button>
-              <button type="button" role="menuitem" disabled={!canReq || !file || busy || reqIds.length > 0} title={reqIds.length ? t('Déjà créées pour ce dossier', 'Already created for this file') : undefined} onClick={() => void makeRequisitions()}>
-                {t('Créer les réquisitions', 'Create the requisitions')}
+              <button type="button" role="menuitem" disabled={!canReq || !file || busy || !toRequest.length} title={!toRequest.length ? t('Tout est déjà demandé pour ce dossier', 'Everything is already requested for this file') : undefined} onClick={() => void makeRequisitions()}>
+                {t('Créer les réquisitions', 'Create the requisitions')}{toRequest.length ? ` (${toRequest.length})` : ''}
               </button>
               {reqIds.length > 0 && (
                 <Link role="menuitem" to="/purchasing/requisitions">
@@ -571,7 +603,7 @@ function FileScreen({ wo }: { wo: WorkOrder }) {
           </div>
         </div>
       ) : (
-        <DetailsTab file={file} item={item} setItemId={setItemId} state={state} flip={flip} canWork={canWork} wo={wo} reqIds={reqIds} canReq={canReq} busy={busy} onMakeReqs={() => void makeRequisitions()} onPurchase={(purchaseForm) => void save({ purchaseForm })} estLink={canManage ? estLink : undefined} onPrint={printTicket} onRefresh={() => void refreshOps()} />
+        <DetailsTab file={file} item={item} setItemId={setItemId} state={state} flip={flip} canWork={canWork} wo={wo} reqIds={reqIds} canReq={canReq} busy={busy} onMakeReqs={() => void makeRequisitions()} pending={toRequest.length} onPurchase={(purchaseForm) => void save({ purchaseForm })} estLink={canManage ? estLink : undefined} onPrint={printTicket} onRefresh={() => void refreshOps()} />
       )}
 
       <Modal
@@ -652,15 +684,13 @@ function hms(hours: number): string {
 type FlipFn = (l: 'printed' | 'done' | 'ordered', k: string) => void;
 
 /** The Détails tab of the file: the shop's layout (components, global operations, purchases | packaging, transport, operations), read from the estimate. */
-function DetailsTab({ file, item, setItemId, state, flip, canWork, wo, reqIds, canReq, busy, onMakeReqs, onPurchase, estLink, onPrint, onRefresh }: { file: EstimateFile | null; item?: FileItem; setItemId: (id: string) => void; state: NonNullable<WorkOrder['fileState']>; flip: FlipFn; canWork: boolean; wo: WorkOrder; reqIds: string[]; canReq: boolean; busy: boolean; onMakeReqs: () => void; onPurchase: (p: PurchaseForm) => void; estLink?: string; onPrint: () => void; onRefresh: () => void }) {
+function DetailsTab({ file, item, setItemId, state, flip, canWork, wo, reqIds, canReq, busy, onMakeReqs, pending, onPurchase, estLink, onPrint, onRefresh }: { file: EstimateFile | null; item?: FileItem; setItemId: (id: string) => void; state: NonNullable<WorkOrder['fileState']>; flip: FlipFn; canWork: boolean; wo: WorkOrder; reqIds: string[]; canReq: boolean; busy: boolean; onMakeReqs: () => void; pending: number; onPurchase: (p: PurchaseForm) => void; estLink?: string; onPrint: () => void; onRefresh: () => void }) {
   const { rows: allReqs } = useCollection(requisitions);
   const { rows: allPos } = useCollection(purchaseOrders);
   /** Where one line to buy stands: not requested yet, in a requisition, or ordered on a purchase order. */
-  const buyStatus = (product: string) => {
-    const req = allReqs.find((r) => reqIds.includes(r.id) && r.lines.some((l) => l.description === product));
-    if (!req) return null;
-    const po = allPos.find((p) => p.id === req.poId || p.requisitionId === req.id);
-    return { req, po };
+  const buyStatus = (product: string, key: string) => {
+    const { req, po } = linkOf({ key, product }, wo.id, reqIds, allReqs, allPos);
+    return req ? { req, po } : null;
   };
   const REQ_LABEL: Record<string, [string, string]> = { draft: ['Brouillon', 'Draft'], submitted: ['Soumise', 'Submitted'], approved: ['Approuvée', 'Approved'], rejected: ['Rejetée', 'Rejected'], ordered: ['Commandée', 'Ordered'] };
   const PO_LABEL: Record<string, [string, string]> = { open: ['Ouverte', 'Open'], received: ['Reçue', 'Received'], cancelled: ['Annulée', 'Cancelled'] };
@@ -847,7 +877,7 @@ function DetailsTab({ file, item, setItemId, state, flip, canWork, wo, reqIds, c
         ordered={state.ordered}
         onOrdered={(key) => flip('ordered', key)}
         statusOf={(product, key) => {
-          const st = buyStatus(product);
+          const st = buyStatus(product, key);
           if (!st) return <span className="faint">{state.ordered.includes(key) ? t('Commandé', 'Ordered') : t('Non demandé', 'Not requested')}</span>;
           return (
             <>
@@ -856,12 +886,13 @@ function DetailsTab({ file, item, setItemId, state, flip, canWork, wo, reqIds, c
             </>
           );
         }}
-        poOf={(product) => buyStatus(product)?.po?.no ?? ''}
+        poOf={(product, key) => buyStatus(product, key)?.po?.no ?? ''}
+        autoGot={(product, key) => buyStatus(product, key)?.po?.status === 'received'}
         aside={
           <>
             {reqIds.length > 0 && <Link className="fl-reqlink" to="/purchasing/requisitions">{t('Voir', 'See')} ({reqIds.length})</Link>}
-            <button type="button" className="fl-plus fl-reqadd" disabled={!canReq || busy || reqIds.length > 0} title={!canReq ? t('Droit « réquisition » requis', 'Requisition right needed') : reqIds.length ? t('Déjà créées pour ce dossier', 'Already created for this file') : t('Créer les réquisitions de ce dossier', 'Create the requisitions of this file')} onClick={onMakeReqs}>
-              <Plus size={16} aria-hidden="true" /> {t('Créer les réquisitions', 'Create requisitions')}
+            <button type="button" className="fl-plus fl-reqadd" disabled={!canReq || busy || !pending} title={!canReq ? t('Droit « réquisition » requis', 'Requisition right needed') : !pending ? t('Tout est déjà demandé pour ce dossier', 'Everything is already requested for this file') : t('Une réquisition par fournisseur, avec les lignes pas encore demandées', 'One requisition per supplier, with the lines not requested yet')} onClick={onMakeReqs}>
+              <Plus size={16} aria-hidden="true" /> {t('Créer les réquisitions', 'Create requisitions')}{pending ? ` (${pending})` : ''}
             </button>
           </>
         }
@@ -876,7 +907,7 @@ function DetailsTab({ file, item, setItemId, state, flip, canWork, wo, reqIds, c
  * code, supplier, quantity, budget, date needed, purchase order, date received, final balance. Lines come from the estimate
  * and can be completed, added and removed here; what is typed is kept on the file.
  */
-function PurchaseCard({ title, subtitle, wo, qty, buys, form, onChange, canWork, ordered, onOrdered, statusOf, poOf, aside }: {
+function PurchaseCard({ title, subtitle, wo, qty, buys, form, onChange, canWork, ordered, onOrdered, statusOf, poOf, autoGot, aside }: {
   title: string;
   subtitle: string;
   wo: WorkOrder;
@@ -888,10 +919,13 @@ function PurchaseCard({ title, subtitle, wo, qty, buys, form, onChange, canWork,
   ordered: string[];
   onOrdered: (key: string) => void;
   statusOf: (product: string, key: string) => ReactNode;
-  poOf: (product: string) => string;
+  poOf: (product: string, key: string) => string;
+  /** The purchase order of the line was received: the line is received. */
+  autoGot: (product: string, key: string) => boolean;
   aside: ReactNode;
 }) {
   const { t, fmtNum } = useI18n();
+  const [open, setOpen] = useState(true);
   const money = (n: number) => n.toLocaleString('fr-CA', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const hidden = form.hidden ?? [];
   const lines = form.lines ?? {};
@@ -902,7 +936,9 @@ function PurchaseCard({ title, subtitle, wo, qty, buys, form, onChange, canWork,
   ];
   const KINDS: [string, string, string][] = [['material', 'Matériau', 'Material'], ['packaging', 'Emballage', 'Packaging'], ['tooling', 'Matrice', 'Die'], ['subcontract', 'Sous-traitance', 'Subcontract'], ['other', 'Autre', 'Other']];
   const kindLabel = (k: string) => { const f = KINDS.find((x) => x[0] === k) ?? KINDS[4]; return t(f[1], f[2]); };
-  const gotCount = rows.filter((r) => lines[r.key]?.got).length;
+  /** Received: ticked here, or its purchase order was received. */
+  const isGot = (r: { key: string; product: string }) => !!lines[r.key]?.got || autoGot(r.product, r.key);
+  const gotCount = rows.filter(isGot).length;
   const setGot = (key: string, on: boolean) => setLine(key, on ? { got: true, ...(lines[key]?.received ? {} : { received: new Date().toISOString().slice(0, 10) }) } : { got: false });
   const set = (patch: Partial<PurchaseForm>) => onChange({ ...form, ...patch });
   const setLine = (key: string, patch: Partial<PurchaseLine>) => set({ lines: { ...lines, [key]: { ...(lines[key] ?? {}), ...patch } } });
@@ -912,11 +948,15 @@ function PurchaseCard({ title, subtitle, wo, qty, buys, form, onChange, canWork,
     <Saved value={lines[key]?.[field] ?? dflt} onSave={(v) => setLine(key, { [field]: v })} disabled={!canWork} ariaLabel={label} type={type} />
   );
   return (
-    <section className="fl-card fl-pf">
+    <section className={`fl-card fl-pf${open ? '' : ' shut'}`} id="fl-achats">
       <header>
-        <h2>{title} <span className="fl-pf-sub">· {subtitle}</span></h2>
+        <h2>
+          <button type="button" className="fl-pf-fold" aria-expanded={open} aria-label={open ? t('Replier le formulaire d’achats', 'Collapse the purchasing form') : t('Afficher le formulaire d’achats', 'Show the purchasing form')} title={open ? t('Replier', 'Collapse') : t('Afficher', 'Show')} onClick={() => setOpen(!open)}><ChevronRight size={18} aria-hidden="true" /></button>
+          {title} <span className="fl-pf-sub">· {subtitle}</span>
+        </h2>
         {aside}
       </header>
+      {open && (<>
       <div className="fl-pf-head">
         <div><span>{t('# Dossier', '# File')}</span><b>{wo.docket?.bcNo || wo.no}</b></div>
         <div className="grow"><span>{t('Nom du projet', 'Project name')}</span><b>{wo.project}</b></div>
@@ -951,7 +991,7 @@ function PurchaseCard({ title, subtitle, wo, qty, buys, form, onChange, canWork,
           </thead>
           <tbody>
             {rows.map((r) => (
-              <tr key={r.key} className={lines[r.key]?.got ? 'got' : ''}>
+              <tr key={r.key} className={isGot(r) ? 'got' : ''}>
                 <td className="mat">{r.manual ? <Saved value={r.product} onSave={(v) => set({ extra: extra.map((e) => (e.key === r.key ? { ...e, product: v } : e)) })} disabled={!canWork} ariaLabel={t('Matériau', 'Material')} /> : r.product}</td>
                 <td className="kind">
                   {r.manual ? (
@@ -967,11 +1007,11 @@ function PurchaseCard({ title, subtitle, wo, qty, buys, form, onChange, canWork,
                 <td className="n">{cell(r.key, 'qty', r.qty, t('Quantité', 'Quantity'))}</td>
                 <td className="n">{cell(r.key, 'budget', r.budget, t('Budget', 'Budget'))}</td>
                 <td>{cell(r.key, 'needBy', '', t('Date requise', 'Date needed'), 'date')}</td>
-                <td>{cell(r.key, 'po', poOf(r.product), t('Bon d’achat', 'Purchase order'))}</td>
+                <td>{cell(r.key, 'po', poOf(r.product, r.key), t('Bon d’achat', 'Purchase order'))}</td>
                 <td>{cell(r.key, 'received', '', t('Date de réception', 'Date received'), 'date')}</td>
                 <td className="fl-buystat">{statusOf(r.product, r.key)}</td>
                 <td className="v"><input type="checkbox" className="fl-box" aria-label={`${t('Commandé', 'Ordered')} — ${r.product}`} checked={ordered.includes(r.key)} disabled={!canWork} onChange={() => onOrdered(r.key)} /></td>
-                <td className="v"><input type="checkbox" className="fl-box" aria-label={`${t('Reçu', 'Received')} — ${r.product}`} checked={!!lines[r.key]?.got} disabled={!canWork} onChange={(e) => setGot(r.key, e.target.checked)} /></td>
+                <td className="v"><input type="checkbox" className="fl-box" aria-label={`${t('Reçu', 'Received')} — ${r.product}`} checked={isGot(r)} disabled={!canWork || (autoGot(r.product, r.key) && !lines[r.key]?.got)} title={autoGot(r.product, r.key) ? t('Reçu : la commande d’achat est reçue', 'Received: the purchase order is received') : undefined} onChange={(e) => setGot(r.key, e.target.checked)} /></td>
                 <td><button type="button" className="fl-pf-x" disabled={!canWork} aria-label={t('Retirer la ligne', 'Remove the line')} title={t('Retirer la ligne', 'Remove the line')} onClick={() => remove(r.key, r.manual)}><X size={15} aria-hidden="true" /></button></td>
               </tr>
             ))}
@@ -985,6 +1025,7 @@ function PurchaseCard({ title, subtitle, wo, qty, buys, form, onChange, canWork,
         <span className="fl-pf-count">{t(`${gotCount} / ${rows.length} reçu(s)`, `${gotCount} / ${rows.length} received`)}</span>
         <span className="faint small">{t('Les matériaux, emballages, la matrice et la sous-traitance viennent de l’estimation; tout se corrige ici.', 'Materials, packaging, the die and subcontracting come from the estimate; everything can be corrected here.')}</span>
       </div>
+      </>)}
     </section>
   );
 }

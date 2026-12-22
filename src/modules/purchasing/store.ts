@@ -13,6 +13,10 @@ export interface PurLine {
   unit: string;
   /** Estimated unit price (requisition) or agreed unit price (purchase order). */
   unitPrice: number;
+  /** Item code (our own or the supplier's): what is asked for, on the requisition and on the order. */
+  code?: string;
+  /** The line of the production file's purchasing form this line comes from: what keeps the two linked. */
+  sourceKey?: string;
 }
 
 export interface Requisition {
@@ -25,6 +29,9 @@ export interface Requisition {
   priority: Priority;
   status: ReqStatus;
   supplier: string;
+  /** The production file (project) the requisition is for, and how it is named ("WO-26-0001 — project"). */
+  workOrderId?: string;
+  project?: string;
   lines: PurLine[];
   notes: string;
   decisionNote?: string;
@@ -33,6 +40,9 @@ export interface Requisition {
   createdAt: string;
   updatedAt: string;
 }
+
+/** The project of a requisition: the one chosen, else the one the title names (requisitions made from a production file). */
+export const projectOf = (r: Requisition): string => r.project || (/^WO-[\w-]+ — /.test(r.title) ? r.title : '');
 
 export interface PurchaseOrder {
   id: string;

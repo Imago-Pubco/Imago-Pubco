@@ -1,7 +1,8 @@
 import { Route, Routes } from 'react-router-dom';
-import { ClipboardList, FileText, LayoutDashboard, ShoppingCart } from 'lucide-react';
+import { ClipboardList, FileText, LayoutDashboard, PackageSearch, ShoppingCart } from 'lucide-react';
 import type { ModuleDef } from '../types';
 import { Orders, PurchasingOverview, Requisitions } from './pages';
+import { Replenishment } from './Replenishment';
 
 function PurchasingRoutes() {
   return (
@@ -9,6 +10,7 @@ function PurchasingRoutes() {
       <Route index element={<PurchasingOverview />} />
       <Route path="requisitions" element={<Requisitions />} />
       <Route path="orders" element={<Orders />} />
+      <Route path="replenishment" element={<Replenishment />} />
     </Routes>
   );
 }
@@ -32,6 +34,7 @@ export const purchasingModule: ModuleDef = {
     { path: '', label: { fr: 'Aperçu', en: 'Overview' }, icon: LayoutDashboard },
     { path: 'requisitions', label: { fr: 'Réquisitions', en: 'Requisitions' }, icon: ClipboardList },
     { path: 'orders', label: { fr: 'Commandes d’achat', en: 'Purchase orders' }, icon: FileText },
+    { path: 'replenishment', label: { fr: 'Réapprovisionnement', en: 'Replenishment' }, icon: PackageSearch },
   ],
   component: PurchasingRoutes,
 };

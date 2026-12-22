@@ -111,6 +111,7 @@ const RULES: Record<string, Rule> = {
 
   'pur.requisitions': { read: any('purchasing.access'), write: any('purchasing.requisition', 'purchasing.approve', 'purchasing.order') },
   'pur.orders': { read: any('purchasing.access'), write: any('purchasing.order') },
+  'pur.planning': { read: any('purchasing.access'), write: any('purchasing.order', 'purchasing.approve', 'purchasing.requisition') },
 
   // Sales. Stage, links and history change only through the server routes (SERVER_OWNED below).
   // Contacts kept in Imago for a BC customer (Ventes → Clients → fiche → Contacts): imported from HubSpot, a file or typed in.
@@ -1019,6 +1020,12 @@ export function apiRouter() {
     if (!me(req).can('accounting.invoices.post')) return forbid(res);
     bc.refuseBcWrite();
   }));
+  // The vendor names of BC, to pick a supplier on a requisition (number and name only; read-only).
+  const vendorPick: Check = any('purchasing.access', 'estimating.access', 'accounting.access');
+  r.get('/bc/pick/vendors', wrap(async (req, res) => {
+    if (!vendorPick(me(req))) return forbid(res);
+    res.json((await bc.listVendors()).map((v) => ({ no: v.no, name: v.name })));
+  }));
   // Read-only BC lists for Estimation (items, customers, vendors, orders, quotes, invoices).
   const bcData: Check = any('accounting.access', 'estimating.access');
   r.get('/bc/data/:kind', wrap(async (req, res) => {
@@ -1028,6 +1035,18 @@ export function apiRouter() {
     const category = req.query.category ? String(req.query.category) : undefined;
     const { rows, notes } = await bc.listBcData(kind, { category });
     res.json({ rows, notes, at: new Date().toISOString(), environment: config.bc.environment });
+  }));
+  // Stock of the items (on hand, available, reorder point, supplier) for the purchasing replenishment screen (read-only).
+  r.get('/bc/stock', wrap(async (req, res) => {
+    if (!any('purchasing.access', 'estimating.access', 'accounting.access')(me(req))) return forbid(res);
+    const { rows, notes } = await bc.listBcData('items', {});
+    res.json({
+      rows: rows.filter((x) => !x.blocked).map((x) => ({
+        no: x.no, name: x.name, unit: x.unit ?? '', category: x.category ?? '', inventory: x.inventory ?? 0, available: x.availableInventory, reorderPoint: x.reorderPoint,
+        vendorNo: x.vendorNo ?? '', vendorName: x.vendorName ?? '', unitCost: x.unitCost ?? 0, blocked: false, genProdPostingGroup: x.genProdPostingGroup ?? '',
+      })),
+      notes,
+    });
   }));
   // One record of those lists with every field BC gives and its lines (read-only).
   r.get('/bc/data/:kind/:id', wrap(async (req, res) => {
@@ -1251,7 +1270,7 @@ export function apiRouter() {
 
   /* ---------- Business Central items (Base de données → Inventaire BC): GET only, nothing here writes to BC ---------- */
 
-  const itemsRead: Check = any('estimating.access', 'dev.bctest');
+  const itemsRead: Check = any('estimating.access', 'dev.bctest', 'purchasing.access');
   r.get('/bc/items', wrap(async (req, res) => {
     if (!itemsRead(me(req))) return forbid(res);
     const top = Math.min(Math.max(Number(req.query.top) || 50, 1), 200);

@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { CheckCircle2, ClipboardList, FileText, PackageCheck, Plus, Search, ShoppingCart, Trash2, XCircle, Clock } from 'lucide-react';
+import { CheckCircle2, ClipboardList, FileText, PackageCheck, Plus, Search, ShoppingCart, Trash2, XCircle } from 'lucide-react';
 import { useAuth } from '@/auth/AuthContext';
 import { uid, useCollection } from '@/data/db';
 import { logAudit } from '@/data/stores';
@@ -9,11 +9,18 @@ import { useI18n } from '@/i18n';
 import { Page } from '@/components/Page';
 import { Can, Empty, Modal, PageHeader, useToast } from '@/components/ui';
 import { bcPurchaseOrders } from '@/modules/accounting/stores';
+import { workOrders } from '@/modules/workorders/stores';
+import { ensureEstimatingSeeded, materials, workCentres } from '@/modules/estimating/stores';
 import type { BcPurchaseOrder } from '@/modules/accounting/types';
 import {
-  PO_STATUS, PRIORITIES, REQ_STATUS, UNITS, ensurePurchasingSeeded, lineTotal, linesTotal, nextPoNo, nextReqNo, purchaseOrders, requisitions,
+  PO_STATUS, PRIORITIES, REQ_STATUS, UNITS, ensurePurchasingSeeded, lineTotal, linesTotal, nextPoNo, nextReqNo, projectOf, purchaseOrders, requisitions,
   type PoStatus, type PurLine, type PurchaseOrder, type Priority, type ReqStatus, type Requisition,
 } from './store';
+import { PurchaseTracker } from './PurchaseTracker';
+import { PurchasingDashboard } from './PurchasingDashboard';
+import { listBcVendors, type BcVendorLite } from './bcVendors';
+import { listBcItems } from '@/modules/database/bcItems';
+import type { BcItemRow } from '@/modules/database/bcItemTypes';
 
 const TONE_CLASS = { neutral: '', info: 'badge-info', ok: 'badge-ok', err: 'badge-err', accent: 'badge-accent' } as const;
 
@@ -32,57 +39,11 @@ function ReqBadge({ status }: { status: ReqStatus }) {
 /* ------------------------------ Overview ------------------------------ */
 export function PurchasingOverview() {
   useSeeded();
-  const { t, fmtMoney, fmtDate } = useI18n();
-  const userName = useUserName();
-  const { rows: reqs } = useCollection(requisitions);
-  const { rows: pos } = useCollection(purchaseOrders);
-  const toApprove = reqs.filter((r) => r.status === 'submitted');
-  const toOrder = reqs.filter((r) => r.status === 'approved');
-  const open = pos.filter((p) => p.status === 'open');
-  const today = new Date().toISOString().slice(0, 10);
-  const late = open.filter((p) => p.expectedAt.slice(0, 10) < today);
-  const openValue = open.reduce((s, p) => s + linesTotal(p.lines), 0);
-
-  const kpi = (to: string, label: string, value: string, hint: string, icon: ReactNode, tone = 'accent') => (
-    <Link to={to} className="card kpi">
-      <div className="kpi-top"><span className="kpi-label">{label}</span><span className={`kpi-icon ${tone}`}>{icon}</span></div>
-      <div className="kpi-value">{value}</div>
-      <div className="kpi-hint">{hint}</div>
-    </Link>
-  );
-
+  const { t } = useI18n();
   return (
-    <Page>
-      <PageHeader eyebrow={t('Achats', 'Purchasing')} title={t('Achats et réquisitions', 'Purchasing and requisitions')} subtitle={t('De la demande d’achat à la commande fournisseur.', 'From the purchase request to the supplier order.')} />
-      <div className="kpis">
-        {kpi('/purchasing/requisitions?status=submitted', t('À approuver', 'To approve'), String(toApprove.length), t('réquisitions en attente', 'requisitions waiting'), <Clock size={16} />, toApprove.length ? 'warn' : 'accent')}
-        {kpi('/purchasing/requisitions?status=approved', t('À commander', 'To order'), String(toOrder.length), t('approuvées, sans commande', 'approved, not ordered yet'), <ClipboardList size={16} />)}
-        {kpi('/purchasing/orders', t('Commandes ouvertes', 'Open orders'), String(open.length), fmtMoney(openValue), <ShoppingCart size={16} />)}
-        {kpi('/purchasing/orders', t('En retard', 'Late'), String(late.length), t('livraison dépassée', 'delivery overdue'), <PackageCheck size={16} />, late.length ? 'err' : 'ok')}
-      </div>
-      <div className="card">
-        <div className="card-head"><h3>{t('Réquisitions à approuver', 'Requisitions to approve')}</h3></div>
-        {toApprove.length ? (
-          <div className="table-wrap">
-            <table className="table">
-              <thead><tr><th>No</th><th>{t('Titre', 'Title')}</th><th>{t('Demandeur', 'Requester')}</th><th>{t('Requis le', 'Needed by')}</th><th className="num">{t('Estimé', 'Estimate')}</th></tr></thead>
-              <tbody>
-                {toApprove.map((r) => (
-                  <tr key={r.id}>
-                    <td className="mono"><Link to={`/purchasing/requisitions?open=${r.id}`}>{r.no}</Link></td>
-                    <td>{r.title}</td>
-                    <td className="muted">{r.requesterId ? userName(r.requesterId) : '—'}</td>
-                    <td className="muted">{fmtDate(r.neededBy)}</td>
-                    <td className="num">{fmtMoney(linesTotal(r.lines))}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <Empty icon={<CheckCircle2 size={36} />} title={t('Rien à approuver', 'Nothing to approve')} />
-        )}
-      </div>
+    <Page wide>
+      <PageHeader eyebrow={t('Achats', 'Purchasing')} title={t('Achats et réquisitions', 'Purchasing and requisitions')} subtitle={t('De la demande d’achat à la commande fournisseur : ce qui attend une décision, ce qui est en retard et où va l’argent.', 'From purchase request to supplier order: what waits for a decision, what is late and where the money goes.')} />
+      <PurchasingDashboard />
     </Page>
   );
 }
@@ -97,6 +58,25 @@ function RequisitionEditor({ req, onClose }: { req: Requisition | null; onClose:
   const nav = useNavigate();
   const userName = useUserName();
   const [f, setF] = useState<Requisition | null>(null);
+  const { rows: files } = useCollection(workOrders);
+  const { rows: centres } = useCollection(workCentres);
+  const { rows: mats } = useCollection(materials);
+  useEffect(() => {
+    void ensureEstimatingSeeded();
+  }, []);
+  /** Business Central: the vendors for the supplier, the items for the item codes (found as the code is typed). */
+  const [vendors, setVendors] = useState<BcVendorLite[]>([]);
+  const [bcHits, setBcHits] = useState<BcItemRow[]>([]);
+  const seq = useRef(0);
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    let live = true;
+    void listBcVendors().then((v) => live && setVendors(v));
+    return () => {
+      live = false;
+      window.clearTimeout(timer.current);
+    };
+  }, []);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -110,6 +90,25 @@ function RequisitionEditor({ req, onClose }: { req: Requisition | null; onClose:
   const editable = f.status === 'draft' || f.status === 'rejected';
   const set = (patch: Partial<Requisition>) => setF({ ...f, ...patch });
   const setLine = (id: string, patch: Partial<PurLine>) => set({ lines: f.lines.map((l) => (l.id === id ? { ...l, ...patch } : l)) });
+  /** A code typed on a line: look it up in Business Central; an exact item number fills what is still empty (name, unit, cost). */
+  const lookup = (lineId: string, code: string) => {
+    window.clearTimeout(timer.current);
+    const q = code.trim();
+    if (q.length < 2) return;
+    const my = ++seq.current;
+    timer.current = window.setTimeout(() => {
+      listBcItems(q, 0, { hideBlocked: true })
+        .then((r) => {
+          if (my !== seq.current) return;
+          setBcHits(r.rows);
+          const hit = r.rows.find((i) => i.number.toLowerCase() === q.toLowerCase());
+          if (!hit) return;
+          const unit = /^unit[eé]?$/i.test(hit.unit) ? 'unité' : hit.unit.toLowerCase();
+          setF((p) => p && { ...p, lines: p.lines.map((l) => (l.id === lineId ? { ...l, description: l.description.trim() ? l.description : hit.name, unit: l.unit && l.unit !== 'unité' ? l.unit : unit || l.unit, unitPrice: l.unitPrice ? l.unitPrice : (hit.unitCost ?? 0) } : l)) });
+        })
+        .catch(() => undefined);
+    }, 250);
+  };
   const valid = f.title.trim() && f.lines.length > 0 && f.lines.every((l) => l.description.trim() && l.qty > 0);
 
   const save = async (status: ReqStatus, extra: Partial<Requisition> = {}, msg?: string) => {
@@ -177,8 +176,23 @@ function RequisitionEditor({ req, onClose }: { req: Requisition | null; onClose:
       <fieldset disabled={!editable} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
         <div className="grid-2" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
           <label className="field" style={{ gridColumn: '1 / -1' }}>{t('Titre', 'Title')}<input className="input" value={f.title} onChange={(e) => set({ title: e.target.value })} placeholder={t('Ex. : Carton SBS pour la soumission S26-0003', 'E.g. SBS board for quote S26-0003')} /></label>
-          <label className="field">{t('Département', 'Department')}<input className="input" value={f.department} onChange={(e) => set({ department: e.target.value })} /></label>
-          <label className="field">{t('Fournisseur suggéré', 'Suggested supplier')}<input className="input" value={f.supplier} onChange={(e) => set({ supplier: e.target.value })} /></label>
+          <label className="field">{t('Projet', 'Project')}
+            <select className="input" value={f.workOrderId ?? (f.project ? '__old' : '')} onChange={(e) => { const w = files.find((x) => x.id === e.target.value); set(w ? { workOrderId: w.id, project: `${w.no} — ${w.project}` } : { workOrderId: undefined, project: undefined }); }}>
+              <option value="">{t('Aucun projet', 'No project')}</option>
+              {f.project && !f.workOrderId && <option value="__old" disabled>{f.project}</option>}
+              {files.map((w) => <option key={w.id} value={w.id}>{w.no} — {w.project}</option>)}
+            </select>
+          </label>
+          <label className="field">{t('Département / poste de travail', 'Department / work station')}
+            <select className="input" value={f.department} onChange={(e) => set({ department: e.target.value })}>
+              <option value="">{t('— Choisir un poste de travail —', '— Pick a work station —')}</option>
+              {f.department && !centres.some((c) => c.name === f.department) && <option value={f.department}>{f.department}</option>}
+              {centres.filter((c) => c.active !== false).map((c) => <option key={c.id} value={c.name}>{c.name}</option>)}
+            </select>
+          </label>
+          <label className="field">{t('Fournisseur suggéré', 'Suggested supplier')}<input className="input" list="req-vendors" placeholder={t('Fournisseur de Business Central…', 'Business Central vendor…')} value={f.supplier} onChange={(e) => set({ supplier: e.target.value })} />
+            <datalist id="req-vendors">{vendors.map((v) => <option key={v.no} value={v.name}>{v.no}</option>)}</datalist>
+          </label>
           <label className="field">{t('Requis le', 'Needed by')}<input className="input" type="date" value={f.neededBy} onChange={(e) => set({ neededBy: e.target.value })} /></label>
           <label className="field">{t('Priorité', 'Priority')}
             <select className="input" value={f.priority} onChange={(e) => set({ priority: e.target.value as Priority })}>
@@ -186,13 +200,20 @@ function RequisitionEditor({ req, onClose }: { req: Requisition | null; onClose:
             </select>
           </label>
         </div>
+        {f.workOrderId && <p className="small" style={{ margin: '10px 0 0' }}><Link to={`/workorders/dossier/${f.workOrderId}`}>{t('Ouvrir le dossier de production', 'Open the production file')}</Link> <span className="faint">· {f.project}</span></p>}
         <h4 style={{ margin: '18px 0 8px' }}>{t('Articles demandés', 'Requested items')}</h4>
         <div className="table-wrap">
           <table className="table">
-            <thead><tr><th>{t('Description', 'Description')}</th><th style={{ width: 90 }}>{t('Qté', 'Qty')}</th><th style={{ width: 120 }}>{t('Unité', 'Unit')}</th><th style={{ width: 120 }}>{t('Prix estimé', 'Est. price')}</th><th className="num" style={{ width: 110 }}>{t('Total', 'Total')}</th><th style={{ width: 40 }} /></tr></thead>
+            <thead><tr><th style={{ width: 150 }}>{t('Code d’item', 'Item code')}</th><th>{t('Description', 'Description')}</th><th style={{ width: 90 }}>{t('Qté', 'Qty')}</th><th style={{ width: 120 }}>{t('Unité', 'Unit')}</th><th style={{ width: 120 }}>{t('Prix estimé', 'Est. price')}</th><th className="num" style={{ width: 110 }}>{t('Total', 'Total')}</th><th style={{ width: 40 }} /></tr></thead>
             <tbody>
               {f.lines.map((l) => (
                 <tr key={l.id}>
+                  <td><input className="input mono" list="req-item-codes" aria-label={t('Code d’item', 'Item code')} placeholder={t('Code', 'Code')} value={l.code ?? ''} onChange={(e) => {
+                    const code = e.target.value;
+                    const m = mats.find((x) => x.code.toLowerCase() === code.trim().toLowerCase() || (x.bcNo && x.bcNo.toLowerCase() === code.trim().toLowerCase()));
+                    setLine(l.id, { code, ...(m && !l.description.trim() ? { description: m.name } : {}) });
+                    lookup(l.id, code);
+                  }} /></td>
                   <td><input className="input" aria-label={t('Description', 'Description')} value={l.description} onChange={(e) => setLine(l.id, { description: e.target.value })} /></td>
                   <td><input className="input" type="number" min={0} aria-label={t('Quantité', 'Quantity')} value={l.qty} onChange={(e) => setLine(l.id, { qty: Number(e.target.value) })} /></td>
                   <td><select className="input" aria-label={t('Unité', 'Unit')} value={l.unit} onChange={(e) => setLine(l.id, { unit: e.target.value })}>{[...new Set([...UNITS, l.unit])].map((u) => <option key={u}>{u}</option>)}</select></td>
@@ -202,8 +223,12 @@ function RequisitionEditor({ req, onClose }: { req: Requisition | null; onClose:
                 </tr>
               ))}
             </tbody>
-            <tfoot><tr><td colSpan={4} className="num"><strong>{t('Total estimé', 'Estimated total')}</strong></td><td className="num"><strong>{fmtMoney(total)}</strong></td><td /></tr></tfoot>
+            <tfoot><tr><td colSpan={5} className="num"><strong>{t('Total estimé', 'Estimated total')}</strong></td><td className="num"><strong>{fmtMoney(total)}</strong></td><td /></tr></tfoot>
           </table>
+          <datalist id="req-item-codes">
+            {bcHits.map((i) => <option key={`bc${i.number}`} value={i.number}>{`${i.name} · BC`}</option>)}
+            {[...new Set(mats.flatMap((m) => [m.code, m.bcNo ?? '']).filter(Boolean))].filter((c) => !bcHits.some((i) => i.number === c)).sort().map((c) => <option key={c} value={c} />)}
+          </datalist>
         </div>
         {editable && <button className="btn btn-sm" style={{ marginTop: 8 }} onClick={() => set({ lines: [...f.lines, blankLine()] })}><Plus size={14} /> {t('Ajouter un article', 'Add an item')}</button>}
         <label className="field" style={{ marginTop: 14, display: 'block' }}>{t('Notes', 'Notes')}<textarea className="input" rows={2} value={f.notes} onChange={(e) => set({ notes: e.target.value })} /></label>
@@ -231,6 +256,14 @@ export function Requisitions() {
   const params = new URLSearchParams(window.location.search);
   const [filter, setFilter] = useState<ReqStatus | 'all'>((params.get('status') as ReqStatus | null) ?? 'all');
   const [q, setQ] = useState('');
+  const { can: canDo } = useAuth();
+  const [view, setView] = useState<'req' | 'track'>(params.get('vue') === 'suivi' ? 'track' : 'req');
+  const [project, setProject] = useState('');
+  const [supplier, setSupplier] = useState('');
+  const [item, setItem] = useState('');
+  const [dateOn, setDateOn] = useState<'neededBy' | 'createdAt'>('neededBy');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
   const [editing, setEditing] = useState<Requisition | null>(null);
   const openId = params.get('open');
 
@@ -244,13 +277,26 @@ export function Requisitions() {
     }
   }, [openId, rows, nav]);
 
-  const filtered = useMemo(() => {
+  const NONE = '__none';
+  /** Every filter but the status: the status tabs count what is left once these are applied. */
+  const base = useMemo(() => {
     const s = q.toLowerCase();
     return rows
-      .filter((r) => filter === 'all' || r.status === filter)
-      .filter((r) => !s || [r.no, r.title, r.supplier, r.department].some((v) => v.toLowerCase().includes(s)))
-      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  }, [rows, filter, q]);
+      .filter((r) => !s || [r.no, r.title, r.supplier, r.department, projectOf(r), ...r.lines.map((l) => l.description)].some((v) => v.toLowerCase().includes(s)))
+      .filter((r) => !project || (project === NONE ? !projectOf(r) : projectOf(r) === project))
+      .filter((r) => !supplier || (supplier === NONE ? !r.supplier : r.supplier === supplier))
+      .filter((r) => !item || r.lines.some((l) => l.description === item))
+      .filter((r) => {
+        const d = (dateOn === 'neededBy' ? r.neededBy : r.createdAt).slice(0, 10);
+        return (!from || (d && d >= from)) && (!to || (d && d <= to));
+      });
+  }, [rows, q, project, supplier, item, dateOn, from, to]);
+  const filtered = useMemo(() => base.filter((r) => filter === 'all' || r.status === filter).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)), [base, filter]);
+  const projects = useMemo(() => [...new Set(rows.map(projectOf).filter(Boolean))].sort(), [rows]);
+  const suppliers = useMemo(() => [...new Set(rows.map((r) => r.supplier).filter(Boolean))].sort(), [rows]);
+  const itemNames = useMemo(() => [...new Set(rows.flatMap((r) => r.lines.map((l) => l.description)).filter(Boolean))].sort(), [rows]);
+  const hasFilter = !!(q || project || supplier || item || from || to);
+  const clearFilters = () => { setQ(''); setProject(''); setSupplier(''); setItem(''); setFrom(''); setTo(''); };
 
   const blank = (): Requisition => ({
     id: uid('rq'), no: '', title: '', requesterId: user?.id ?? '', department: '', neededBy: '', priority: 'normal', status: 'draft',
@@ -262,14 +308,26 @@ export function Requisitions() {
       <PageHeader
         eyebrow={t('Achats', 'Purchasing')}
         title={t('Réquisitions', 'Requisitions')}
-        actions={<Can permission="purchasing.requisition"><button className="btn btn-primary" onClick={() => setEditing(blank())}><Plus size={16} /> {t('Nouvelle réquisition', 'New requisition')}</button></Can>}
+        actions={
+          <>
+            {canDo('workorders.access') && (
+              <div className="seg" role="tablist" aria-label={t('Vue', 'View')}>
+                <button role="tab" aria-selected={view === 'req'} className={view === 'req' ? 'on' : ''} onClick={() => setView('req')}>{t('Réquisitions', 'Requisitions')}</button>
+                <button role="tab" aria-selected={view === 'track'} className={view === 'track' ? 'on' : ''} onClick={() => setView('track')}>{t('Suivi des achats', 'Purchase follow-up')}</button>
+              </div>
+            )}
+            <Can permission="purchasing.requisition"><button className="btn btn-primary" onClick={() => setEditing(blank())}><Plus size={16} /> {t('Nouvelle réquisition', 'New requisition')}</button></Can>
+          </>
+        }
       />
+      {view === 'track' ? <PurchaseTracker /> : (
+      <>
       <div className="row row-wrap" style={{ marginBottom: 16 }}>
         <div className="tabs" role="tablist" style={{ marginBottom: 0, borderBottom: 'none' }}>
           {(['all', ...REQ_STATUS.map((s) => s.key)] as const).map((k) => (
             <button key={k} role="tab" aria-selected={filter === k} className={`tab ${filter === k ? 'active' : ''}`} onClick={() => setFilter(k)}>
               {k === 'all' ? t('Toutes', 'All') : t(REQ_STATUS.find((s) => s.key === k)!.label)}
-              <span className="faint small" style={{ marginLeft: 6 }}>{rows.filter((r) => k === 'all' || r.status === k).length}</span>
+              <span className="faint small" style={{ marginLeft: 6 }}>{base.filter((r) => k === 'all' || r.status === k).length}</span>
             </button>
           ))}
         </div>
@@ -279,16 +337,49 @@ export function Requisitions() {
           <input className="input" style={{ paddingLeft: 34 }} placeholder={t('No, titre, fournisseur…', 'No., title, supplier…')} value={q} onChange={(e) => setQ(e.target.value)} aria-label={t('Recherche', 'Search')} />
         </div>
       </div>
+      <div className="row row-wrap req-filters" style={{ marginBottom: 16, gap: 10, alignItems: 'flex-end' }}>
+        <label className="field req-f">{t('Projet', 'Project')}
+          <select className="input" value={project} onChange={(e) => setProject(e.target.value)}>
+            <option value="">{t('Tous les projets', 'All projects')}</option>
+            <option value={NONE}>{t('Sans projet', 'No project')}</option>
+            {projects.map((p) => <option key={p} value={p}>{p}</option>)}
+          </select>
+        </label>
+        <label className="field req-f">{t('Item', 'Item')}
+          <select className="input" value={item} onChange={(e) => setItem(e.target.value)}>
+            <option value="">{t('Tous les items', 'All items')}</option>
+            {itemNames.map((p) => <option key={p} value={p}>{p}</option>)}
+          </select>
+        </label>
+        <label className="field req-f">{t('Fournisseur', 'Supplier')}
+          <select className="input" value={supplier} onChange={(e) => setSupplier(e.target.value)}>
+            <option value="">{t('Tous les fournisseurs', 'All suppliers')}</option>
+            <option value={NONE}>{t('Sans fournisseur', 'No supplier')}</option>
+            {suppliers.map((p) => <option key={p} value={p}>{p}</option>)}
+          </select>
+        </label>
+        <label className="field req-f req-f-sm">{t('Date', 'Date')}
+          <select className="input" value={dateOn} onChange={(e) => setDateOn(e.target.value as 'neededBy' | 'createdAt')}>
+            <option value="neededBy">{t('Requis le', 'Needed by')}</option>
+            <option value="createdAt">{t('Créée le', 'Created')}</option>
+          </select>
+        </label>
+        <label className="field req-f req-f-sm">{t('Du', 'From')}<input className="input" type="date" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} /></label>
+        <label className="field req-f req-f-sm">{t('Au', 'To')}<input className="input" type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} /></label>
+        {hasFilter && <button className="btn btn-sm" onClick={clearFilters}>{t('Effacer les filtres', 'Clear filters')}</button>}
+        <span className="faint small" style={{ marginLeft: 'auto', paddingBottom: 8 }}>{t(`${filtered.length} sur ${rows.length} réquisition(s)`, `${filtered.length} of ${rows.length} requisition(s)`)}</span>
+      </div>
       <div className="card">
         {filtered.length ? (
           <div className="table-wrap">
             <table className="table">
-              <thead><tr><th>No</th><th>{t('Titre', 'Title')}</th><th>{t('Demandeur', 'Requester')}</th><th>{t('Fournisseur', 'Supplier')}</th><th>{t('Requis le', 'Needed by')}</th><th>{t('Priorité', 'Priority')}</th><th>{t('Statut', 'Status')}</th><th className="num">{t('Estimé', 'Estimate')}</th></tr></thead>
+              <thead><tr><th>No</th><th>{t('Titre', 'Title')}</th><th>{t('Projet', 'Project')}</th><th>{t('Demandeur', 'Requester')}</th><th>{t('Fournisseur', 'Supplier')}</th><th>{t('Requis le', 'Needed by')}</th><th>{t('Priorité', 'Priority')}</th><th>{t('Statut', 'Status')}</th><th className="num">{t('Estimé', 'Estimate')}</th></tr></thead>
               <tbody>
                 {filtered.map((r) => (
                   <tr key={r.id} className="clickable" onClick={() => setEditing(r)}>
                     <td className="mono">{r.no}</td>
                     <td>{r.title}<div className="faint small">{r.department}</div></td>
+                    <td className="muted small">{projectOf(r) || '—'}</td>
                     <td className="muted small">{r.requesterId ? userName(r.requesterId) : '—'}</td>
                     <td className="muted">{r.supplier || '—'}</td>
                     <td className="muted">{r.neededBy ? fmtDate(r.neededBy) : '—'}</td>
@@ -301,9 +392,11 @@ export function Requisitions() {
             </table>
           </div>
         ) : (
-          <Empty icon={<ClipboardList size={36} />} title={t('Aucune réquisition', 'No requisitions')} />
+          <Empty icon={<ClipboardList size={36} />} title={hasFilter ? t('Aucune réquisition ne correspond aux filtres', 'No requisition matches the filters') : t('Aucune réquisition', 'No requisitions')} />
         )}
       </div>
+      </>
+      )}
       <RequisitionEditor req={editing} onClose={() => setEditing(null)} />
     </Page>
   );
@@ -558,13 +651,13 @@ export function Orders() {
           <>
             <div className="table-wrap">
               <table className="table">
-                <thead><tr><th>{t('Description', 'Description')}</th><th className="num">{t('Qté', 'Qty')}</th><th>{t('Unité', 'Unit')}</th><th className="num">{t('Prix', 'Price')}</th><th className="num">{t('Total', 'Total')}</th></tr></thead>
+                <thead><tr><th>{t('Code d’item', 'Item code')}</th><th>{t('Description', 'Description')}</th><th className="num">{t('Qté', 'Qty')}</th><th>{t('Unité', 'Unit')}</th><th className="num">{t('Prix', 'Price')}</th><th className="num">{t('Total', 'Total')}</th></tr></thead>
                 <tbody>
                   {open.lines.map((l) => (
-                    <tr key={l.id}><td>{l.description}</td><td className="num">{l.qty}</td><td>{l.unit}</td><td className="num">{fmtMoney(l.unitPrice)}</td><td className="num">{fmtMoney(lineTotal(l))}</td></tr>
+                    <tr key={l.id}><td className="mono">{l.code ?? ''}</td><td>{l.description}</td><td className="num">{l.qty}</td><td>{l.unit}</td><td className="num">{fmtMoney(l.unitPrice)}</td><td className="num">{fmtMoney(lineTotal(l))}</td></tr>
                   ))}
                 </tbody>
-                <tfoot><tr><td colSpan={4} className="num"><strong>{t('Total', 'Total')}</strong></td><td className="num"><strong>{fmtMoney(linesTotal(open.lines))}</strong></td></tr></tfoot>
+                <tfoot><tr><td colSpan={5} className="num"><strong>{t('Total', 'Total')}</strong></td><td className="num"><strong>{fmtMoney(linesTotal(open.lines))}</strong></td></tr></tfoot>
               </table>
             </div>
             {open.notes && <p className="small muted" style={{ marginTop: 10 }}>{open.notes}</p>}
