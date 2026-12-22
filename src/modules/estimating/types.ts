@@ -276,6 +276,39 @@ export interface ProductDef {
   bcNo?: string;
   bcCategory?: string;
   bc?: { description: string; unitCost: number; syncedAt: string };
+  /* ---- product sheet (product wizard); all optional: products imported from BC only have the fields above ---- */
+  /** Key of the product type (packaging, paper…) and the finer descriptor within its category. */
+  type?: string;
+  descriptif?: string;
+  maker?: string;
+  finish?: string;
+  colour?: string;
+  caliperIn?: string;
+  widthIn?: number;
+  lengthIn?: number;
+  heightIn?: number;
+  /** Packaging: time required and average weight, or a fixed quantity. */
+  timeRequired?: number;
+  avgWeightLb?: number;
+  fixedQty?: number;
+  /** Paper: base size, M weight at the base size, purchase format (inches). */
+  paperBase?: string;
+  weightMBase?: number;
+  purchaseWidthIn?: number;
+  purchaseHeightIn?: number;
+  /** Quantity per package (carton, pallet…), "set of", and whether orders are rounded up to whole packages. */
+  packQty?: number;
+  packUnit?: string;
+  setOf?: number;
+  autoRound?: boolean;
+  notes?: string;
+  specFiles?: AttachedFile[];
+  suppliers?: { id: string; name: string; unit: string; cost: number }[];
+  saleUnit?: string;
+  marginPct?: number;
+  glPurchase?: string;
+  oldBcCode?: string;
+  createdAt?: string;
 }
 
 /** A packaging line of an item: what the product is shipped in. */

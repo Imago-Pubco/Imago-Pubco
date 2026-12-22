@@ -11,6 +11,8 @@ import type { Material } from '../types';
 import { SourceTag } from '../SourceTag';
 import { BcImportModal, BcSyncButton } from '../BcSync';
 import { BcPushButton } from '../BcPush';
+import { BcItemsTab } from '@/modules/database/BcItemsTab';
+import { ProductWizard } from '../components/ProductWizard';
 import { costPerM2From, materialSource, mergeBcItems, restoreFromBc, type MaterialSource } from '../bcMaterials';
 
 const CATEGORIES: { key: Material['category']; fr: string; en: string }[] = [
@@ -27,6 +29,9 @@ export function Materials() {
   const toast = useToast();
   const { rows } = useCollection(materials);
   const [edit, setEdit] = useState<Material | null>(null);
+  /** The catalogue (materials used for pricing) or every item of Business Central. */
+  const [view, setView] = useState<'materials' | 'bc'>('materials');
+  const [newProduct, setNewProduct] = useState(false);
   // Database › BC inventory sends the material to edit here (a new one is only saved when the form is saved).
   const loc = useLocation();
   const nav = useNavigate();
@@ -34,6 +39,7 @@ export function Materials() {
     const m = (loc.state as { editMaterial?: Material } | null)?.editMaterial;
     if (!m) return;
     setEdit(m);
+    setView('materials');
     nav(loc.pathname, { replace: true, state: null });
   }, [loc.state, loc.pathname, nav]);
   const manage = can('estimating.catalog');
@@ -72,14 +78,22 @@ export function Materials() {
                   </button>
                 </>
               )}
-              <button className="btn btn-primary" onClick={() => setEdit({ id: uid('mat_'), code: '', name: '', category: 'carton', caliper: '', costPerM2: 0 })}>
+              <button className="btn btn-primary" onClick={() => setNewProduct(true)}>
+                <Plus size={16} /> {t('Nouveau produit', 'New product')}
+              </button>
+              <button className="btn" onClick={() => setEdit({ id: uid('mat_'), code: '', name: '', category: 'carton', caliper: '', costPerM2: 0 })}>
                 <Plus size={16} /> {t('Matériau', 'Material')}
               </button>
             </>
           )
         }
       />
-      {CATEGORIES.map((c) => {
+      <div className="seg" role="tablist" aria-label={t('Vue', 'View')} style={{ marginBottom: 16 }}>
+        <button role="tab" aria-selected={view === 'materials'} className={view === 'materials' ? 'on' : ''} onClick={() => setView('materials')}>{t('Matériaux du catalogue', 'Catalogue materials')}</button>
+        <button role="tab" aria-selected={view === 'bc'} className={view === 'bc' ? 'on' : ''} onClick={() => setView('bc')}>{t('Tous les articles BC', 'All BC items')}</button>
+      </div>
+      {view === 'bc' && <BcItemsTab />}
+      {view === 'materials' && CATEGORIES.map((c) => {
         const list = rows.filter((r) => r.category === c.key);
         if (!list.length) return null;
         return (
@@ -261,6 +275,7 @@ export function Materials() {
           </div>
         )}
       </Modal>
+      {newProduct && <ProductWizard onClose={() => setNewProduct(false)} />}
       {importing && <ImportModal existing={rows} onClose={() => setImporting(false)} />}
       {stamp && <p className="faint small" style={{ marginTop: 8 }}>{t('Dernière importation de Business Central :', 'Last Business Central import:')} {stamp.slice(0, 16).replace('T', ' ')}</p>}
     </Page>

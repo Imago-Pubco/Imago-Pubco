@@ -10,6 +10,7 @@ import { BcImportModal, BcProductsSyncButton } from '../estimating/BcSync';
 import { BcPushButton } from '../estimating/BcPush';
 import { mergeBcProducts, productSource, restoreProduct } from '../estimating/bcProducts';
 import { estDestinations, estOperations, estPresses, estProducts } from '../estimating/stores';
+import { ProductWizard } from '../estimating/components/ProductWizard';
 import { ensureCatalogs } from '../estimating/items';
 import { Field } from '../estimating/components/ClientForm';
 import { FoldButton } from '../estimating/components/bits';
@@ -26,7 +27,7 @@ interface Col<T> {
 
 /** One editable list of the database: search, table, add / edit / delete. */
 function CatalogTab<T extends { id: string }>({
-  store, blank, cols, search, form, valid, labelOf, newLabel, emptyLabel, tag, headExtra, rowExtra,
+  store, blank, cols, search, form, valid, labelOf, newLabel, emptyLabel, tag, headExtra, rowExtra, wizard,
 }: {
   store: Collection<T>;
   blank: () => T;
@@ -41,12 +42,15 @@ function CatalogTab<T extends { id: string }>({
   tag?: ReactNode;
   headExtra?: ReactNode;
   rowExtra?: (r: T) => ReactNode;
+  /** A window of its own to create (row = null) or edit a row, in place of the simple form. */
+  wizard?: (row: T | null, close: () => void) => ReactNode;
 }) {
   const { t } = useI18n();
   const { can } = useAuth();
   const toast = useToast();
   const { rows } = useCollection(store);
   const [edit, setEdit] = useState<T | null>(null);
+  const [wiz, setWiz] = useState<{ row: T | null } | null>(null);
   const [q, setQ] = useState('');
   const manage = can('estimating.catalog') || can('estimating.edit');
   const list = rows.filter((r) => search(r).toLowerCase().includes(q.toLowerCase()));
@@ -77,7 +81,7 @@ function CatalogTab<T extends { id: string }>({
         <span className="spacer" />
         {headExtra}
         {manage && (
-          <button className="btn btn-primary" onClick={() => setEdit(blank())}>
+          <button className="btn btn-primary" onClick={() => (wizard ? setWiz({ row: null }) : setEdit(blank()))}>
             <Plus size={16} /> {newLabel}
           </button>
         )}
@@ -99,7 +103,7 @@ function CatalogTab<T extends { id: string }>({
                     {manage && (
                       <>
                         {rowExtra?.(r)}
-                        <button className="btn btn-ghost btn-icon btn-sm" aria-label={t('Modifier', 'Edit')} onClick={() => setEdit(r)}><Pencil size={15} /></button>
+                        <button className="btn btn-ghost btn-icon btn-sm" aria-label={t('Modifier', 'Edit')} onClick={() => (wizard ? setWiz({ row: r }) : setEdit(r))}><Pencil size={15} /></button>
                         <button className="btn btn-ghost btn-icon btn-sm" aria-label={t('Supprimer', 'Delete')} onClick={() => remove(r)}><Trash2 size={15} /></button>
                       </>
                     )}
@@ -112,6 +116,7 @@ function CatalogTab<T extends { id: string }>({
       ) : (
         <Empty icon={null} title={emptyLabel} />
       )}
+      {wiz && wizard?.(wiz.row, () => setWiz(null))}
       <Modal
         open={!!edit}
         onClose={() => setEdit(null)}
@@ -342,6 +347,7 @@ export function ProductsTab() {
         <button className="btn btn-ghost btn-icon btn-sm" title={t('Remettre les valeurs de Business Central', 'Restore the Business Central values')} aria-label="Restore" onClick={() => estProducts.update(r.id, restoreProduct(r))}><RotateCcw size={15} /></button>
       )}
       store={estProducts}
+      wizard={(row, close) => <ProductWizard initial={row} onClose={close} />}
       blank={() => ({ id: uid('prod_'), code: '', category: '', description: '', unitCost: 0 })}
       search={(r) => `${r.code} ${r.category} ${r.description}`}
       labelOf={(r) => r.code || r.description}
