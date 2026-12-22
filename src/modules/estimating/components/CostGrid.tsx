@@ -1,3 +1,4 @@
+import { stampedComponents } from '../ups';
 import { useCollection } from '@/data/db';
 import { useI18n } from '@/i18n';
 import { estOperations } from '../stores';
@@ -92,7 +93,7 @@ export function CostGrid({ item, breaks, qty }: Props) {
       rows.push({ kind: 'line', key: `base-${l.key}`, label: t(COST_NAME[l.key]), cost: (q) => breaks.find((b) => b.quantity === q)?.lines.find((x) => x.key === l.key)?.amount ?? 0 });
     }
   }
-  for (const c of item.components ?? []) {
+  for (const c of stampedComponents(item.components)) {
     if (!c.operations.length && !c.packaging.length) continue;
     rows.push({ kind: 'group', key: `g-${c.id}`, label: c.name || t('Composante', 'Component') });
     const mult = (c.share ?? 1) * Math.max(1, c.sets || 1);

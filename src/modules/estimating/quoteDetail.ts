@@ -1,6 +1,7 @@
 /** The quote broken down line by line: base model, then each component with its prepress, operations and packaging, then the global operations and the shipping. Pure: no React. */
 import type { EstimateItem, ItemComponent, ItemOperation, ItemPackaging } from './types';
 import { compQty, opCost, opHours, opMaterial, opTotalQty, opUnits, packCost, packCount, shipCost, type ItemPrice } from './extras';
+import { stampedComponents } from './ups';
 import { PREPRESS_RATE, filesHoursOf, graphicsHoursOf, prepressTotals } from './prepress';
 
 const fin = (n: number) => (Number.isFinite(n) ? n : 0);
@@ -114,7 +115,7 @@ export function quoteDetail(item: EstimateItem, p: ItemPrice): QuoteDetail {
     rows: p.lines.filter((l) => l.amount > 0).map((l) => row({ key: l.key, kind: 'line', label: l.key, cost: l.amount })),
   });
 
-  for (const c of item.components ?? []) {
+  for (const c of stampedComponents(item.components)) {
     const cq = compQty(c, q);
     const pp = prepressTotals(c.prepress);
     const rows: DetailRow[] = [];

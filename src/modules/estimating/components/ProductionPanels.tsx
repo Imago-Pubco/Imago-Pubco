@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Box, Copy, Factory, FilePenLine, GripVertical, Handshake, Layers, Paperclip, Plus, SlidersHorizontal, Trash2, Truck, X } from 'lucide-react';
 import { uid, useCollection } from '@/data/db';
 import { useI18n } from '@/i18n';
@@ -8,13 +8,15 @@ import { uploadEstimateFile } from '../ai';
 import { estPresses, materials } from '../stores';
 import { bcVendors } from '@/modules/accounting/stores';
 import { ensureCatalogs } from '../items';
-import { compQty, opAutoQty, opCost, opHours, opLabour, opMaterial, opQtyFromDef, opTotalQty, packCost, packCount, packLabourCost, packMaterialCost, shipCost } from '../extras';
+import { calcUps, componentUps, stampUps, stampedComponents } from '../ups';
+import { compQty, opUnits, opAutoQty, opCost, opHours, opLabour, opMaterial, opQtyFromDef, opTotalQty, packCost, packCount, packLabourCost, packMaterialCost, shipCost } from '../extras';
 import { SHIP_METHODS } from '../catalogSeeds';
 import { PROOF_TYPES, fmtHours, parseHours, prepressTotals, proofKind, proofSell } from '../prepress';
 import { componentPrint } from '../componentPrint';
 import { useEstSettings } from '../ui';
 import { Field } from './ClientForm';
 import { MaterialPicker } from './MaterialPicker';
+import { FilePreview } from './bits';
 import { DestinationPicker, OperationPicker, ProductPicker, UNIT_LABEL } from './pickers';
 import type { AttachedFile, EstimateItem, ItemComponent, ItemOperation, ItemPackaging, ItemShipment, OpKind, OperationDef, PrepressProof, ProductDef } from '../types';
 
@@ -49,15 +51,7 @@ const toPackaging = (p: ProductDef): ItemPackaging => ({
   id: uid('ip_'), productId: p.id, code: p.code, category: p.category, description: p.description, unitCost: p.unitCost, perPackage: 1,
 });
 
-/** Pieces that fit on a sheet (best of both orientations), margins included. */
-export function calcUps(sheet: { h: number; w: number }, piece: { h: number; w: number }, bleed: number): number {
-  const ph = piece.h + 2 * bleed;
-  const pw = piece.w + 2 * bleed;
-  if (!(sheet.h > 0 && sheet.w > 0 && ph > 0 && pw > 0)) return 1;
-  const a = Math.floor(sheet.w / pw) * Math.floor(sheet.h / ph);
-  const b = Math.floor(sheet.w / ph) * Math.floor(sheet.h / pw);
-  return Math.max(1, a, b);
-}
+export { calcUps, componentUps };
 
 const num = (v: string) => (v === '' ? 0 : +v);
 
@@ -210,7 +204,7 @@ export function OperationsEditor({ value, onChange, qty, editable = true, pickRe
         </button>
       )}
       <OperationPicker open={picking} onlyKind={onlyKind} onClose={() => setPicking(false)} onPick={(d) => { const op = toOperation(d); onChange([...value, op]); setPicking(false); setEditId(op.id); }} />
-      {editing && <OperationModal op={editing} qty={qty} quantities={quantities} qtyOf={qtyOf} component={component} onClose={() => setEditId(null)} onRemove={editable ? () => { onChange(value.filter((x) => x.id !== editing.id)); setEditId(null); } : undefined} onSave={(p) => { patch(editing.id, p); setEditId(null); }} />}
+      {editing && <OperationModal op={editing} qty={qty} quantities={quantities} qtyOf={qtyOf} component={component} onClose={() => setEditId(null)} onRemove={editable ? () => { onChange(value.filter((x) => x.id !== editing.id)); setEditId(null); } : undefined} onSave={(p) => { patch(editing.id, p); setEditId(null); }} onChange={editable ? (p) => patch(editing.id, p) : undefined} />}
     </div>
   );
 }
@@ -268,12 +262,60 @@ export function PackagingEditor({ value, onChange, qty, editable = true, pickReq
 /** Units of the material of an operation. "forfait" is a flat charge: the quantity is 1 whatever the item quantity. */
 const MAT_UNITS = ['unité', 'forfait', 'feuille', 'pi²', 'm²', 'pi', 'm', 'lb', 'kg', 'L', 'rouleau', 'boîte', 'heure'];
 
-function OperationModal({ op, qty: qtyProp, quantities, qtyOf, component, onSave, onRemove, onClose }: { op: ItemOperation; qty: number; quantities?: number[]; qtyOf?: (itemQty: number) => number; component?: ItemComponent; onSave: (p: Partial<ItemOperation>) => void; onRemove?: () => void; onClose: () => void }) {
+function OperationModal({ op, qty: qtyProp, quantities, qtyOf, component, onSave, onChange, onRemove, onClose }: { op: ItemOperation; qty: number; quantities?: number[]; qtyOf?: (itemQty: number) => number; component?: ItemComponent; onSave: (p: Partial<ItemOperation>) => void; onChange?: (p: Partial<ItemOperation>) => void; onRemove?: () => void; onClose: () => void }) {
   const { t, fmtMoney, fmtNum } = useI18n();
   const { rows: mats } = useCollection(materials);
   const { rows: vendors } = useCollection(bcVendors);
-  const [d, setD] = useState<ItemOperation>(op);
+  const [d0, setD] = useState<ItemOperation>(op);
+  const d = useMemo<ItemOperation>(() => (component ? { ...d0, ups: componentUps(component) } : d0), [d0, component]);
   const ext = d.kind === 'external';
+  const build = (): Partial<ItemOperation> => ({
+                name: d.name.trim() || op.name,
+                kind: d.kind,
+                supplier: d.supplier?.trim() || undefined,
+                unit: d.unit,
+                rate: d.rate,
+                setup: d.setup,
+                amount: d.amount,
+                notes: d.notes?.trim() || undefined,
+                units: d.units || undefined,
+                basis: d.basis === 'sheets' ? 'sheets' : undefined,
+                waste: d.waste || undefined,
+                qtyOp: d.qtyOp,
+                qtyFactor: d.qtyFactor,
+                qtyOverride: d.qtyOverride,
+                matQtyOverride: d.matQtyOverride,
+                speed: d.speed || undefined,
+                speedUnit: d.speedUnit,
+                efficiency: d.efficiency,
+                crew: d.crew || undefined,
+                makeReadyMin: d.makeReadyMin || undefined,
+                hoursOverride: editTime ? d.hoursOverride : undefined,
+                pressH: d.pressH || undefined,
+                pressW: d.pressW || undefined,
+                materialId: d.materialId,
+                matName: d.matName,
+                matOp: d.matOp,
+                matFactor: d.matFactor,
+                matUnitCost: d.matUnitCost,
+                matUnit: d.matUnit?.trim() || undefined,
+                miscDesc: d.miscDesc?.trim() || undefined,
+                miscCost: d.miscCost || undefined,
+                minCost: d.minCost || undefined,
+                transport: d.transport || undefined,
+                subRef: d.subRef?.trim() || undefined,
+                marginPct: d.marginPct,
+                sellOverride: d.sellOverride,
+              });
+  // What is typed is kept at once, without closing the window.
+  const firstRun = useRef(true);
+  useEffect(() => {
+    if (firstRun.current) { firstRun.current = false; return; }
+    if (!onChange) return;
+    const h = setTimeout(() => onChange(build()), 400);
+    return () => clearTimeout(h);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [d0]);
   // Every quantity of the item: pick one to see the sheet for it (the values typed here are the same for all).
   const qList = quantities && quantities.length > 1 ? quantities : [];
   const toQty = (q: number) => (qtyOf ? qtyOf(q) : q);
@@ -313,50 +355,11 @@ function OperationModal({ op, qty: qtyProp, quantities, qtyOf, component, onSave
         <>
           {onRemove && <button className="btn btn-danger" onClick={onRemove}><Trash2 size={15} /> {t('Supprimer', 'Delete')}</button>}
           <span className="spacer" />
-          <button className="btn btn-ghost" onClick={onClose}>{t('Annuler', 'Cancel')}</button>
           <button
             className="btn btn-primary"
-            onClick={() =>
-              onSave({
-                name: d.name.trim() || op.name,
-                kind: d.kind,
-                supplier: d.supplier?.trim() || undefined,
-                unit: d.unit,
-                rate: d.rate,
-                setup: d.setup,
-                amount: d.amount,
-                notes: d.notes?.trim() || undefined,
-                units: d.units || undefined,
-                waste: d.waste || undefined,
-                qtyOp: d.qtyOp,
-                qtyFactor: d.qtyFactor,
-                qtyOverride: d.qtyOverride,
-                matQtyOverride: d.matQtyOverride,
-                speed: d.speed || undefined,
-                speedUnit: d.speedUnit,
-                efficiency: d.efficiency,
-                crew: d.crew || undefined,
-                makeReadyMin: d.makeReadyMin || undefined,
-                hoursOverride: editTime ? d.hoursOverride : undefined,
-                pressH: d.pressH || undefined,
-                pressW: d.pressW || undefined,
-                materialId: d.materialId,
-                matName: d.matName,
-                matOp: d.matOp,
-                matFactor: d.matFactor,
-                matUnitCost: d.matUnitCost,
-                matUnit: d.matUnit?.trim() || undefined,
-                miscDesc: d.miscDesc?.trim() || undefined,
-                miscCost: d.miscCost || undefined,
-                minCost: d.minCost || undefined,
-                transport: d.transport || undefined,
-                subRef: d.subRef?.trim() || undefined,
-                marginPct: d.marginPct,
-                sellOverride: d.sellOverride,
-              })
-            }
+            onClick={() => onSave(build())}
           >
-            {t('Enregistrer', 'Save')}
+            {t('Terminé', 'Done')}
           </button>
         </>
       }
@@ -388,7 +391,7 @@ function OperationModal({ op, qty: qtyProp, quantities, qtyOf, component, onSave
                 <div><dt>{t('F. fini', 'Finished')} :</dt><dd>{inch(component.finished.h)} X {inch(component.finished.w)}</dd></div>
                 <div><dt>{t('F. ouvert', 'Open')} :</dt><dd>{inch(component.open.h)} X {inch(component.open.w)}</dd></div>
                 <div><dt>{t('F. imp.', 'Print')} :</dt><dd>{inch(component.printSize.h)} x {inch(component.printSize.w)}</dd></div>
-                <div><dt>{t('Nb ups', 'Ups')} :</dt><dd>{component.ups}</dd></div>
+                <div><dt>{t('Nb ups', 'Ups')} :</dt><dd>{componentUps(component)}</dd></div>
               </dl>
             </aside>
           )}
@@ -453,7 +456,13 @@ function OperationModal({ op, qty: qtyProp, quantities, qtyOf, component, onSave
           <div className="opx-grid">
             <div className="opx-main">
               <div className="opx-row">
-                <label><span>{t('Unité', 'Unit')}</span><input className="input num" type="number" min={0} value={d.units ?? ''} placeholder={fmtNum(qty)} onChange={(e) => set({ units: e.target.value === '' ? undefined : num(e.target.value) })} /></label>
+                <label><span>{t('Base', 'Basis')}</span>
+                  <select className="select" value={d.basis ?? 'finished'} onChange={(e) => set({ basis: e.target.value === 'sheets' ? 'sheets' : 'finished' })} title={component ? t(`Feuilles de presse : quantité ÷ ${componentUps(component)} ups`, `Press sheets: quantity ÷ ${componentUps(component)} ups`) : undefined}>
+                    <option value="finished">{t('Pièces', 'Pieces')}</option>
+                    <option value="sheets">{t('Feuilles', 'Sheets')}</option>
+                  </select>
+                </label>
+                <label><span>{t('Unité', 'Unit')}</span><input className="input num" type="number" min={0} value={d.units ?? ''} placeholder={fmtNum(opUnits(d, qty))} onChange={(e) => set({ units: e.target.value === '' ? undefined : num(e.target.value) })} /></label>
                 <label><span>{t('Perte requise', 'Waste')}</span><input className="input num opx-blue" type="number" min={0} value={d.waste ?? ''} onChange={(e) => set({ waste: e.target.value === '' ? undefined : num(e.target.value) })} /></label>
                 <label className="opx-s"><span>{t('Opér.', 'Op.')}</span>
                   <select className="select" value={d.qtyOp ?? ''} onChange={(e) => set({ qtyOp: (e.target.value || undefined) as ItemOperation['qtyOp'] })}>
@@ -895,7 +904,7 @@ function TimeBox({ value, onChange, label }: { value: number; onChange: (h: numb
 const INK_COUNTS = [0, 1, 2, 3, 4, 5, 6, 7, 8];
 
 export function ComponentModal({
-  value, qty, quantities, isNew, editable, onSave, onDelete, onDuplicate, onClose,
+  value, qty, quantities, isNew, editable, onSave, onAutoSave, onDelete, onDuplicate, onClose,
 }: {
   value: ItemComponent;
   qty: number;
@@ -904,6 +913,8 @@ export function ComponentModal({
   isNew: boolean;
   editable: boolean;
   onSave: (c: ItemComponent) => void;
+  /** Keeps the component on the item as it is typed, without closing the window. */
+  onAutoSave?: (c: ItemComponent) => void;
   onDelete: () => void;
   onDuplicate: (c: ItemComponent) => void;
   onClose: () => void;
@@ -913,7 +924,8 @@ export function ComponentModal({
   const { rows: mats } = useCollection(materials);
   const [c, setC] = useState<ItemComponent>(value);
   const [tab, setTab] = useState<CTab>('base');
-  const [upsManual, setUpsManual] = useState(false);
+  const upsManual = !!c.upsManual;
+  const setUpsManual = (v: boolean) => setC((d) => ({ ...d, upsManual: v || undefined }));
   const set = (p: Partial<ItemComponent>) => setC((d) => ({ ...d, ...p }));
   const bleedIn = c.bleed ? c.bleedIn : 0;
 
@@ -930,7 +942,7 @@ export function ComponentModal({
   // Total pages follow forms × pages per form.
   const totalPages = c.forms * c.pagesPerForm;
   const cq = compQty(c, qty);
-  const opsCost = c.operations.reduce((s, o) => s + opCost(o, cq), 0);
+  const opsCost = stampUps(c).operations.reduce((s, o) => s + opCost(o, cq), 0);
 
   const setPrep = (p: Partial<ItemComponent['prepress']>) => setC((d) => ({ ...d, prepress: { ...d.prepress, ...p } }));
   const proofs = c.prepress.proofs ?? [];
@@ -952,7 +964,15 @@ export function ComponentModal({
   const press = presses.find((p) => p.id === c.pressId);
   const pressList = presses.filter((p) => process === 'none' || p.process === process);
 
-  const save = () => onSave({ ...c, name: c.name.trim() || t('Composante', 'Component') });
+  const save = () => onSave(stampUps({ ...c, name: c.name.trim() || t('Composante', 'Component') }));
+  const firstCompRun = useRef(true);
+  useEffect(() => {
+    if (firstCompRun.current) { firstCompRun.current = false; return; }
+    if (!editable || isNew || !onAutoSave) return;
+    const h = setTimeout(() => onAutoSave(stampUps({ ...c, name: c.name.trim() || t('Composante', 'Component') })), 500);
+    return () => clearTimeout(h);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [c]);
 
   return (
     <Modal
@@ -969,8 +989,8 @@ export function ComponentModal({
             </>
           )}
           <span className="spacer" />
-          <button className="btn btn-ghost" onClick={onClose}>{editable ? t('Annuler', 'Cancel') : t('Fermer', 'Close')}</button>
-          {editable && <button className="btn btn-primary" onClick={save}>{t('Enregistrer', 'Save')}</button>}
+          {(!editable || isNew) && <button className="btn btn-ghost" onClick={onClose}>{editable ? t('Annuler', 'Cancel') : t('Fermer', 'Close')}</button>}
+          {editable && <button className="btn btn-primary" onClick={save}>{isNew ? t('Enregistrer', 'Save') : t('Terminé', 'Done')}</button>}
         </>
       }
     >
@@ -1122,6 +1142,11 @@ export function ComponentModal({
             <section className="pp-card pp-dieline">
               <h3>{t('Dieline', 'Dieline')}</h3>
               <Attach label={t('Joindre un fichier', 'Attach a file')} editable={editable} files={c.prepress.dielineFiles ?? []} onChange={(f) => setPrep({ dielineFiles: f })} />
+              {(c.prepress.dielineFiles ?? []).length > 0 && (
+                <div className="fp-grid">
+                  {(c.prepress.dielineFiles ?? []).map((f) => <FilePreview key={f.id} id={f.id} name={f.name} />)}
+                </div>
+              )}
             </section>
             <section className="pp-card pp-proofs">
               <div className="pp-head">
@@ -1346,7 +1371,7 @@ function ShipmentModal({ s, editable, onSave, onRemove, onClose }: { s: ItemShip
 /** Composantes, global operations, global packaging and transport of one item. */
 export function ProductionPanels({ item, onChange, qty, editable }: { item: EstimateItem; onChange: (p: Partial<EstimateItem>) => void; qty: number; editable: boolean }) {
   const { t, fmtMoney } = useI18n();
-  const comps = item.components ?? [];
+  const comps = stampedComponents(item.components);
   const ops = item.operations ?? [];
   const packs = item.packaging ?? [];
   const shipping = item.shipping ?? { pickup: false, shipments: [] };
@@ -1444,7 +1469,7 @@ export function ProductionPanels({ item, onChange, qty, editable }: { item: Esti
                   <button type="button" className="csh-reset" title={t('Toute la quantité de l’item', 'The whole item quantity')} aria-label={t('Remettre toute la quantité', 'Back to the whole quantity')} onClick={() => onChange({ components: comps.map((x) => (x.id === c.id ? { ...x, share: undefined } : x)) })}>↺</button>
                 )}
               </span>
-              <span className="num">{c.ups || '—'}</span>
+              <span className="num">{componentUps(c) || '—'}</span>
               <span className="num">{c.operations.length}</span>
             </div>
           );
@@ -1535,6 +1560,7 @@ export function ProductionPanels({ item, onChange, qty, editable }: { item: Esti
           editable={editable}
           onClose={() => setEditing(null)}
           onSave={saveComponent}
+          onAutoSave={(c) => onChange({ components: comps.some((x) => x.id === c.id) ? comps.map((x) => (x.id === c.id ? c : x)) : [...comps, c] })}
           onDelete={() => { onChange({ components: comps.filter((x) => x.id !== editing.c.id) }); setEditing(null); }}
           onDuplicate={(c) => {
             onChange({ components: [...comps, { ...structuredClone(c), id: uid('cmp_'), name: `${c.name} (${t('copie', 'copy')})`, operations: c.operations.map((o) => ({ ...o, id: uid('io_') })), packaging: c.packaging.map((p) => ({ ...p, id: uid('ip_') })) }] });

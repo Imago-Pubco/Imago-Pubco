@@ -223,6 +223,10 @@ export interface ItemOperation {
   /* ---- Quantity of the operation (like the shop's operation sheet): units → waste → rule → total quantity → time ---- */
   /** Units the operation works on; empty = the quantity of the item (use the sheets here for a press-sheet speed). */
   units?: number;
+  /** Counted on the finished pieces or on press sheets (pieces ÷ the ups of the component). */
+  basis?: 'finished' | 'sheets';
+  /** Ups of the component the operation belongs to, kept up to date by the component. */
+  ups?: number;
   /** Extra units needed to start and set up (waste). */
   waste?: number;
   /** The units (with the waste) are multiplied / divided / added with the factor to get the total quantity. */
@@ -462,6 +466,8 @@ export interface ItemComponent {
   printSize: { h: number; w: number };
   /** Pieces per sheet. */
   ups: number;
+  /** The ups were typed by hand; otherwise they follow the open format and the sheet. */
+  upsManual?: boolean;
   pressId?: string;
   difficulty: 'easy' | 'medium' | 'hard';
   inksFront: number;

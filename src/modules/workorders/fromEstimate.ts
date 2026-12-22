@@ -1,3 +1,4 @@
+import { stampedComponents } from '../estimating/ups';
 /**
  * What a production file takes from its estimate. The estimate is the source: the file and the docket v2 only read it,
  * so changing the estimate changes what they show. Pure: no React, no storage.
@@ -217,7 +218,7 @@ export function fileItem(item: EstimateItem, ctx: FileContext): FileItem {
   const qty = chosenQty(item);
   const mat = ctx.materials.find((m) => m.id === item.spec.materialId);
   const price = itemChosenPrice(item, mat, ctx.settings);
-  const comps = item.components ?? [];
+  const comps = stampedComponents(item.components);
   const typeLabel = fr(PACKAGING_TYPES.find((p) => p.key === item.spec.type)?.label ?? { fr: item.spec.type });
   const styleLabel = fr(STYLES[item.spec.type]?.find((s) => s.code === item.spec.style)?.label ?? { fr: item.spec.style });
   const sp = item.spec;

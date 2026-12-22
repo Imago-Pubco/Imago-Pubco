@@ -1,3 +1,4 @@
+import { stampedComponents } from './ups';
 /** Costs of everything around the base model: operations, packaging and shipping. Pure: no React. */
 import type { EstimateItem, EstimatingSettings, ItemComponent, ItemOperation, ItemPackaging, ItemShipping, Material, OperationDef } from './types';
 import { priceBreaks, type CostKey, type QuantityPrice } from './pricing';
@@ -36,7 +37,8 @@ export function opLabour(op: ItemOperation, qty: number): number {
 }
 
 /** Units the operation works on: its own count (sheets…) or the quantity of the item. */
-export const opUnits = (op: ItemOperation, qty: number): number => (op.units && op.units > 0 ? op.units : qty);
+export const opUnits = (op: ItemOperation, qty: number): number =>
+  op.units && op.units > 0 ? op.units : op.basis === 'sheets' && op.ups && op.ups > 0 ? Math.ceil(qty / op.ups) : qty;
 
 /** Total quantity: (units + waste) combined with the factor by the rule (x, ÷ or +). */
 export function opTotalQty(op: ItemOperation, qty: number): number {
@@ -64,6 +66,7 @@ export function opQtyFromDef(d: OperationDef): Partial<ItemOperation> {
   const [h, m, s] = (d.makeReady ?? '').split(':').map((x) => +x || 0);
   const mr = (h ?? 0) * 60 + (m ?? 0) + (s ?? 0) / 60;
   return {
+    basis: d.basis,
     qtyOp: d.qtyOp,
     qtyFactor: d.qtyFactor,
     speed: d.speed,
@@ -106,7 +109,7 @@ export const compMult = (c: ItemComponent): number => (c.share ?? 1) * Math.max(
 export const compQty = (c: ItemComponent, qty: number): number => Math.round(qty * compMult(c));
 
 export function itemExtras(item: EstimateItem, qty: number): Extras {
-  const comps = item.components ?? [];
+  const comps = stampedComponents(item.components);
   const operations = (item.operations ?? []).reduce((s, o) => s + opCost(o, qty), 0) + comps.reduce((s, c) => s + c.operations.reduce((t, o) => t + opCost(o, compQty(c, qty)), 0), 0);
   const packaging = (item.packaging ?? []).reduce((s, p) => s + packCost(p, qty), 0) + comps.reduce((s, c) => s + c.packaging.reduce((t, p) => t + packCost(p, compQty(c, qty)), 0), 0);
   const shipping = shipCost(item.shipping);
@@ -120,7 +123,7 @@ export interface ItemPrice extends QuantityPrice {
 
 /** The base model's prices plus the operations, packaging and shipping of the item (the margin applies to the total). */
 export function itemPriceBreaks(item: EstimateItem, material: Material | undefined, settings: EstimatingSettings, quantities = item.quantities): ItemPrice[] {
-  const comps = item.components ?? [];
+  const comps = stampedComponents(item.components);
   const allOps = [...(item.operations ?? []), ...comps.flatMap((c) => c.operations)];
   const replaced = new Set(allOps.map((o) => o.replaces).filter((k): k is string => !!k));
   const rs = resolveSettings(settings) as Required<EstimatingSettings>;

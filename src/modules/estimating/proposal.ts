@@ -1,3 +1,4 @@
+import { stampedComponents } from './ups';
 /** The customer proposal of an item: the texts the customer reads, generated from the item and overridable one by one. Pure: no React. */
 import { compQty } from './extras';
 import type { EstimateItem, ItemComponent, ItemOperation, ItemProposal, Material, OperationDef } from './types';
@@ -21,7 +22,7 @@ function printLine(process: string, front: number, back: number, bleed: boolean)
 
 /** The text of every field when nothing is typed over it. */
 export function proposalAuto(item: EstimateItem, qty: number, mats: Material[], defs: OperationDef[]): Record<ProposalField | 'intro', string> {
-  const comps: ItemComponent[] = item.components ?? [];
+  const comps: ItemComponent[] = stampedComponents(item.components);
   const spec = item.spec;
   const opName = (o: ItemOperation) => defs.find((d) => d.id === o.defId)?.nameFr?.trim() || o.name;
   // A supplier's operation is named on the customer proposal only when its catalog sheet says so.

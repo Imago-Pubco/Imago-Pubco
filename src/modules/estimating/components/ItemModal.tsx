@@ -85,6 +85,8 @@ interface Props {
   editable: boolean;
   seeCosts: boolean;
   onSave: (item: EstimateItem) => void;
+  /** Keeps the item on the estimate as it is typed (existing items only), without closing the window. */
+  onAutoSave?: (item: EstimateItem) => void;
   onClose: () => void;
   /** Saves the estimate first (the photo analysis needs a stored estimate). */
   ensureSaved: () => Promise<Estimate>;
@@ -114,7 +116,7 @@ function QtyInput({ value, onCommit, label }: { value: number; onCommit: (n: num
 }
 
 /** One item of an estimate in a large window of its own: basic information, configuration, plan, 3D blueprint, price and report. */
-export function ItemModal({ est, item, isNew, editable, seeCosts, onSave, onClose, ensureSaved, onSourceFile, onCreateFile, onDuplicate, onRemove, onRevise, onUnlock }: Props) {
+export function ItemModal({ est, item, isNew, editable, seeCosts, onSave, onAutoSave, onClose, ensureSaved, onSourceFile, onCreateFile, onDuplicate, onRemove, onRevise, onUnlock }: Props) {
   const { t, fmtMoney, fmtNum } = useI18n();
   const toast = useToast();
   const settings = useEstSettings();
@@ -219,6 +221,15 @@ export function ItemModal({ est, item, isNew, editable, seeCosts, onSave, onClos
     const mat = mats.find((m) => MATERIAL_FOR[family].includes(m.category));
     setDraft((d) => ({ ...d, projectTypeId, spec: { ...d.spec, type: family, style: STYLES[family][0].code, materialId: mat?.id ?? d.spec.materialId } }));
   };
+
+  const firstDraft = useRef(true);
+  useEffect(() => {
+    if (firstDraft.current) { firstDraft.current = false; return; }
+    if (!editable || isNew || !onAutoSave || !draft.name.trim()) return;
+    const h = setTimeout(() => onAutoSave({ ...draft, name: draft.name.trim() }), 700);
+    return () => clearTimeout(h);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft]);
 
   const save = () => {
     if (!draft.name.trim()) {
@@ -801,10 +812,10 @@ export function ItemModal({ est, item, isNew, editable, seeCosts, onSave, onClos
               <BookmarkPlus size={16} /> {t('Enregistrer dans la bibliothèque', 'Save to library')}
             </button>
           )}
-          <button className="btn btn-ghost" onClick={onClose}>{editable ? t('Annuler', 'Cancel') : t('Fermer', 'Close')}</button>
+          {(!editable || isNew) && <button className="btn btn-ghost" onClick={onClose}>{editable ? t('Annuler', 'Cancel') : t('Fermer', 'Close')}</button>}
           {editable && (
             <button className="btn btn-primary" onClick={save}>
-              <Check size={16} /> {isNew ? t('Ajouter à l’estimation', 'Add to estimate') : t('Enregistrer l’item', 'Save item')}
+              <Check size={16} /> {isNew ? t('Ajouter à l’estimation', 'Add to estimate') : t('Terminé', 'Done')}
             </button>
           )}
         </>

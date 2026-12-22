@@ -1,5 +1,6 @@
-import { useState, type CSSProperties, type ReactNode } from 'react';
-import { ChevronDown, ChevronRight, FileText } from 'lucide-react';
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { ChevronDown, ChevronRight, ExternalLink, FileText, Maximize2 } from 'lucide-react';
+import { Modal } from '@/components/ui';
 import { fileUrl } from '@/modules/sales/stores';
 import { useI18n } from '@/i18n';
 
@@ -94,5 +95,68 @@ function SourceTile({ id }: { id: string }) {
     <a className="src-tile" href={href} target="_blank" rel="noreferrer" aria-label={t('Ouvrir le fichier', 'Open file')}>
       <img src={href} alt="" loading="lazy" onError={() => setFailed(true)} />
     </a>
+  );
+}
+
+const extOf = (name: string) => (name.toLowerCase().match(/\.([a-z0-9]+)$/)?.[1] ?? '');
+
+/** A browser address for the file: the server's route, or, for a file kept on this computer, a blob (PDF viewers refuse long data addresses). */
+function useViewUrl(id: string, pdf: boolean): string {
+  const raw = fileUrl(id);
+  const [url, setUrl] = useState(pdf && raw.startsWith('data:') ? '' : raw);
+  useEffect(() => {
+    if (!(pdf && raw.startsWith('data:'))) { setUrl(raw); return; }
+    let made = '';
+    let gone = false;
+    fetch(raw).then((r) => r.blob()).then((b) => {
+      made = URL.createObjectURL(b);
+      if (!gone) setUrl(made);
+    }).catch(() => setUrl(raw));
+    return () => { gone = true; if (made) URL.revokeObjectURL(made); };
+  }, [raw, pdf]);
+  return url;
+}
+
+/**
+ * The file as a picture on the page: an image as it is, a PDF drawn by the browser (first page, fitted),
+ * any other format (AI, EPS, DXF…) as a card that opens it.
+ */
+export function FilePreview({ id, name, height = 380 }: { id: string; name: string; height?: number }) {
+  const { t } = useI18n();
+  const ext = extOf(name);
+  const isPdf = ext === 'pdf';
+  const isImage = ['png', 'jpg', 'jpeg', 'webp', 'gif', 'svg'].includes(ext);
+  const url = useViewUrl(id, isPdf);
+  const [big, setBig] = useState(false);
+  const view = (h: number | string) =>
+    isPdf ? (
+      url ? <iframe className="fp-frame" title={name} src={`${url}#toolbar=0&navpanes=0&view=Fit`} style={{ height: h }} /> : <div className="fp-wait" style={{ height: h }}>{t('Chargement…', 'Loading…')}</div>
+    ) : isImage ? (
+      <img className="fp-img" alt={name} src={url} style={{ maxHeight: h }} />
+    ) : (
+      <a className="fp-card" href={url} target="_blank" rel="noreferrer" style={{ height: h }}>
+        <FileText size={34} />
+        <strong>{name}</strong>
+        <span className="small faint">{t(`Format .${ext || '?'} : l’aperçu n’est pas possible ici, cliquez pour ouvrir le fichier.`, `.${ext || '?'} file: no preview here, click to open it.`)}</span>
+      </a>
+    );
+  return (
+    <figure className="fp">
+      <figcaption>
+        <span className="fp-name" title={name}>{name}</span>
+        {(isPdf || isImage) && (
+          <>
+            <button type="button" className="btn btn-ghost btn-icon btn-sm" title={t('Agrandir', 'Enlarge')} aria-label={t('Agrandir', 'Enlarge')} onClick={() => setBig(true)}><Maximize2 size={15} /></button>
+            <a className="btn btn-ghost btn-icon btn-sm" href={url} target="_blank" rel="noreferrer" title={t('Ouvrir dans un onglet', 'Open in a tab')} aria-label={t('Ouvrir dans un onglet', 'Open in a tab')}><ExternalLink size={15} /></a>
+          </>
+        )}
+      </figcaption>
+      <div className="fp-body">{view(height)}</div>
+      {big && (
+        <Modal open full onClose={() => setBig(false)} title={name}>
+          <div className="fp-big">{view('calc(100vh - 150px)')}</div>
+        </Modal>
+      )}
+    </figure>
   );
 }

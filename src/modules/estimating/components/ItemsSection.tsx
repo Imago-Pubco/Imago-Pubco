@@ -257,6 +257,7 @@ export function ItemsSection({ est, items, onItems, onChange, editable, seeCosts
           editable={editable}
           seeCosts={seeCosts}
           onSave={commit}
+          onAutoSave={(it) => onItems(items.some((x) => x.id === it.id) ? items.map((x) => (x.id === it.id ? it : x)) : items)}
           onClose={() => setEditing(null)}
           ensureSaved={ensureSaved}
           onSourceFile={onSourceFile}
