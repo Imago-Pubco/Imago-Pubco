@@ -11,13 +11,14 @@ Audit of commit `2e1eb98`, December 22, 2026, and roadmap, updated the same day 
 | **Tested** | Implemented, and checked by automated tests and an end-to-end run on made-up data |
 | **Deployed** | Available in production |
 
-**Nothing in this document is deployed.** Phases 0, 1 and 2 are on the GitHub branch `feat/crm`, one commit each, and not on `main`:
+**Nothing in this document is deployed.** Phases 0, 1 and 2 are on the GitHub branch `feat/crm`, and not on `main`:
 
 | Phase | Commit |
 |---|---|
 | 0 | `f5118cc` CRM Phase 0: full price on quotes, attachment access, check of past quotes |
 | 1 | `e56a18e` CRM Phase 1: permanent accounts, matching review, customer and prospect page |
-| 2 | The commit titled "CRM Phase 2", which contains this update |
+| 2 | `2e81806` CRM Phase 2: opportunities, pipeline board, single-count report |
+| 2, data links | `960c286` CRM: data links for the sales intelligence, nothing switched on |
 
 The checks to make before production are in [PROCEDURES.md](PROCEDURES.md).
 
@@ -37,6 +38,8 @@ The checks to make before production are in [PROCEDURES.md](PROCEDURES.md).
 | Phase 2: each dollar counted once | Tested on made-up orders and invoices; not yet tested with BC connected |
 | Phase 2: link to the BC order, cost copy kept with each quote | Cost copy tested; choosing a real BC order cannot be tested here |
 | Phase 2: matching open to Accounting without access to the rest of Sales | Tested |
+| Phase 2: links for the sales intelligence, weekly copy of the pipeline, cost of AI calls | Tested; no intelligence feature is built |
+| Sales intelligence: rules, recommendations, AI texts | Planned: [AI-SALES-INTELLIGENCE.md](AI-SALES-INTELLIGENCE.md) |
 | BC Sandbox check | Script ready; not run, no Sandbox settings here |
 | Phase 2: import of HubSpot deals | Planned |
 | Phases 3 to 8 | Planned |
@@ -428,16 +431,18 @@ BC customer (master) ── number ──┐
 | `crm.deals` | The amounts and dates of 4.5, one record per request | Tested |
 | `crm.quoteCosts` | Copy of the estimate's costs (4.6), one record per quote | Tested |
 | `wo.orders` | `bcOrder` | Tested, except with BC |
-| `sales.requests` | `contactId`, `hubspotDealId` | Planned |
+| `sales.requests` | `contactId`, `originRecommendationId` | Tested on the server; no screen yet |
+| `sales.requests` | `hubspotDealId` | Planned |
 | `ship.labels`, `pm.clients`, `ship.addresses` | `accountId` | Planned |
-| `pm.tasks` | `projectId` optional, `accountId`, `requestId`, `remindAt`, `ruleKey` | Planned |
+| `pm.tasks` | `accountId`, `requestId`, `recommendationId` | Tested on the server; no screen yet |
+| `pm.tasks` | `projectId` optional, `remindAt` | Planned |
 | `sales.reps` | `userId`, `targets` | Planned |
 
 The BC number is stored on the account only, not copied on each record, so it cannot become out of date. A quote's account is that of its request: issued quotes are not modified.
 
 Typed names remain as they were at the time. `accountId` and `accountLink` are in `SERVER_OWNED`, so only the server changes them; so are both stages, the type, `lost` and `bcOrder`.
 
-**Collections added by the CRM:** `crm.deals` and `crm.quoteCosts` (amounts and costs, apart so that they can be protected). Planned: `crm.activities` and `crm.rules` (follow-up rules).
+**Collections added by the CRM:** `crm.deals` and `crm.quoteCosts` (amounts and costs, apart so that they can be protected). Also `crm.snapshots` (open pipeline, weekly), `ai.calls` (model and cost of each AI call) and `crm.recommendations` (empty until the rules exist). Planned: `crm.activities` and `crm.rules` (follow-up rules).
 
 **Indexes** on `docs` for `accountId`, `clientId`, `requestId`, `estimateId` and `dynamicsNo` (tested); activity date in Phase 3.
 
@@ -537,8 +542,11 @@ Each phase is usable alone and can be released separately.
 | **7. Clean-up** | Retire `pm.clients`, second customer screen, old follow-up notes | M | Planned | One place per subject |
 | **8. Profitability** | Estimated versus actual by production file, customer and product | L | Planned | The real margin of a finished job is known |
 
+**Sales intelligence** is built on these phases, not beside them: steps A0 to A5 of [AI-SALES-INTELLIGENCE.md](AI-SALES-INTELLIGENCE.md), section 8. A0 is tested. A1, rules without AI, uses the tasks and My day of Phase 4 and the measures of 4.7. The follow-up rules of 4.4 and the recommendations are one engine.
+
 ### Before Phases 0 to 2 go to production
 
+0. Bring `main` into `feat/crm` and run all the checks again on the combined code: `main` has moved since.
 1. Take and test a backup, run the BC Sandbox check and prepare the review of the quotes: [PROCEDURES.md](PROCEDURES.md).
 2. Give `sales.accounts.match` to one person in Sales and one in Accounting. Administrators already have it. The person in Accounting needs no other Sales right.
    Give the Pipeline rights (section 7).
