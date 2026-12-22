@@ -13,7 +13,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { z } from 'zod';
-import { assertAiQuota, recordAiUsage } from './aiUsage.ts';
+import { assertAiQuota, recordAiUsage, recordClaudeUsage } from './aiUsage.ts';
 import type { AuthInfo } from './auth.ts';
 import { bcCompany, bcGet } from './bc.ts';
 import { config } from './config.ts';
@@ -192,7 +192,7 @@ async function readWithClaude(data: Buffer, contentType: string) {
       output_config: { effort: 'medium', format: zodOutputFormat(SlipsSchema) },
       messages: [{ role: 'user', content: [file, { type: 'text', text: PROMPT }] }],
     });
-    await recordAiUsage('registre.scan', response.usage.input_tokens, response.usage.output_tokens);
+    await recordClaudeUsage('registre.scan', response);
     return response.parsed_output ?? undefined;
   } catch (e) {
     console.error('[registre] slip reading failed:', e instanceof Error ? e.message : e);
@@ -213,7 +213,7 @@ async function readWithGemini(data: Buffer, contentType: string) {
     });
     if (!res.ok) return undefined;
     const json = (await res.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[]; usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number } };
-    await recordAiUsage('registre.scan', json.usageMetadata?.promptTokenCount, json.usageMetadata?.candidatesTokenCount);
+    await recordAiUsage('registre.scan', config.ai.model, json.usageMetadata?.promptTokenCount, json.usageMetadata?.candidatesTokenCount);
     const text = json.candidates?.[0]?.content?.parts?.[0]?.text;
     const parsed = SlipsSchema.safeParse(text ? JSON.parse(text) : undefined);
     return parsed.success ? parsed.data : undefined;
