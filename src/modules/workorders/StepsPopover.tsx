@@ -21,7 +21,7 @@ function hms(hours: number): string {
 const SPEED_UNIT: Record<string, [string, string]> = { unit: ['unités/h', 'units/h'], sheet: ['feuilles/h', 'sheets/h'], sqft: ['pi²/h', 'sq ft/h'], m: ['m/h', 'm/h'] };
 
 /** The sheet of one step: what the estimate says about the operation, for the person who runs it (no prices). */
-function StepDetail({ step }: { step: FileStep }) {
+export function StepDetail({ step }: { step: FileStep }) {
   const { t, fmtNum } = useI18n();
   const d: OpDetail | undefined = step.detail;
   const facts: [string, ReactNode][] = [];

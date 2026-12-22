@@ -6,7 +6,7 @@
 import type { BcInvoiceRow, BcSalesOrder } from '../src/modules/accounting/orders.ts';
 import type { BcPurchaseOrder, BcVendor } from '../src/modules/accounting/types.ts';
 import { config } from './config.ts';
-import { odataFind, odataListAll } from './bcCustomers.ts';
+import { findPublishedService, odataFind, odataListAll } from './bcCustomers.ts';
 import { BC_READ_ONLY_MESSAGE, HttpError, msFetch } from './ms.ts';
 
 const SCOPE = 'https://api.businesscentral.dynamics.com/.default';
@@ -435,6 +435,12 @@ export function field(row: Record<string, unknown>, ...names: string[]): unknown
 }
 const numOf = (v: unknown) => (typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' && !Number.isNaN(Number(v)) ? Number(v) : undefined);
 
+/** The Item List web service: the one named in BC_ODATA_ITEM_LIST, otherwise a published service called ItemList / Item_List / Items. */
+export const ITEM_LIST_NAME = /^(item[ _-]?list|items?)$/i;
+export const itemListService = async (): Promise<string | undefined> => config.bc.odataItemList || findPublishedService(ITEM_LIST_NAME);
+export const ITEM_LIST_HELP =
+  'Reorder point, supplier and available inventory come from the Item List web service. In Business Central, open "Web Services", add Object Type Page, Object ID 31, Service Name ItemList, tick Published. Imago then finds it by itself (or name it in BC_ODATA_ITEM_LIST).';
+
 export interface ItemExtra {
   inventory?: number;
   availableInventory?: number;
@@ -467,9 +473,9 @@ async function vendorNameMap(): Promise<Map<string, string>> {
 }
 
 async function enrichItems(rows: BcRow[], notes: string[]) {
-  const service = config.bc.odataItemList;
+  const service = await itemListService();
   if (!service) {
-    notes.push('Reorder point, supplier and available inventory come from an Item List web service. Publish page 31 in Business Central and name it in BC_ODATA_ITEM_LIST.');
+    notes.push(ITEM_LIST_HELP);
     return;
   }
   try {
@@ -602,7 +608,7 @@ export async function getBcRecord(kind: BcKind, id: string): Promise<BcRecord | 
     }
   }
   if (kind === 'items') {
-    const service = config.bc.odataItemList;
+    const service = await itemListService();
     if (service) {
       try {
         const found = await odataFind(service, `No eq ${lit(s(rec.number))}`);
@@ -615,7 +621,7 @@ export async function getBcRecord(kind: BcKind, id: string): Promise<BcRecord | 
         notes.push(`The Item List web service "${service}" could not be read: ${e instanceof Error ? e.message : String(e)}`);
       }
     } else {
-      notes.push('Reorder point and supplier need the Item List web service (BC_ODATA_ITEM_LIST).');
+      notes.push(ITEM_LIST_HELP);
     }
   }
   return out;

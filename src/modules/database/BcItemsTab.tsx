@@ -216,7 +216,7 @@ export function BcItemsTab() {
       </div>
 
       {!listColumns && !err && (
-        <p className="small muted" role="status" style={{ margin: '0 0 10px' }}>{t('Les colonnes Référence, Point de commande, Inventaire disponible, Substituts, Nomenclatures, Quantités et Gamme viennent du service web « Item List » de Business Central : il n’est pas encore branché sur le serveur (BC_ODATA_ITEM_LIST).', 'The Reference, Reorder Point, Available Inventory, Substitutes, BOMs, Quantities and Routing columns come from the Business Central “Item List” web service, which is not connected on the server yet (BC_ODATA_ITEM_LIST).')}</p>
+        <p className="small muted" role="status" style={{ margin: '0 0 10px' }}>{t('Les colonnes Référence, Point de commande, Inventaire disponible, Substituts, Nomenclatures, Quantités et Gamme viennent du service web « Item List » de Business Central : il n’est pas encore publié. Dans Business Central : « Services web » › Nouveau › Type Page, ID 31, nom ItemList, Publié. Imago le trouve alors tout seul.', 'The Reference, Reorder Point, Available Inventory, Substitutes, BOMs, Quantities and Routing columns come from the Business Central “Item List” web service, which is not published yet. In Business Central: “Web Services” › New › Object Type Page, ID 31, Service Name ItemList, Published. Imago then finds it by itself.')}</p>
       )}
 
       <div className="card">

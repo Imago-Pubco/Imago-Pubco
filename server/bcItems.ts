@@ -10,7 +10,7 @@
 import { config } from './config.ts';
 import { HttpError, msFetch, type MsAuth } from './ms.ts';
 import { odataListAll, searchMerged } from './bcCustomers.ts';
-import { field } from './bc.ts';
+import { field, itemListService } from './bc.ts';
 import type { BcItemCategory, BcItemFilters, BcItemRow, BcItemsPage } from '../src/modules/database/bcItemTypes.ts';
 
 const SCOPE = 'https://api.businesscentral.dynamics.com/.default';
@@ -81,7 +81,7 @@ let listIndex: { at: number; map: Map<string, ListExtra> } | undefined;
 
 /** The columns of BC's item list (page 31), by item number, from the Item List web service. Kept five minutes. null = no web service named. */
 async function itemListIndex(): Promise<Map<string, ListExtra> | null> {
-  const service = config.bc.odataItemList;
+  const service = await itemListService();
   if (!service) return null;
   if (listIndex && Date.now() - listIndex.at < 5 * 60_000) return listIndex.map;
   const rows = await odataListAll(service);

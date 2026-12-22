@@ -1,6 +1,6 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, ChevronDown, ChevronRight, ClipboardList, Coins, Eye, FolderOpen, Handshake, HandCoins, Plus, Printer, RefreshCw, Search, SquarePen, Star, X } from 'lucide-react';
+import { ArrowLeft, ChevronDown, ChevronRight, GripVertical, ClipboardList, Coins, Eye, FolderOpen, Handshake, HandCoins, Plus, Printer, RefreshCw, Search, SquarePen, Star, X } from 'lucide-react';
 import { uid, useCollection } from '@/data/db';
 import { useAuth } from '@/auth/AuthContext';
 import { useI18n } from '@/i18n';
@@ -13,6 +13,7 @@ import { changeWorkOrder, changeWorkOrderEstimate, workOrders } from '../stores'
 import { newDocket } from '../docket';
 import { hhmm, itemOfOrder, orderOps, partyOfClient, type EstimateFile, type FileBuy, type FileItem, type Party } from '../fromEstimate';
 import { useEstimateFile } from '../useEstimateFile';
+import { StepDetail } from '../StepsPopover';
 import { linkOf, purchaseRows } from '../purchaseRows';
 import { favKey, loadFavs } from './ProductionFiles';
 import type { FileSheet, PurchaseForm, PurchaseLine, WorkOrder } from '../types';
@@ -603,7 +604,7 @@ function FileScreen({ wo }: { wo: WorkOrder }) {
           </div>
         </div>
       ) : (
-        <DetailsTab file={file} item={item} setItemId={setItemId} state={state} flip={flip} canWork={canWork} wo={wo} reqIds={reqIds} canReq={canReq} busy={busy} onMakeReqs={() => void makeRequisitions()} pending={toRequest.length} onPurchase={(purchaseForm) => void save({ purchaseForm })} estLink={canManage ? estLink : undefined} onPrint={printTicket} onRefresh={() => void refreshOps()} />
+        <DetailsTab file={file} item={item} setItemId={setItemId} state={state} flip={flip} onOrder={(opOrder) => void save({ fileState: { ...state, opOrder } })} canWork={canWork} wo={wo} reqIds={reqIds} canReq={canReq} busy={busy} onMakeReqs={() => void makeRequisitions()} pending={toRequest.length} onPurchase={(purchaseForm) => void save({ purchaseForm })} estLink={canManage ? estLink : undefined} onPrint={printTicket} onRefresh={() => void refreshOps()} />
       )}
 
       <Modal
@@ -684,7 +685,16 @@ function hms(hours: number): string {
 type FlipFn = (l: 'printed' | 'done' | 'ordered', k: string) => void;
 
 /** The Détails tab of the file: the shop's layout (components, global operations, purchases | packaging, transport, operations), read from the estimate. */
-function DetailsTab({ file, item, setItemId, state, flip, canWork, wo, reqIds, canReq, busy, onMakeReqs, pending, onPurchase, estLink, onPrint, onRefresh }: { file: EstimateFile | null; item?: FileItem; setItemId: (id: string) => void; state: NonNullable<WorkOrder['fileState']>; flip: FlipFn; canWork: boolean; wo: WorkOrder; reqIds: string[]; canReq: boolean; busy: boolean; onMakeReqs: () => void; pending: number; onPurchase: (p: PurchaseForm) => void; estLink?: string; onPrint: () => void; onRefresh: () => void }) {
+function DetailsTab({ file, item, setItemId, state, flip, onOrder, canWork, wo, reqIds, canReq, busy, onMakeReqs, pending, onPurchase, estLink, onPrint, onRefresh }: { onOrder: (keys: string[]) => void; file: EstimateFile | null; item?: FileItem; setItemId: (id: string) => void; state: NonNullable<WorkOrder['fileState']>; flip: FlipFn; canWork: boolean; wo: WorkOrder; reqIds: string[]; canReq: boolean; busy: boolean; onMakeReqs: () => void; pending: number; onPurchase: (p: PurchaseForm) => void; estLink?: string; onPrint: () => void; onRefresh: () => void }) {
+  const [openOp, setOpenOp] = useState<string | null>(null);
+  const [dragOp, setDragOp] = useState<{ from: number; over: number } | null>(null);
+  const moveOp = (keys: string[], from: number, to: number) => {
+    if (!canWork || from === to || to < 0 || to >= keys.length) return;
+    const next = [...keys];
+    const [k] = next.splice(from, 1);
+    next.splice(to, 0, k!);
+    onOrder(next);
+  };
   const { rows: allReqs } = useCollection(requisitions);
   const { rows: allPos } = useCollection(purchaseOrders);
   /** Where one line to buy stands: not requested yet, in a requisition, or ordered on a purchase order. */
@@ -829,27 +839,62 @@ function DetailsTab({ file, item, setItemId, state, flip, canWork, wo, reqIds, c
               <span className="n">{t('Temps prévu', 'Planned time')}</span>
               <span className="c">{t('Imprimer', 'Print')}</span>
               <span className="c">{t('Complété', 'Done')}</span>
+              <span />
             </div>
             <div className="fl-opsbody">
               {item.ops.length ? (
-                orderOps(item.ops, state.opOrder).map((o) => (
-                  <div key={o.key} className="fl-oprow">
-                    <div className="fl-opname">
-                      <b>{o.group}</b>
-                      <span>
-                        {o.label}
-                        {o.external && <HandCoins size={14} className="fl-opext" aria-label={t('Sous-traitance', 'Subcontract')} />}
-                      </span>
-                    </div>
-                    <span className="n">{o.hours !== undefined ? hhmm(o.hours) : ''}</span>
-                    <span className="c">
-                      <input type="checkbox" className="fl-box" aria-label={`${t('Imprimer', 'Print')} — ${o.label}`} checked={state.printed.includes(o.key)} disabled={!canWork} onChange={() => flip('printed', o.key)} />
-                    </span>
-                    <span className="c">
-                      <input type="checkbox" className="fl-box" aria-label={`${t('Complété', 'Done')} — ${o.label}`} checked={state.done.includes(o.key)} disabled={!canWork} onChange={() => flip('done', o.key)} />
-                    </span>
-                  </div>
-                ))
+                (() => {
+                  const ordered = orderOps(item.ops, state.opOrder);
+                  const keys = ordered.map((x) => x.key);
+                  return ordered.map((o, i) => (
+                    <Fragment key={o.key}>
+                      <div
+                        className={`fl-oprow ${dragOp && dragOp.over === i && dragOp.from !== i ? 'is-over' : ''}`}
+                        onDragOver={(e) => { if (dragOp) { e.preventDefault(); if (dragOp.over !== i) setDragOp({ ...dragOp, over: i }); } }}
+                        onDrop={(e) => { e.preventDefault(); if (dragOp) moveOp(keys, dragOp.from, i); setDragOp(null); }}
+                      >
+                        <button type="button" className={`fl-opname fl-opbtn ${openOp === o.key ? 'on' : ''}`} aria-expanded={openOp === o.key} title={t('Voir le détail de l’opération', 'Show the operation detail')} onClick={() => setOpenOp(openOp === o.key ? null : o.key)}>
+                          <b><ChevronRight size={14} aria-hidden="true" /> {o.group}</b>
+                          <span>
+                            {o.label}
+                            {o.external && <HandCoins size={14} className="fl-opext" aria-label={t('Sous-traitance', 'Subcontract')} />}
+                          </span>
+                        </button>
+                        <span className="n">{o.hours !== undefined ? hhmm(o.hours) : ''}</span>
+                        <span className="c">
+                          <input type="checkbox" className="fl-box" aria-label={`${t('Imprimer', 'Print')} — ${o.label}`} checked={state.printed.includes(o.key)} disabled={!canWork} onChange={() => flip('printed', o.key)} />
+                        </span>
+                        <span className="c">
+                          <input type="checkbox" className="fl-box" aria-label={`${t('Complété', 'Done')} — ${o.label}`} checked={state.done.includes(o.key)} disabled={!canWork} onChange={() => flip('done', o.key)} />
+                        </span>
+                        <span className="c">
+                          {canWork && (
+                            <button
+                              type="button"
+                              className="sp-grip"
+                              draggable
+                              onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', o.key); setDragOp({ from: i, over: i }); }}
+                              onDragEnd={() => setDragOp(null)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+                                  e.preventDefault();
+                                  moveOp(keys, i, i + (e.key === 'ArrowUp' ? -1 : 1));
+                                  const btn = e.currentTarget;
+                                  setTimeout(() => btn.focus(), 0);
+                                }
+                              }}
+                              aria-label={t(`Déplacer « ${o.label} » (flèches haut et bas)`, `Move "${o.label}" (up and down arrows)`)}
+                              title={t('Glisser pour changer l’ordre', 'Drag to change the order')}
+                            >
+                              <GripVertical size={16} />
+                            </button>
+                          )}
+                        </span>
+                      </div>
+                      {openOp === o.key && <StepDetail step={{ key: o.key, label: o.label, hours: o.hours, done: state.done.includes(o.key), group: o.group, external: o.external, supplier: o.supplier, detail: o.detail }} />}
+                    </Fragment>
+                  ));
+                })()
               ) : (
                 <p className="fl-line faint">{t('Aucune opération dans l’estimation.', 'No operation in the estimate.')}</p>
               )}

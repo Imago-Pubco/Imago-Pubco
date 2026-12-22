@@ -256,6 +256,24 @@ async function odataList(service: string, filter: string): Promise<Rec[]> {
   return (await bcGet<{ value: Rec[] }>(url)).value;
 }
 
+/**
+ * The web services published in Business Central (its OData service document), looked for by name: lets a page published
+ * under its usual name work without being named in .env. Kept ten minutes; undefined when none matches or BC cannot be read. GET only.
+ */
+let published: { at: number; names: string[] } | undefined;
+export async function findPublishedService(pattern: RegExp): Promise<string | undefined> {
+  try {
+    assertCustomers();
+    if (!published || Date.now() - published.at > 10 * 60_000) {
+      const doc = await bcGet<{ value: { name?: string; url?: string }[] }>(await odataRoot());
+      published = { at: Date.now(), names: doc.value.map((v) => v.name ?? v.url ?? '').filter(Boolean) };
+    }
+    return published.names.find((n) => pattern.test(n));
+  } catch {
+    return undefined;
+  }
+}
+
 /** Every row of a published web service, following the paging links. GET only. */
 export async function odataListAll(service: string, max = 50000): Promise<Record<string, unknown>[]> {
   assertCustomers();
