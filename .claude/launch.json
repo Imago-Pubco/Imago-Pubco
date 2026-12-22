@@ -19,6 +19,24 @@
       ],
       "port": 8443,
       "url": "https://localhost:8443"
+    },
+    {
+      "name": "imago-server-local",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "start:local"
+      ],
+      "port": 8080
+    },
+    {
+      "name": "imago-prod",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev:prod"
+      ],
+      "port": 5174
     }
   ]
 }

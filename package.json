@@ -5,10 +5,12 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:prod": "vite --mode prodlocal --port 5174",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit && tsc -p server",
     "start": "node server/index.ts",
+    "start:local": "node --env-file=.env server/index.ts",
     "pointage": "vite build --config vite.pointage.config.ts && node --env-file-if-exists=.env.punch server/punch/index.ts",
     "pointage:serveur": "node --env-file-if-exists=.env.punch server/punch/index.ts"
   },
