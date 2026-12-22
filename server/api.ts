@@ -59,6 +59,8 @@ import { updateRoutes } from './updates.ts';
 import { registerSalesRoutes, salesPublicRouter } from './sales.ts';
 import { registerAiUsageRoutes, runAsUser } from './aiUsage.ts';
 import { registerAssistantRoutes } from './assistant.ts';
+import { registerTrackingRoutes } from './tracking.ts';
+import { registerScanRoutes } from './registreScan.ts';
 
 const uid = (prefix: string) => prefix + randomBytes(8).toString('hex');
 const now = () => new Date().toISOString();
@@ -126,6 +128,12 @@ const RULES: Record<string, Rule> = {
   'ship.addresses': { read: any('shipping.access'), write: any('shipping.addresses.manage', 'shipping.labels.create') },
   'ship.origins': { read: any('shipping.access'), write: any('shipping.settings') },
 
+  // Development -> Registre Expéditions.
+  'dev.shipRegister': { read: any('registre.access'), write: any('registre.edit') },
+  'dev.shipRegisterSettings': { read: any('registre.access'), write: any('registre.edit') },
+  // Development -> Non-conformité.
+  'dev.nonconformities': { read: any('nc.access'), write: any('nc.edit') },
+
   'o365.tenants': { read: any('o365.access'), write: any('o365.tenants.manage') },
   // E-mail signatures: templates, assignment rules and settings (images go through the signature routes).
   'o365.sigTemplates': { read: any('o365.access'), write: any('o365.signatures.manage') },
@@ -173,6 +181,8 @@ const SERVER_OWNED: Record<string, string[]> = {
   'sales.requests': ['stage', 'revision', 'history', 'estimateId', 'quoteId', 'workOrderId', 'createdAt', 'createdBy', 'no', 'source', 'analysis', 'studio'],
   'wo.orders': ['no', 'requestId', 'quoteId', 'estimateId', 'createdAt'],
   'acc.pos': ['mailId', 'attIndex', 'fileId', 'direction', 'stage', 'match', 'bcOrderId', 'bcOrderNo', 'bcInvoiceId', 'bcInvoiceNo', 'approvedBy', 'approvedAt', 'overrideNote', 'automated', 'history', 'partyNo', 'createdAt'],
+  // Registre Expéditions: the carrier's answer is written by server/tracking.ts only.
+  'dev.shipRegister': ['tracking'],
   'acc.invoices': ['approvedBy', 'approvedAt', 'overrideNote', 'bcInvoiceNo', 'postedAt'],
 };
 /** Ids the system uses for itself (the automation signs its actions as "system"). */
@@ -453,6 +463,8 @@ export function apiRouter() {
   registerSalesRoutes(r, { wrap, me, forbid, baseUrl });
   registerAiUsageRoutes(r, { wrap, me, forbid, audit });
   registerAssistantRoutes(r, { wrap, me, forbid, audit });
+  registerTrackingRoutes(r, { wrap, me, forbid });
+  registerScanRoutes(r, { wrap, me, forbid });
 
 
   /* ---------- "view as": an administrator sees the portal exactly as another user does (read-only) ---------- */
