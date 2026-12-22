@@ -5,7 +5,8 @@
   --accent: var(--red);
   --accent-soft: color-mix(in srgb, var(--red) 14%, transparent);
 }
-/* Left panel (LoginBrandPanel.tsx): the same dark teal-black as the brand video, so the video melts into it. */
+/* Left panel (LoginBrandPanel.tsx): the same dark teal-black as the brand video, so the video melts into it. It turns
+   black with the end of the video. */
 .login-brand {
   position: relative;
   display: flex;
