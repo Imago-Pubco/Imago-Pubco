@@ -396,7 +396,7 @@ export function RegisterPage() {
               </button>
             )}
             {live && (
-              <button className="btn" onClick={syncAll} disabled={syncing} title={t(`Vérifier maintenant chez ${carriers.join(', ')}${setup?.syncMinutes ? ` (automatique aux ${setup.syncMinutes} min)` : ''}`, `Check now with ${carriers.join(', ')}${setup?.syncMinutes ? ` (automatic every ${setup.syncMinutes} min)` : ''}`)}>
+              <button className="btn" onClick={syncAll} disabled={syncing} title={t(`Vérifier maintenant chez ${carriers.join(', ')}${setup?.syncTimes?.length ? ` (automatique à ${setup.syncTimes.join(' et ')})` : ''}`, `Check now with ${carriers.join(', ')}${setup?.syncTimes?.length ? ` (automatic at ${setup.syncTimes.join(' and ')})` : ''}`)}>
                 <RefreshCw size={16} className={syncing ? 'spin' : undefined} /> {t('Actualiser le suivi', 'Refresh tracking')}
               </button>
             )}
