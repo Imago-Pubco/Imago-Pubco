@@ -85,6 +85,32 @@ export interface FileSheet {
   billContact?: string;
 }
 
+/** What people type on one line of the purchasing form (the shop's "Formulaire d'achats pour Projet"); empty = what the estimate gives. */
+export interface PurchaseLine {
+  code?: string;
+  supplier?: string;
+  qty?: string;
+  budget?: string;
+  needBy?: string;
+  po?: string;
+  received?: string;
+  /** The goods or the work came in. */
+  got?: boolean;
+}
+
+/** The purchasing form of a production file: PO, certification, the lines added by hand and the typed values. */
+export interface PurchaseForm {
+  po?: string;
+  fsc?: boolean;
+  mixed?: boolean;
+  recycled?: boolean;
+  /** Lines added by hand (the others come from the estimate). */
+  extra?: { key: string; product: string; kind?: string }[];
+  lines?: Record<string, PurchaseLine>;
+  /** Estimate lines taken off the form. */
+  hidden?: string[];
+}
+
 export interface WorkOrder {
   id: string;
   /** WO-YY-NNNN */
@@ -117,6 +143,8 @@ export interface WorkOrder {
   fileState?: { printed: string[]; done: string[]; ordered: string[]; /** The order people gave the operations (keys); empty = the estimate's order. */ opOrder?: string[]; /** Requisitions made from this file's purchases. */ requisitionIds?: string[] };
   /** Basic information of the production file: what people type next to what the estimate gives. */
   sheet?: FileSheet;
+  /** Purchasing form of the file (materials to buy, supplier, dates, purchase order, balance). */
+  purchaseForm?: PurchaseForm;
   /** Production notes, added one by one (the older single `notes` text stays as the first entry). */
   notesLog?: { id: string; at: string; by: string; text: string }[];
   createdAt: string;

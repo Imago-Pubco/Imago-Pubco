@@ -582,7 +582,8 @@ function EstimateEditor() {
       <div className="est-layout">
         <div className="stack est-main">
           {topNotices}
-          <ProductGeneratorSection items={items} onItems={setItems} editable={editable} seeCosts={seeCosts} />
+          {/* The product generator belongs to "Nouvelle estimation › Configurateur de produits": only an estimate started that way shows it. */}
+          {focus === 'generator' && <ProductGeneratorSection items={items} onItems={setItems} editable={editable} seeCosts={seeCosts} />}
           <ItemsSection
             est={est}
             items={items}
@@ -600,7 +601,7 @@ function EstimateEditor() {
                 : undefined
             }
           />
-          <SummarySection est={est} items={items} onItems={setItems} editable={editable} seeCosts={seeCosts} />
+          <SummarySection items={items} onItems={setItems} editable={editable} seeCosts={seeCosts} />
           <fieldset disabled={!editable} className="stack est-fieldset">
             <Section id="notes" title={t('Notes internes', 'Internal notes')} icon={<StickyNote size={16} />}>
               <textarea className="textarea" style={{ minHeight: 110 }} value={est.internalNotes} onChange={(e) => set({ internalNotes: e.target.value })} placeholder={t('Visible uniquement à l’interne', 'Internal only')} />

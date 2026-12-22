@@ -7,10 +7,9 @@ import type { CostKey } from '../pricing';
 import { useEstSettings } from '../ui';
 import { Section } from './bits';
 import { CostGrid } from './CostGrid';
-import type { Estimate, EstimateItem } from '../types';
+import type { EstimateItem } from '../types';
 
 interface Props {
-  est: Estimate;
   items: EstimateItem[];
   onItems: (items: EstimateItem[]) => void;
   editable: boolean;
@@ -29,12 +28,12 @@ const COST_NAME: Record<CostKey, { fr: string; en: string }> = {
 };
 
 /**
- * Summary & proposal: for every item of the quote, the price at each quantity (the chosen one is highlighted and can be
- * changed here), where the cost goes, and the proposal as the client would read it. Costs and margins are shown only to
+ * Summary: for every item of the quote, the price at each quantity (the chosen one is highlighted and can be
+ * changed here) and where the cost goes. Costs and margins are shown only to
  * users who may see pricing.
  */
-export function SummarySection({ est, items, onItems, editable, seeCosts }: Props) {
-  const { t, fmtMoney, fmtNum, fmtDate } = useI18n();
+export function SummarySection({ items, onItems, editable, seeCosts }: Props) {
+  const { t, fmtMoney, fmtNum } = useI18n();
   const settings = useEstSettings();
   const { rows: mats } = useCollection(materials);
   const money = (n: number) => (seeCosts ? fmtMoney(n) : '—');
@@ -57,9 +56,6 @@ export function SummarySection({ est, items, onItems, editable, seeCosts }: Prop
   });
 
   const total = rows.reduce((s, r) => s + (r.chosen?.price ?? 0), 0);
-  const cost = rows.reduce((s, r) => s + (r.chosen?.cost ?? 0), 0);
-  const margin = total - cost;
-  const marginPct = total > 0 ? (margin / total) * 100 : 0;
 
   const choose = (it: EstimateItem, quantity: number) => {
     if (!editable || chosenQty(it) === quantity) return;
@@ -69,12 +65,12 @@ export function SummarySection({ est, items, onItems, editable, seeCosts }: Prop
   return (
     <Section
       id="summary"
-      title={t('Sommaire & Proposition', 'Summary & Proposal')}
+      title={t('Sommaire', 'Summary')}
       icon={<ClipboardList size={16} />}
       badge={rows.length > 0 && seeCosts ? <span className="badge">{t('Total', 'Total')} {fmtMoney(total)}</span> : undefined}
     >
       {!rows.length ? (
-        <p className="muted" style={{ margin: 0 }}>{t('Ajoute un item à la soumission : son prix par quantité et la proposition apparaîtront ici.', 'Add an item to the quote: its price per quantity and the proposal will appear here.')}</p>
+        <p className="muted" style={{ margin: 0 }}>{t('Ajoute un item à la soumission : son prix par quantité apparaîtra ici.', 'Add an item to the quote: its price per quantity will appear here.')}</p>
       ) : (
         <div className="sm-wrap">
           {rows.map(({ it, breaks, chosen, qty }) => (
@@ -153,54 +149,6 @@ export function SummarySection({ est, items, onItems, editable, seeCosts }: Prop
                 </div>
               )}            </article>
           ))}
-
-          <article className="sm-proposal" aria-label={t('Proposition', 'Proposal')}>
-            <header>
-              <h4>{t('Proposition', 'Proposal')}</h4>
-              <span className="faint small">{fmtDate(est.requestedAt ?? est.createdAt)}</span>
-            </header>
-            <p className="sm-to">
-              <strong>{est.customer || t('Client à préciser', 'Customer to be filled in')}</strong>
-              {est.contact && <span> · {est.contact}</span>}
-              {est.project && <span className="muted"> — {est.project}</span>}
-            </p>
-            <table className="table sm-lines">
-              <thead>
-                <tr>
-                  <th>{t('Description', 'Description')}</th>
-                  <th className="num">{t('Quantité', 'Quantity')}</th>
-                  <th className="num">{t('Prix unitaire', 'Unit price')}</th>
-                  <th className="num">{t('Montant', 'Amount')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map(({ it, chosen, qty }) => (
-                  <tr key={it.id}>
-                    <td>
-                      {it.name || t('Sans nom', 'Unnamed')}
-                      {it.description && <div className="faint small">{it.description}</div>}
-                    </td>
-                    <td className="num">{fmtNum(qty)}</td>
-                    <td className="num">{chosen ? money(chosen.unitPrice) : '—'}</td>
-                    <td className="num">{chosen ? money(chosen.price) : '—'}</td>
-                  </tr>
-                ))}
-              </tbody>
-              <tfoot>
-                <tr>
-                  <td colSpan={3}><strong>{t('Total avant taxes', 'Total before tax')}</strong></td>
-                  <td className="num"><strong className="sm-total">{money(total)}</strong></td>
-                </tr>
-                {seeCosts && (
-                  <tr className="sm-internal">
-                    <td colSpan={3} className="faint small">{t('Interne : coût', 'Internal: cost')} {fmtMoney(cost)} · {t('marge', 'margin')} {fmtMoney(margin)} ({fmtNum(marginPct, 1)} %)</td>
-                    <td />
-                  </tr>
-                )}
-              </tfoot>
-            </table>
-            {est.quoteNotes && <p className="muted small" style={{ marginBottom: 0 }}>{est.quoteNotes}</p>}
-          </article>
         </div>
       )}
     </Section>

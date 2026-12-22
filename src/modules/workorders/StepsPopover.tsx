@@ -1,12 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { accentVars } from '@/components/accentVars';
 import { Link } from 'react-router-dom';
-import { ExternalLink, GripVertical, X } from 'lucide-react';
+import { ChevronRight, ExternalLink, GripVertical, HandCoins, X } from 'lucide-react';
 import { useAuth } from '@/auth/AuthContext';
 import { useI18n } from '@/i18n';
 import { changeWorkOrder } from './stores';
-import { hhmm, progressOf, stepsOf } from './fromEstimate';
+import { hhmm, progressOf, stepsOf, type OpDetail } from './fromEstimate';
 import { useEstimateFile } from './useEstimateFile';
 import type { FileStep } from './fromEstimate';
 import { isOverdue, type WorkOrder } from './types';
@@ -16,6 +16,41 @@ import { ProgressBar } from './FileProgress';
 function hms(hours: number): string {
   const s = Math.round((Number.isFinite(hours) ? hours : 0) * 3600);
   return `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+}
+
+const SPEED_UNIT: Record<string, [string, string]> = { unit: ['unités/h', 'units/h'], sheet: ['feuilles/h', 'sheets/h'], sqft: ['pi²/h', 'sq ft/h'], m: ['m/h', 'm/h'] };
+
+/** The sheet of one step: what the estimate says about the operation, for the person who runs it (no prices). */
+function StepDetail({ step }: { step: FileStep }) {
+  const { t, fmtNum } = useI18n();
+  const d: OpDetail | undefined = step.detail;
+  const facts: [string, ReactNode][] = [];
+  facts.push([t('Portée', 'Scope'), step.group && step.group !== 'Globale' ? step.group : t('Tout l’item', 'Whole item')]);
+  facts.push([t('Réalisée', 'Done'), step.external ? <span className="sp-ext"><HandCoins size={14} aria-hidden="true" /> {t('Sous-traitance', 'Subcontract')}{step.supplier ? ` — ${step.supplier}` : ''}</span> : t('À l’interne', 'In house')]);
+  if (step.hours !== undefined) facts.push([t('Temps prévu', 'Planned time'), hhmm(step.hours)]);
+  if (d) {
+    facts.push([t('Quantité', 'Quantity'), fmtNum(d.units)]);
+    if (d.waste > 0) facts.push([t('Perte', 'Waste'), fmtNum(d.waste)]);
+    facts.push([t('Quantité totale', 'Total quantity'), <b key="t">{fmtNum(d.total)}</b>]);
+    if (d.speed) facts.push([t('Vitesse', 'Speed'), `${fmtNum(d.speed)} ${t(...(SPEED_UNIT[d.speedUnit ?? 'unit'] ?? SPEED_UNIT.unit!))}${d.efficiency ? ` · ${d.efficiency} %` : ''}`]);
+    if (d.makeReadyMin) facts.push([t('Mise en train', 'Make-ready'), `${fmtNum(d.makeReadyMin)} min`]);
+    if (d.crew) facts.push([t('Employés', 'People'), fmtNum(d.crew)]);
+    if (d.subRef) facts.push([t('Réf. sous-traitance', 'Subcontract ref.'), d.subRef]);
+  }
+  return (
+    <div className="sp-detail">
+      <dl>
+        {facts.map(([k, v]) => (
+          <div key={k}>
+            <dt>{k}</dt>
+            <dd>{v}</dd>
+          </div>
+        ))}
+      </dl>
+      {d?.notes && <p className="sp-notes"><span>{t('Notes', 'Notes')}</span> {d.notes}</p>}
+      {!d && <p className="sp-notes faint">{t('Étape calculée par l’estimation : elle n’a pas de fiche d’opération.', 'Step calculated by the estimate: it has no operation sheet.')}</p>}
+    </div>
+  );
 }
 
 /**
@@ -32,6 +67,7 @@ export function StepsPopover({ wo, anchor, fileNo, onClose }: { wo: WorkOrder; a
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; top?: number; bottom?: number; maxHeight: number } | null>(null);
   const [drag, setDrag] = useState<{ from: number; over: number } | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
   const WIDTH = 560;
 
   // Under the pencil, or above it when the window has more room there; follows the page while it scrolls.
@@ -116,8 +152,13 @@ export function StepsPopover({ wo, anchor, fileNo, onClose }: { wo: WorkOrder; a
             </div>
             <div className="sp-body">
               {steps.map((s, i) => (
-                <div key={s.key} className={`sp-row ${s.done ? 'is-done' : ''} ${drag && drag.over === i && drag.from !== i ? 'is-over' : ''}`} onDragOver={(e) => { if (drag) { e.preventDefault(); if (drag.over !== i) setDrag({ ...drag, over: i }); } }} onDrop={(e) => { e.preventDefault(); if (drag) move(drag.from, i); setDrag(null); }}>
-                  <span className="sp-label">{s.label}</span>
+                <Fragment key={s.key}>
+                <div className={`sp-row ${s.done ? 'is-done' : ''} ${drag && drag.over === i && drag.from !== i ? 'is-over' : ''}`} onDragOver={(e) => { if (drag) { e.preventDefault(); if (drag.over !== i) setDrag({ ...drag, over: i }); } }} onDrop={(e) => { e.preventDefault(); if (drag) move(drag.from, i); setDrag(null); }}>
+                  <button type="button" className={`sp-label sp-open-btn ${open === s.key ? 'on' : ''}`} aria-expanded={open === s.key} title={t('Voir le détail de l’opération', 'Show the operation detail')} onClick={() => setOpen(open === s.key ? null : s.key)}>
+                    <ChevronRight size={14} aria-hidden="true" />
+                    <span>{s.label}</span>
+                    {s.external && <HandCoins size={14} className="sp-extico" aria-label={t('Sous-traitance', 'Subcontract')} />}
+                  </button>
                   <span className="n">{s.hours !== undefined ? hhmm(s.hours) : ''}</span>
                   <span className="c">
                     <input type="checkbox" className="fl-box" checked={s.done} disabled={!canWork} onChange={() => toggle(s)} aria-label={`${t('Complété', 'Done')} — ${s.label}`} />
@@ -146,6 +187,8 @@ export function StepsPopover({ wo, anchor, fileNo, onClose }: { wo: WorkOrder; a
                     )}
                   </span>
                 </div>
+                {open === s.key && <StepDetail step={s} />}
+                </Fragment>
               ))}
             </div>
           </div>

@@ -779,7 +779,7 @@
 @media (max-width: 560px) { .pg-specs { grid-template-columns: minmax(0, 1fr); } .pg-dims3 { grid-template-columns: minmax(0, 1fr); } }
 /* ---- summary & proposal section ---- */
 .sm-wrap { display: grid; gap: 16px; }
-.sm-item, .sm-proposal { border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px; background: var(--bg-elev); display: grid; gap: 12px; }
+.sm-item { border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px; background: var(--bg-elev); display: grid; gap: 12px; }
 .sm-item-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .sm-chosen { display: grid; justify-items: end; gap: 2px; }
 .sm-chosen strong { font-size: 20px; color: #2a7f55; font-variant-numeric: tabular-nums; }
@@ -795,13 +795,7 @@
 .sm-legend li { display: flex; align-items: center; gap: 8px; }
 .sm-legend li b { margin-left: auto; font-variant-numeric: tabular-nums; }
 .sm-dot { width: 10px; height: 10px; border-radius: 3px; flex: none; }
-.sm-proposal { border-color: #2a7f55; }
-.sm-proposal header { display: flex; align-items: baseline; justify-content: space-between; }
-.sm-proposal h4 { margin: 0; font-size: 18px; color: #2a7f55; }
-.sm-to { margin: 0; }
-.sm-lines tfoot td { border-top: 2px solid var(--border); }
 .sm-total { font-size: 20px; color: var(--accent); font-variant-numeric: tabular-nums; }
-.sm-internal td { border-top: 0 !important; }
 /* ---- costing sheet (grid like the shop's spreadsheet) ---- */
 .sm-detail { border: 1px solid var(--border); border-radius: 12px; background: var(--bg); }
 .sm-detail > summary { cursor: pointer; padding: 10px 14px; font-weight: 700; list-style: none; display: flex; align-items: baseline; gap: 8px; }

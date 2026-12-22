@@ -3,7 +3,8 @@
  * so changing the estimate changes what they show. Pure: no React, no storage.
  */
 import { FINISHES, PACKAGING_TYPES, PRINT_PROCESSES, STYLES } from '@/modules/estimating/catalog';
-import { chosenQty, compQty, itemChosenPrice, opCost, opHours, packCount, packLabourCost, packMaterialCost, type ItemPrice } from '@/modules/estimating/extras';
+import { componentPrint } from '@/modules/estimating/componentPrint';
+import { chosenQty, compQty, itemChosenPrice, opCost, opHours, opTotalQty, opUnits, packCount, packLabourCost, packMaterialCost, type ItemPrice } from '@/modules/estimating/extras';
 import { itemsOf } from '@/modules/estimating/items';
 import type { EstClient, Estimate, EstimateItem, EstimatingSettings, ItemComponent, ItemOperation, Material } from '@/modules/estimating/types';
 import { METHODS, emptyMaterial, emptyProd, longDay, num, plain, type Docket, type DocketCheck, type DocketMaterialRow, type DocketProdRow } from './docket';
@@ -14,6 +15,40 @@ const r2 = (n: number) => Math.round(fin(n) * 100) / 100;
 const fr = (l: { fr: string }) => l.fr;
 const IN_PER_MM = 1 / 25.4;
 const inch = (mm: number) => `${(Math.round(mm * IN_PER_MM * 100) / 100).toString().replace('.', ',')}"`;
+
+/** What the estimate says about one operation, for the person who runs it (no prices). */
+export interface OpDetail {
+  family: string;
+  unit: 'hour' | 'unit' | 'thousand' | 'flat';
+  /** Units the operation works on, the waste added to them, and the total quantity. */
+  units: number;
+  waste: number;
+  total: number;
+  speed?: number;
+  speedUnit?: 'unit' | 'sheet' | 'sqft' | 'm';
+  efficiency?: number;
+  crew?: number;
+  makeReadyMin?: number;
+  subRef?: string;
+  notes?: string;
+}
+
+function opDetail(o: ItemOperation, q: number): OpDetail {
+  return {
+    family: o.family,
+    unit: o.unit,
+    units: r2(opUnits(o, q)),
+    waste: r2(o.waste ?? 0),
+    total: r2(opTotalQty(o, q)),
+    speed: o.speed && o.speed > 0 ? o.speed : undefined,
+    speedUnit: o.speedUnit,
+    efficiency: o.efficiency && o.efficiency > 0 && o.efficiency !== 100 ? o.efficiency : undefined,
+    crew: o.crew && o.crew > 0 ? o.crew : undefined,
+    makeReadyMin: o.makeReadyMin && o.makeReadyMin > 0 ? o.makeReadyMin : undefined,
+    subRef: o.subRef?.trim() || undefined,
+    notes: o.notes?.trim() || undefined,
+  };
+}
 
 export interface FileOp {
   key: string;
@@ -26,6 +61,21 @@ export interface FileOp {
   hours?: number;
   /** What the step costs ($), when it is priced. */
   cost?: number;
+  /** The operation's own sheet (quantity, waste, speed, crew…), when the step is an operation of the estimate. */
+  detail?: OpDetail;
+}
+
+/** One thing to buy or to have made for an item: a material, packaging, the cutting die, or a subcontracted operation. */
+export interface FileBuy {
+  key: string;
+  product: string;
+  budget: number;
+  qty: number;
+  kind: 'material' | 'packaging' | 'tooling' | 'subcontract';
+  /** Supplier known from the estimate (the board's supplier, the subcontractor). */
+  supplier?: string;
+  /** Product code (the board's or packaging's code) when the estimate has one. */
+  code?: string;
 }
 
 export interface FileItem {
@@ -46,7 +96,7 @@ export interface FileItem {
   materialRows: DocketMaterialRow[];
   prodRows: DocketProdRow[];
   /** Purchases to make for the item (what the requisition list shows). */
-  buys: { key: string; product: string; budget: number; qty: number }[];
+  buys: FileBuy[];
   price?: ItemPrice;
   processes: string[];
   /** Names of the boards used (certifications are read from them). */
@@ -98,6 +148,11 @@ export interface FileStep {
   /** Planned hours, when known. */
   hours?: number;
   done: boolean;
+  /** Component the step belongs to ("Globale" for the whole item), and the subcontractor when it is done outside. */
+  group?: string;
+  external?: boolean;
+  supplier?: string;
+  detail?: OpDetail;
 }
 
 /**
@@ -110,7 +165,7 @@ export function stepsOf(wo: WorkOrder, file: EstimateFile | null | undefined): {
     const done = wo.fileState?.done ?? [];
     return {
       fromEstimate: true,
-      steps: orderOps(item.ops, wo.fileState?.opOrder).map((o) => ({ key: o.key, label: o.group && o.group !== 'Globale' ? `${o.label} - ${o.group}` : o.label, hours: o.hours, done: done.includes(o.key) })),
+      steps: orderOps(item.ops, wo.fileState?.opOrder).map((o) => ({ key: o.key, label: o.group && o.group !== 'Globale' ? `${o.label} - ${o.group}` : o.label, hours: o.hours, done: done.includes(o.key), group: o.group, external: o.external, supplier: o.supplier, detail: o.detail })),
     };
   }
   return { fromEstimate: false, steps: wo.tasks.map((x) => ({ key: x.id, label: x.title, done: x.status === 'done' })) };
@@ -184,9 +239,9 @@ export function fileItem(item: EstimateItem, ctx: FileContext): FileItem {
   for (const c of comps) {
     if ((c.prepress?.graphicsHours ?? 0) > 0) ops.push({ key: `${c.id}:graphics`, group: c.name, label: 'Prépresse — infographie', external: false, hours: r2(c.prepress!.graphicsHours!) });
     if (c.prepress?.hours > 0) ops.push({ key: `${c.id}:prepress`, group: c.name, label: 'Prépresse — traitement des fichiers', external: false, hours: r2(c.prepress.hours) });
-    for (const o of c.operations) ops.push({ key: o.id, group: c.name, label: opLabel(o), external: o.kind === 'external', supplier: o.supplier, hours: opHoursOf(o, compQty(c, qty)), cost: r2(opCost(o, compQty(c, qty))) });
+    for (const o of c.operations) ops.push({ key: o.id, group: c.name, label: opLabel(o), external: o.kind === 'external', supplier: o.supplier, hours: opHoursOf(o, compQty(c, qty)), cost: r2(opCost(o, compQty(c, qty))), detail: opDetail(o, compQty(c, qty)) });
   }
-  for (const o of item.operations ?? []) ops.push({ key: o.id, group: 'Globale', label: opLabel(o), external: o.kind === 'external', supplier: o.supplier, hours: opHoursOf(o, qty), cost: r2(opCost(o, qty)) });
+  for (const o of item.operations ?? []) ops.push({ key: o.id, group: 'Globale', label: opLabel(o), external: o.kind === 'external', supplier: o.supplier, hours: opHoursOf(o, qty), cost: r2(opCost(o, qty)), detail: opDetail(o, qty) });
   const baseLines = (price?.lines ?? []).filter((l) => ['print', 'tooling', 'finishing', 'labor', 'assembly'].includes(l.key) && l.amount > 0);
   const BASE_LABEL: Record<string, string> = { print: 'Impression', tooling: 'Outillage et découpe', finishing: 'Finition', labor: 'Main-d’œuvre', assembly: 'Assemblage' };
   for (const l of baseLines) ops.push({ key: `${item.id}:base:${l.key}`, group: item.name, label: BASE_LABEL[l.key] ?? l.key, external: false, cost: r2(l.amount) });
@@ -219,7 +274,20 @@ export function fileItem(item: EstimateItem, ctx: FileContext): FileItem {
     if (mt > 0) materialRows.push({ ...emptyMaterial(), key: `${p.id}:mat`, material: p.description, code: p.code, supplier: '', qty: plain(packCount(p, qty)), total: plain(packCount(p, qty)), budget: plain(r2(mt)) });
   }
 
-  const buys = materialRows.map((r) => ({ key: r.key ?? r.material, product: r.material, budget: num(r.budget), qty: num(r.total) }));
+  const buys: FileBuy[] = materialRows.map((r) => ({ key: r.key ?? r.material, product: r.material, budget: num(r.budget), qty: num(r.total), kind: r.key === `${item.id}:mat` ? 'material' : 'packaging', supplier: r.supplier || undefined, code: r.code || undefined }));
+  // The boards of the components (sheets to buy, wastes included).
+  for (const c of comps) {
+    const cm = ctx.materials.find((m) => m.id === c.materialId);
+    if (!cm) continue;
+    const pc = componentPrint(c, qty, cm, ctx.settings);
+    if (pc.buyQty > 0 || pc.cost > 0) buys.push({ key: `${c.id}:mat`, product: `${cm.name} — ${c.name}`, budget: r2(pc.cost), qty: pc.buyQty, kind: 'material', supplier: cm.supplier || undefined, code: cm.code || undefined });
+  }
+  // The cutting die (matrice): bought once, only when a new die is needed.
+  const dieCost = price?.lines.find((l) => l.key === 'tooling')?.amount ?? 0;
+  if (dieCost > 0) buys.push({ key: `${item.id}:die`, product: 'Matrice (forme de découpe)', budget: r2(dieCost), qty: 1, kind: 'tooling' });
+  // Operations done outside: the subcontractor makes them, so they are bought too.
+  const outside = [...comps.flatMap((c) => c.operations.map((o) => ({ o, q: compQty(c, qty), group: c.name }))), ...(item.operations ?? []).map((o) => ({ o, q: qty, group: '' }))].filter((x) => x.o.kind === 'external');
+  for (const { o, q, group } of outside) buys.push({ key: `${o.id}:sub`, product: group ? `${o.name} — ${group}` : o.name, budget: r2(opCost(o, q)), qty: r2(opTotalQty(o, q)), kind: 'subcontract', supplier: o.supplier || undefined });
   const processes = [
     fr(PRINT_PROCESSES.find((p) => p.key === sp.printProcess)?.label ?? { fr: '' }),
     ...sp.finishes.map((k) => fr(FINISHES.find((f) => f.key === k)?.label ?? { fr: k })),
