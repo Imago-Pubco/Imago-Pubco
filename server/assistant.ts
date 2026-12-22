@@ -7,7 +7,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import type { Request, Response, Router } from 'express';
 import { z } from 'zod';
-import { AiQuotaError, assertAiQuota, recordAiUsage, runAsUser } from './aiUsage.ts';
+import { AiQuotaError, assertAiQuota, recordAiUsage, recordClaudeUsage, runAsUser } from './aiUsage.ts';
 import type { AuthInfo } from './auth.ts';
 import { config } from './config.ts';
 import * as db from './db.ts';
@@ -433,7 +433,8 @@ interface OpenAiOutputItem {
 }
 interface OpenAiResponse {
   output?: OpenAiOutputItem[];
-  usage?: { input_tokens?: number; output_tokens?: number };
+  model?: string;
+  usage?: { input_tokens?: number; output_tokens?: number; input_tokens_details?: { cached_tokens?: number } };
 }
 
 const parseArgs = (s: string | undefined): unknown => {
@@ -465,7 +466,7 @@ async function openAiChat(system: string, messages: ChatMessage[], tools: DataTo
     });
     if (!res.ok) throw new Error(`openai status ${res.status}`);
     const json = (await res.json()) as OpenAiResponse;
-    await recordAiUsage('assistant', json.usage?.input_tokens, json.usage?.output_tokens);
+    await recordAiUsage('assistant', json.model ?? config.ai.model, json.usage?.input_tokens, json.usage?.output_tokens, { read: json.usage?.input_tokens_details?.cached_tokens });
     const output = json.output ?? [];
     const calls = output.filter((o) => o.type === 'function_call');
     if (allowTools && calls.length) {
@@ -506,7 +507,7 @@ async function anthropicChat(system: string, messages: ChatMessage[], tools: Dat
       messages: msgs,
       ...(allowTools ? { tools: defs } : {}),
     });
-    await recordAiUsage('assistant', resp.usage.input_tokens, resp.usage.output_tokens);
+    await recordClaudeUsage('assistant', resp);
     const uses = resp.content.filter((b): b is Anthropic.ToolUseBlock => b.type === 'tool_use');
     if (allowTools && resp.stop_reason === 'tool_use' && uses.length) {
       msgs.push({ role: 'assistant', content: resp.content });

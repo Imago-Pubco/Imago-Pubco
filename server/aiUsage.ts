@@ -6,8 +6,10 @@
  * limit may end slightly over it (tokens are only known after the answer).
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { randomUUID } from 'node:crypto';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
+import { costUsd } from './aiPrices.ts';
 import type { AuthInfo } from './auth.ts';
 import * as db from './db.ts';
 import { HttpError } from './ms.ts';
@@ -16,6 +18,9 @@ export type AiFeature = 'sales.request' | 'sales.image' | 'accounting.invoice' |
 
 const QUOTAS_KEY = 'ai.quotas';
 const COLLECTION = 'ai.usage';
+/** One record per call: who, what for, the exact model, tokens and cost. Never the question or the answer. */
+const CALLS = 'ai.calls';
+interface CallDoc { id: string; at: string; userId: string; feature: AiFeature; model: string; input: number; cached: number; cacheWrite: number; output: number; costUsd: number | null }
 
 const Limit = z.object({
   maxTokens: z.number().int().min(0).max(1e12).optional(),
@@ -103,22 +108,29 @@ export async function assertAiQuota(): Promise<void> {
   if (userId !== 'system' && over(doc.users[userId] ?? empty(), userLimit(q, userId))) throw new AiQuotaError('user');
 }
 
-/** Adds one model call and its tokens to this month's totals. Never throws. */
-export function recordAiUsage(feature: AiFeature, input: number | undefined, output: number | undefined): Promise<void> {
+/** Adds one model call to this month's totals and to the call log. `input` includes the cached part. Never throws. */
+export function recordAiUsage(feature: AiFeature, model: string, input: number | undefined, output: number | undefined, cache: { read?: number | null; write?: number | null } = {}): Promise<void> {
   const userId = currentUser();
+  const whole = (n: number | null | undefined) => Math.max(0, Math.round(n ?? 0));
   return exclusive(async () => {
+    const t = { input: whole(input), cached: whole(cache.read), cacheWrite: whole(cache.write), output: whole(output) };
     const d = await loadMonth(month());
     const add = (c: Counter) => {
       c.calls += 1;
-      c.input += Math.max(0, Math.round(input ?? 0));
-      c.output += Math.max(0, Math.round(output ?? 0));
+      c.input += t.input;
+      c.output += t.output;
     };
     add(d.org);
     add((d.users[userId] ??= empty()));
     add((d.features[feature] ??= empty()));
     await saveMonth(d);
+    await db.insertDoc<CallDoc>(CALLS, { id: randomUUID(), at: new Date().toISOString(), userId, feature, model, ...t, costUsd: costUsd(model, t) });
   }).catch((e) => console.error('[ai-usage] could not record usage:', e instanceof Error ? e.message : e));
 }
+
+/** The same for an answer of Claude, whose `input_tokens` leaves out the cached part. */
+export const recordClaudeUsage = (feature: AiFeature, r: { model: string; usage: { input_tokens: number; output_tokens: number; cache_read_input_tokens?: number | null; cache_creation_input_tokens?: number | null } }) =>
+  recordAiUsage(feature, r.model, r.usage.input_tokens + (r.usage.cache_read_input_tokens ?? 0) + (r.usage.cache_creation_input_tokens ?? 0), r.usage.output_tokens, { read: r.usage.cache_read_input_tokens, write: r.usage.cache_creation_input_tokens });
 
 /* ---------- routes (signed-in API) ---------- */
 

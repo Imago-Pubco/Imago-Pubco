@@ -381,7 +381,7 @@ async function draftEstimate(request: SalesRequest, materials: Material[]): Prom
 }
 
 /** An opportunity with no work yet: a request without estimate, whose operational stage is empty until startWork. */
-export async function createOpportunity(input: { customer: string; project: string; contact: string; email: string; description: string; ownerId: string; accountId?: string; type: OpportunityType }): Promise<SalesRequest> {
+export async function createOpportunity(input: { customer: string; project: string; contact: string; email: string; description: string; ownerId: string; accountId?: string; contactId?: string; type: OpportunityType }): Promise<SalesRequest> {
   return serial(async () => {
     const at = now();
     const request: SalesRequest = {
@@ -413,6 +413,7 @@ export async function createOpportunity(input: { customer: string; project: stri
       updatedAt: at,
       createdBy: input.ownerId,
       ...(input.accountId ? { accountId: input.accountId } : {}),
+      ...(input.contactId ? { contactId: input.contactId } : {}),
     };
     await db.insertDoc('sales.requests', request);
     broadcast('sales.requests');
@@ -965,7 +966,7 @@ export function registerSalesRoutes(r: express.Router, h: SalesHelpers) {
       return res.status(502).json({ error: 'transcribe_failed' });
     }
     const json = JSON.parse(raw) as { text?: string; usage?: { input_tokens?: number; output_tokens?: number } };
-    await recordAiUsage('sales.request', json.usage?.input_tokens, json.usage?.output_tokens);
+    await recordAiUsage('sales.request', config.ai.transcribeModel, json.usage?.input_tokens, json.usage?.output_tokens);
     res.json({ text: str(json.text, 20_000) });
   }));
 

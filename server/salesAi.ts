@@ -8,7 +8,7 @@ import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 import { z } from 'zod';
 import { FINISHES, OPTIONS, PACKAGING_TYPES, STYLES } from '../src/modules/estimating/catalog.ts';
 import type { Material } from '../src/modules/estimating/types.ts';
-import { assertAiQuota, recordAiUsage } from './aiUsage.ts';
+import { assertAiQuota, recordClaudeUsage } from './aiUsage.ts';
 import { config } from './config.ts';
 import { openaiStructured } from './openai.ts';
 
@@ -141,7 +141,7 @@ ${input.text.slice(0, 20_000)}
       system: buildPrompt(input.materials),
       messages: [{ role: 'user', content }],
     });
-    await recordAiUsage(feature, response.usage.input_tokens, response.usage.output_tokens);
+    await recordClaudeUsage(feature, response);
     if (response.stop_reason === 'refusal' || !response.parsed_output) {
       console.warn(`[sales-ai] no result (stop_reason=${response.stop_reason})`);
       return undefined;
@@ -263,7 +263,7 @@ export async function chatQuote(input: ChatQuoteInput): Promise<AiChatTurn | und
         system,
         messages: [{ role: 'user', content: text }],
       });
-      await recordAiUsage('estimating.chat', response.usage.input_tokens, response.usage.output_tokens);
+      await recordClaudeUsage('estimating.chat', response);
       if (response.stop_reason === 'refusal' || !response.parsed_output) {
         console.warn(`[quote-chat] no result (stop_reason=${response.stop_reason})`);
         throw new AiChatError(response.stop_reason === 'refusal' ? 'refused' : 'invalid', String(response.stop_reason));

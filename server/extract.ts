@@ -6,7 +6,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 import { z } from 'zod';
 import type { ExtractedInvoice } from '../src/modules/accounting/types.ts';
-import { assertAiQuota, recordAiUsage } from './aiUsage.ts';
+import { assertAiQuota, recordAiUsage, recordClaudeUsage } from './aiUsage.ts';
 import { config } from './config.ts';
 import { openaiStructured } from './openai.ts';
 
@@ -81,7 +81,7 @@ async function extractWithGemini(pdf: Buffer): Promise<z.infer<typeof InvoiceSch
       return undefined;
     }
     const json = JSON.parse(body) as { candidates?: { content?: { parts?: { text?: string }[] } }[]; usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number } };
-    await recordAiUsage('accounting.invoice', json.usageMetadata?.promptTokenCount, json.usageMetadata?.candidatesTokenCount);
+    await recordAiUsage('accounting.invoice', config.ai.model, json.usageMetadata?.promptTokenCount, json.usageMetadata?.candidatesTokenCount);
     const text = json.candidates?.[0]?.content?.parts?.[0]?.text;
     const parsed = InvoiceSchema.safeParse(text ? JSON.parse(text) : undefined);
     if (!parsed.success) {
@@ -116,7 +116,7 @@ async function extractWithClaude(pdf: Buffer): Promise<z.infer<typeof InvoiceSch
         },
       ],
     });
-    await recordAiUsage('accounting.invoice', response.usage.input_tokens, response.usage.output_tokens);
+    await recordClaudeUsage('accounting.invoice', response);
     if (response.stop_reason === 'refusal' || !response.parsed_output) {
       console.warn(`[extract] no result (stop_reason=${response.stop_reason})`);
       return undefined;

@@ -90,6 +90,10 @@ async function guardTask(doc: Doc, t: Doc, a: AuthInfo, existing?: Doc): Promise
   if (!manages(a) && ((!existing && Number(t.rate) !== 0) || (existing && 'rate' in doc && doc.rate !== existing.rate))) return fail(403, 'Only managers set billing rates.');
   const known = new Set((await db.listDocs<db.Doc>('users')).map((u) => u.id));
   if ((t.assigneeIds as string[]).some((u) => !known.has(u))) return fail(400, 'Unknown assignee.');
+  if ('recommendationId' in doc && doc.recommendationId !== existing?.recommendationId) return fail(400, 'The recommendation is set by the server.');
+  for (const [f, collection] of [['accountId', 'est.clients'], ['requestId', 'sales.requests']] as const) {
+    if (doc[f] && doc[f] !== existing?.[f] && !(await db.getDoc(collection, String(doc[f])))) return fail(400, `unknown ${f}`);
+  }
   if (t.dependsOnId) {
     if (t.dependsOnId === t.id) return fail(400, 'A task cannot depend on itself.');
     const dep = await db.getDoc<PmTask & db.Doc>('pm.tasks', String(t.dependsOnId));

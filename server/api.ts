@@ -176,7 +176,7 @@ const MIN_PASSWORD = 12;
 
 /** Fields only the server may write, per collection (the generic API drops them from browser requests). */
 const SERVER_OWNED: Record<string, string[]> = {
-  'sales.requests': ['stage', 'revision', 'history', 'estimateId', 'quoteId', 'workOrderId', 'createdAt', 'createdBy', 'no', 'source', 'analysis', 'studio', 'accountId', 'accountLink', 'operationalStage', 'commercialStage', 'commercialHistory', 'opportunityType', 'lost'],
+  'sales.requests': ['stage', 'revision', 'history', 'estimateId', 'quoteId', 'workOrderId', 'createdAt', 'createdBy', 'no', 'source', 'analysis', 'studio', 'accountId', 'accountLink', 'operationalStage', 'commercialStage', 'commercialHistory', 'opportunityType', 'lost', 'contactId', 'originRecommendationId'],
   'est.estimates': ['accountLink'],
   'est.clients': ACCOUNT_SERVER_FIELDS,
   'wo.orders': ['no', 'requestId', 'quoteId', 'estimateId', 'createdAt', 'accountId', 'accountLink', 'bcOrder'],

@@ -135,6 +135,10 @@ export interface SalesRequest {
   /** Server-owned: the customer's permanent account (est.clients id). The typed name above stays as it was given. */
   accountId?: string | null;
   accountLink?: AccountLink | null;
+  /** Server-owned: the person at the customer (sales.customerContacts id). The typed name above stays. */
+  contactId?: string | null;
+  /** Server-owned: the recommendation it came from (see recommendations.ts), to measure what recommendations bring. */
+  originRecommendationId?: string | null;
   blocker?: Blocker;
   notes: SalesNote[];
   createdAt: string;

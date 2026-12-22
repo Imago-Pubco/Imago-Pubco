@@ -90,6 +90,11 @@ export const PmTaskSchema = z.strictObject({
   rate: money,
   /** Gantt: this task starts after that one (same project). */
   dependsOnId: ref,
+  /** CRM: the account (est.clients) and the opportunity (sales.requests) it is about. */
+  accountId: ref.optional(),
+  requestId: ref.optional(),
+  /** The recommendation it came from: written by the server only. */
+  recommendationId: id.optional(),
   order: z.number().int().min(0).max(100000),
   ...stamps,
 });

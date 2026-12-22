@@ -52,6 +52,9 @@ export async function migrate() {
     create index if not exists docs_client on docs ((data->>'clientId')) where data->>'clientId' is not null;
     create index if not exists docs_request on docs ((data->>'requestId')) where data->>'requestId' is not null;
     create index if not exists docs_estimate on docs ((data->>'estimateId')) where data->>'estimateId' is not null;
+    -- One live recommendation per rule and subject, whatever runs at the same time.
+    create unique index if not exists docs_recommendation_live on docs ((data->>'key'))
+      where collection = 'crm.recommendations' and data->>'status' in ('open', 'accepted', 'postponed');
     create index if not exists docs_dynamics_no on docs ((data->>'dynamicsNo')) where data->>'dynamicsNo' is not null;
   `);
   try {

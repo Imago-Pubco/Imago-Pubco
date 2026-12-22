@@ -52,8 +52,8 @@ export async function openaiStructured<S extends z.ZodType>(opts: {
       console.error(`[${opts.tag}] OpenAI error ${res.status}: ${body.slice(0, 300)}`);
       return undefined;
     }
-    const json = JSON.parse(body) as { output?: Output[]; usage?: { input_tokens?: number; output_tokens?: number } };
-    await recordAiUsage(opts.feature, json.usage?.input_tokens, json.usage?.output_tokens);
+    const json = JSON.parse(body) as { output?: Output[]; model?: string; usage?: { input_tokens?: number; output_tokens?: number; input_tokens_details?: { cached_tokens?: number } } };
+    await recordAiUsage(opts.feature, json.model ?? config.ai.model, json.usage?.input_tokens, json.usage?.output_tokens, { read: json.usage?.input_tokens_details?.cached_tokens });
     const out = json.output ?? [];
     const parts = out.filter((o) => o.type === 'message').flatMap((o) => o.content ?? []);
     if (parts.some((p) => p.type === 'refusal')) {

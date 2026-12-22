@@ -14,9 +14,10 @@ import { LOST_REASONS, type LostInfo } from '../src/modules/estimating/lost.ts';
 import type { Estimate, EstimatingSettings, Material } from '../src/modules/estimating/types.ts';
 import { resolveAccount, type Account } from '../src/modules/sales/accounts.ts';
 import {
-  buildPipeline, COMMERCIAL_STAGES, dealProblem, DEFAULT_CRM_SETTINGS, EMPTY_DEAL, moveProblem, OPPORTUNITY_TYPES, seesAmounts,
+  buildPipeline, COMMERCIAL_STAGES, dealProblem, DEFAULT_CRM_SETTINGS, EMPTY_DEAL, isOpenStage, moveProblem, OPPORTUNITY_TYPES, seesAmounts,
   type CommercialEvent, type CommercialStage, type CrmSettings, type Deal, type OrderFact, type PipelineData, type QuoteCosts, type Sight,
 } from '../src/modules/sales/opportunities.ts';
+import type { CustomerContact } from '../src/modules/sales/customerTypes.ts';
 import type { Quote, SalesRequest } from '../src/modules/sales/types.ts';
 import type { WorkOrder } from '../src/modules/workorders/types.ts';
 import { ACCOUNTS, usableAccount } from './accounts.ts';
@@ -84,6 +85,29 @@ async function loadData(book: { state: string; orders: BookedOrder[] }): Promise
 }
 
 const FULL: Sight = { userId: '', amounts: true, costs: true, all: true };
+
+/** Collection `crm.snapshots` (id = the Monday of the week): the open pipeline as it stood, never changed afterwards. Not served. */
+export interface PipelineSnapshot {
+  id: string;
+  at: string;
+  probabilities: CrmSettings['probabilities'];
+  rows: { requestId: string; accountId: string | null; ownerId: string; stage: CommercialStage; type: string | null; closeDate: string; probability: number; value: number; weighted: number; profit: number | null }[];
+}
+
+/** Once a week, on the first call of the week. True when a copy was made. */
+export async function snapshotPipeline(at = new Date()): Promise<boolean> {
+  const monday = new Date(at);
+  monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7));
+  const id = monday.toISOString().slice(0, 10);
+  if (await db.getDoc('crm.snapshots', id)) return false;
+  const data = await loadData({ state: 'off', orders: [] });
+  const rows = buildPipeline(data, FULL).flatMap((r) => (isOpenStage(r.commercialStage) && r.money ? [{
+    requestId: r.id, accountId: r.accountId, ownerId: r.ownerId, stage: r.commercialStage, type: r.type, closeDate: r.closeDate,
+    probability: r.money.probability, value: r.money.lines.pipeline, weighted: r.money.weighted, profit: r.money.costs?.valueProfit ?? null,
+  }] : []));
+  await db.insertDoc<PipelineSnapshot>('crm.snapshots', { id, at: at.toISOString(), probabilities: data.settings.probabilities, rows });
+  return true;
+}
 
 /** Moves the sale only when it still stands where the person saw it. */
 async function moveCommercial(id: string, from: CommercialStage | null, ev: CommercialEvent, extra: { lost?: LostInfo | null }): Promise<SalesRequest | undefined> {
@@ -159,7 +183,12 @@ export function registerOpportunityRoutes(r: Router, { wrap, me, forbid, audit }
     const type = OPPORTUNITY_TYPES.find((t) => t === b.type);
     if (!customer || !str(b.project, 300)) return res.status(400).json({ error: 'customer_and_project_required' });
     if (!type) return res.status(400).json({ error: 'type_required' });
-    const made = await createOpportunity({ customer, project: str(b.project, 300), contact: str(b.contact, 300), email: str(b.email, 254), description: str(b.description, 20000), ownerId: a.user.id, accountId: account?.id, type });
+    const contactId = str(b.contactId, 100);
+    if (contactId) {
+      const c = await db.getDoc<CustomerContact>('sales.customerContacts', contactId);
+      if (!account || !c || (c.accountId !== account.id && !(account.dynamicsNo && c.customerNo === account.dynamicsNo))) return res.status(400).json({ error: 'contact_other_account' });
+    }
+    const made = await createOpportunity({ contactId: contactId || undefined, customer, project: str(b.project, 300), contact: str(b.contact, 300), email: str(b.email, 254), description: str(b.description, 20000), ownerId: a.user.id, accountId: account?.id, type });
     await audit(a.user.id, 'crm.opportunity.create', `${made.no} ${customer}`, req.ip ?? '');
     res.status(201).json(made);
   }));

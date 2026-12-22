@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { apiRouter } from './api.ts';
 import { startSalesMailboxTimer } from './sales.ts';
+import { snapshotPipeline } from './opportunities.ts';
 import { loadHubspotKey, startHubspotTimer } from './hubspot.ts';
 import { loadSession, purgeExpiredSessions } from './auth.ts';
 import { syncBc } from './pipeline.ts';
@@ -154,6 +155,10 @@ async function start() {
   }
 
   startSalesMailboxTimer();
+  // The pipeline as it stood each week: later compared with what was really won. Nobody can rebuild it afterwards.
+  const snapshot = () => void snapshotPipeline().catch((e) => console.error('[crm] weekly copy of the pipeline failed:', e instanceof Error ? e.message : e));
+  setTimeout(snapshot, 60_000);
+  setInterval(snapshot, 6 * 3600_000);
   await loadHubspotKey();
   startHubspotTimer();
   startPunch();
