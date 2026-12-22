@@ -111,6 +111,20 @@ export interface PurchaseForm {
   hidden?: string[];
 }
 
+/** What the shop floor records on one operation: people, rejects, time spent (and the running timer), notes. */
+export interface OpWork {
+  /** Number of people, when it differs from the estimate. */
+  crew?: number;
+  /** Quantity rejected. */
+  rejects?: number;
+  /** Hours already spent (without the timer that is running). */
+  spentH?: number;
+  /** When the running timer was started (ISO); absent when stopped. */
+  startedAt?: string;
+  finishedAt?: string;
+  note?: string;
+}
+
 export interface WorkOrder {
   id: string;
   /** WO-YY-NNNN */
@@ -140,7 +154,7 @@ export interface WorkOrder {
   /** Production docket (v2): the editable production file of this order; absent until it is first opened. */
   docket?: Docket;
   /** What people tick on the production file: operations printed / done and purchases ordered (keys come from the estimate). */
-  fileState?: { printed: string[]; done: string[]; ordered: string[]; /** The order people gave the operations (keys); empty = the estimate's order. */ opOrder?: string[]; /** Requisitions made from this file's purchases. */ requisitionIds?: string[] };
+  fileState?: { printed: string[]; done: string[]; ordered: string[]; /** What the shop floor records on each operation's job card, by operation key. */ opWork?: Record<string, OpWork>; /** The order people gave the operations (keys); empty = the estimate's order. */ opOrder?: string[]; /** Requisitions made from this file's purchases. */ requisitionIds?: string[] };
   /** Basic information of the production file: what people type next to what the estimate gives. */
   sheet?: FileSheet;
   /** Purchasing form of the file (materials to buy, supplier, dates, purchase order, balance). */

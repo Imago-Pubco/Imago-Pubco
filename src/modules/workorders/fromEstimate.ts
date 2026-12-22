@@ -5,7 +5,7 @@ import { stampedComponents } from '../estimating/ups';
  */
 import { FINISHES, PACKAGING_TYPES, PRINT_PROCESSES, STYLES } from '@/modules/estimating/catalog';
 import { componentPrint } from '@/modules/estimating/componentPrint';
-import { chosenQty, compQty, itemChosenPrice, opCost, opHours, opTotalQty, opUnits, packCount, packLabourCost, packMaterialCost, type ItemPrice } from '@/modules/estimating/extras';
+import { chosenQty, compQty, itemChosenPrice, opCost, opSell, opHours, opTotalQty, opUnits, packCount, packLabourCost, packMaterialCost, type ItemPrice } from '@/modules/estimating/extras';
 import { itemsOf } from '@/modules/estimating/items';
 import type { EstClient, Estimate, EstimateItem, EstimatingSettings, ItemComponent, ItemOperation, Material } from '@/modules/estimating/types';
 import { METHODS, emptyMaterial, emptyProd, longDay, num, plain, type Docket, type DocketCheck, type DocketMaterialRow, type DocketProdRow } from './docket';
@@ -60,10 +60,13 @@ export interface FileOp {
   supplier?: string;
   /** Planned hours, when known. */
   hours?: number;
-  /** What the step costs ($), when it is priced. */
+  /** What the step costs ($), when it is priced, and what it sells for. */
   cost?: number;
+  sell?: number;
   /** The operation's own sheet (quantity, waste, speed, crew…), when the step is an operation of the estimate. */
   detail?: OpDetail;
+  /** The material the operation works on (the board of its component), for the job card. */
+  materials?: { name: string; qty: number; unit: string }[];
 }
 
 /** One thing to buy or to have made for an item: a material, packaging, the cutting die, or a subcontracted operation. */
@@ -240,9 +243,17 @@ export function fileItem(item: EstimateItem, ctx: FileContext): FileItem {
   for (const c of comps) {
     if ((c.prepress?.graphicsHours ?? 0) > 0) ops.push({ key: `${c.id}:graphics`, group: c.name, label: 'Prépresse — infographie', external: false, hours: r2(c.prepress!.graphicsHours!) });
     if (c.prepress?.hours > 0) ops.push({ key: `${c.id}:prepress`, group: c.name, label: 'Prépresse — traitement des fichiers', external: false, hours: r2(c.prepress.hours) });
-    for (const o of c.operations) ops.push({ key: o.id, group: c.name, label: opLabel(o), external: o.kind === 'external', supplier: o.supplier, hours: opHoursOf(o, compQty(c, qty)), cost: r2(opCost(o, compQty(c, qty))), detail: opDetail(o, compQty(c, qty)) });
+    for (const o of c.operations) ops.push({ key: o.id, group: c.name, label: opLabel(o), external: o.kind === 'external', supplier: o.supplier, hours: opHoursOf(o, compQty(c, qty)), cost: r2(opCost(o, compQty(c, qty))), sell: r2(opSell(o, compQty(c, qty))), detail: opDetail(o, compQty(c, qty)) });
   }
-  for (const o of item.operations ?? []) ops.push({ key: o.id, group: 'Globale', label: opLabel(o), external: o.kind === 'external', supplier: o.supplier, hours: opHoursOf(o, qty), cost: r2(opCost(o, qty)), detail: opDetail(o, qty) });
+  for (const o of item.operations ?? []) ops.push({ key: o.id, group: 'Globale', label: opLabel(o), external: o.kind === 'external', supplier: o.supplier, hours: opHoursOf(o, qty), cost: r2(opCost(o, qty)), sell: r2(opSell(o, qty)), detail: opDetail(o, qty) });
+  // The board of each component is the material its operations work on (shown on their job card).
+  for (const c of comps) {
+    const cm = ctx.materials.find((m) => m.id === c.materialId);
+    if (!cm) continue;
+    const pc = componentPrint(c, qty, cm, ctx.settings);
+    if (pc.buyQty <= 0) continue;
+    for (const o of ops) if (o.group === c.name && o.detail && !o.external) o.materials = [{ name: cm.name, qty: pc.buyQty, unit: 'feuilles' }];
+  }
   const baseLines = (price?.lines ?? []).filter((l) => ['print', 'tooling', 'finishing', 'labor', 'assembly'].includes(l.key) && l.amount > 0);
   const BASE_LABEL: Record<string, string> = { print: 'Impression', tooling: 'Outillage et découpe', finishing: 'Finition', labor: 'Main-d’œuvre', assembly: 'Assemblage' };
   for (const l of baseLines) ops.push({ key: `${item.id}:base:${l.key}`, group: item.name, label: BASE_LABEL[l.key] ?? l.key, external: false, cost: r2(l.amount) });

@@ -162,3 +162,11 @@ function partLine(part: string): CostKey {
 export function itemChosenPrice(item: EstimateItem, material: Material | undefined, settings: EstimatingSettings): ItemPrice | undefined {
   return itemPriceBreaks(item, material, settings, [chosenQty(item)])[0];
 }
+
+/** Selling price that gives a margin on the selling price. */
+export const sellOf = (cost: number, marginPct: number) => (marginPct >= 100 ? cost : cost / (1 - marginPct / 100));
+/** Selling price of an operation, as its sheet shows it: the typed price, or labour and extras with the margin. */
+export const opSell = (o: ItemOperation, qty: number) => {
+  const m = o.marginPct ?? 35;
+  return (o.sellOverride ?? sellOf(opLabour(o, qty), m)) + sellOf(opMaterial(o, qty).cost, m) + sellOf(o.miscCost ?? 0, m);
+};

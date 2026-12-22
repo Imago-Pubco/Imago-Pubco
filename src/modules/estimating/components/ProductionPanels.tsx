@@ -9,7 +9,7 @@ import { estPresses, materials } from '../stores';
 import { bcVendors } from '@/modules/accounting/stores';
 import { ensureCatalogs } from '../items';
 import { calcUps, componentUps, stampUps, stampedComponents } from '../ups';
-import { compQty, opUnits, opAutoQty, opCost, opHours, opLabour, opMaterial, opQtyFromDef, opTotalQty, packCost, packCount, packLabourCost, packMaterialCost, shipCost } from '../extras';
+import { compQty, opSell, sellOf, opUnits, opAutoQty, opCost, opHours, opLabour, opMaterial, opQtyFromDef, opTotalQty, packCost, packCount, packLabourCost, packMaterialCost, shipCost } from '../extras';
 import { SHIP_METHODS } from '../catalogSeeds';
 import { PROOF_TYPES, fmtHours, parseHours, prepressTotals, proofKind, proofSell } from '../prepress';
 import { componentPrint } from '../componentPrint';
@@ -606,20 +606,12 @@ const parseHM = (s: string): number => {
   }
   return Math.max(0, +v.replace(',', '.') * 60 || 0);
 };
-/** Selling price of an operation, as the operation sheet shows it: the typed price, or labour and extras with the margin. */
-const opSell = (o: ItemOperation, qty: number) => {
-  const m = o.marginPct ?? 35;
-  const labour = opLabour(o, qty);
-  return (o.sellOverride ?? sellOf(labour, m)) + sellOf(opMaterial(o, qty).cost, m) + sellOf(o.miscCost ?? 0, m);
-};
 /** The margin the operation really makes: (sell − cost) ÷ sell, as a percentage (the typed selling price can differ from the 35 % default). */
 const opMarginPct = (o: ItemOperation, qty: number): string => {
   const sell = opSell(o, qty);
   const cost = opCost(o, qty);
   return sell > 0 ? `${(Math.round(((sell - cost) / sell) * 1000) / 10).toLocaleString('fr-CA')} %` : '—';
 };
-/** Selling price that gives a margin on the selling price. */
-const sellOf = (cost: number, marginPct: number) => (marginPct >= 100 ? cost : cost / (1 - marginPct / 100));
 
 /** One packaging line of an item, laid out like the shop's packaging sheet: pieces per package, labour (M-O), material (M.P.), weight, cost / margin / selling. */
 function PackagingModal({ pack, qty, onSave, onClose }: { pack: ItemPackaging; qty: number; onSave: (p: Partial<ItemPackaging>) => void; onClose: () => void }) {

@@ -901,3 +901,68 @@
 .fl-opbtn:hover > span { text-decoration: underline; text-decoration-color: rgba(63, 108, 158, .5); }
 .fl-oprow.is-over { box-shadow: inset 0 2px 0 var(--accent, #3f6c9e); }
 .fl-opsbody .sp-detail { padding-left: 24px; }
+
+/* Job card (operation card): a panel on the right of the production file */
+.oc-backdrop { position: fixed; inset: 0; z-index: 120; display: flex; justify-content: flex-end; background: rgba(15, 23, 32, .38); }
+.oc-panel { display: flex; flex-direction: column; width: min(620px, 100vw); height: 100%; background: var(--bg); box-shadow: -12px 0 36px rgba(0, 0, 0, .3); animation: oc-in .18s ease-out; }
+@keyframes oc-in { from { transform: translateX(28px); opacity: 0; } to { transform: none; opacity: 1; } }
+.oc-head { display: flex; align-items: center; gap: 12px; padding: 14px 18px; background: #3f6c9e; color: #fff; }
+.oc-head > div { display: grid; flex: 1; min-width: 0; }
+.oc-head small { opacity: .85; font-size: 12px; }
+.oc-head strong { font-size: 17px; line-height: 1.25; overflow-wrap: anywhere; }
+.oc-state { padding: 3px 10px; border-radius: 999px; background: rgba(255, 255, 255, .2); font-size: 12px; font-weight: 700; white-space: nowrap; }
+.oc-state.is-run { background: #f4c542; color: #3a2b00; }
+.oc-state.is-done { background: #2a7f55; }
+.oc-x { display: grid; place-items: center; width: 34px; height: 34px; border: 0; border-radius: 8px; background: transparent; color: #fff; cursor: pointer; }
+.oc-x:hover { background: rgba(255, 255, 255, .18); }
+.oc-body { flex: 1; overflow: auto; display: grid; align-content: start; gap: 12px; padding: 14px; }
+.oc-card { padding: 12px 16px 14px; background: var(--bg-elev); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 1px 2px rgba(0, 0, 0, .06); }
+.oc-card h3 { margin: 0 0 8px; font-size: 15px; font-weight: 600; color: #3f6c9e; }
+.oc-card dl { display: grid; gap: 8px; margin: 0; }
+.oc-row { display: grid; grid-template-columns: 150px 1fr; align-items: center; gap: 10px; }
+.oc-row dt { font-size: 13px; color: var(--text-3); }
+.oc-row dd { margin: 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 14px; }
+.oc-row.is-changed .oc-num input { color: #b26a00; border-color: #b26a00; font-weight: 700; }
+.oc-num { display: inline-flex; align-items: center; gap: 6px; }
+.oc-num input { width: 96px; }
+.oc-was { color: var(--text-3); font-size: 12px; }
+.oc-was.bad { color: #c0392b; font-weight: 700; }
+.oc-ext { display: inline-flex; align-items: center; gap: 5px; }
+.oc-hint { margin: 6px 0 0; color: var(--text-3); font-size: 13px; }
+.oc-clock { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; text-align: center; }
+.oc-clock span { display: block; font-size: 12px; color: var(--text-3); }
+.oc-clock b { display: block; margin-top: 4px; font-size: 18px; font-variant-numeric: tabular-nums; }
+.oc-clock b.live { color: #2a7f55; }
+.oc-clock b.bad { color: #c0392b; }
+.oc-actions { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+.oc-actions .grow { flex: 1; }
+.oc-actions .btn { display: inline-flex; align-items: center; gap: 6px; }
+.oc-adjust { display: grid; gap: 3px; font-size: 12px; color: var(--text-3); }
+.oc-adjust input { width: 90px; }
+.oc-two { display: grid; grid-template-columns: 1.4fr 1fr; gap: 12px; }
+.oc-two ul { margin: 0; padding-left: 18px; font-size: 14px; display: grid; gap: 4px; }
+.oc-estnote { margin: 0 0 8px; font-size: 13px; }
+.oc-estnote span { color: var(--text-3); margin-right: 6px; }
+.oc-card textarea { width: 100%; resize: vertical; }
+.oc-foot { display: flex; align-items: center; justify-content: space-between; padding: 10px 16px; border-top: 1px solid var(--border); background: var(--bg-elev); }
+.oc-saved { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; color: #2a7f55; }
+@media (max-width: 560px) { .oc-row { grid-template-columns: 1fr; gap: 2px; } .oc-clock { grid-template-columns: repeat(2, 1fr); } .oc-two { grid-template-columns: 1fr; } }
+
+/* Operations card of the production file: full width, the estimate's columns */
+.fl-opscard.fl-wide { margin-top: 14px; }
+.fl-opscroll { overflow-x: auto; }
+.fl-ophead, .fl-oprow { column-gap: 8px; }
+.fl-oprow .n { font-variant-numeric: tabular-nums; font-size: 13px; }
+.fl-oprow .n.is-changed { color: #b26a00; font-weight: 700; }
+.fl-opsbody { max-height: 480px; }
+.fl-opscard.fl-wide .fl-opsbody { overflow-x: hidden; }
+.fl-opscard.fl-wide .fl-ophead, .fl-opscard.fl-wide .fl-oprow { column-gap: 6px; }
+
+/* Red flags: more waste or more time than planned */
+.fl-oprow .n.is-red { color: #c0392b; font-weight: 700; }
+.fl-flags { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 999px; background: rgba(192, 57, 43, .12); color: #c0392b; font-size: 12px; font-weight: 700; }
+.oc-row.is-bad .oc-num input { color: #c0392b; font-weight: 700; }
+.oc-flag { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 999px; background: #c0392b; color: #fff; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.fl-oprow .fl-actual { display: flex; justify-content: flex-end; }
+.fl-oprow .fl-actual .oc-num input { width: 70px; padding: 3px 6px; text-align: right; }
+.fl-oprow .fl-actual.is-bad .oc-num input { color: #c0392b; font-weight: 700; }
