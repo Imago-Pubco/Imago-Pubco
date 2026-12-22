@@ -20,6 +20,8 @@ import type { AuthInfo } from './auth.ts';
 import { ACCOUNTS, usableAccount } from './accounts.ts';
 import * as db from './db.ts';
 import { broadcast, onChange } from './events.ts';
+import { mailSource, mayReadSource, sharedFor } from './m365.ts';
+import { MailRef } from './tasks.ts';
 
 export const ACTIVITIES = 'crm.activities';
 const cut = (s: string | undefined, n = 500) => (s ?? '').trim().slice(0, n);
@@ -115,7 +117,7 @@ interface Helpers {
   forbid: (res: Response) => unknown;
 }
 const ref = z.string().min(1).max(200).optional();
-const Entry = z.strictObject({ kind: z.enum(ACTIVITY_MANUAL), text: z.string().trim().min(1).max(4000), at: z.iso.datetime().optional(), direction: z.enum(['in', 'out']).optional(), accountId: ref, requestId: ref, contactId: ref });
+const Entry = z.strictObject({ kind: z.enum(ACTIVITY_MANUAL), text: z.string().trim().min(1).max(4000), at: z.iso.datetime().optional(), direction: z.enum(['in', 'out']).optional(), accountId: ref, requestId: ref, contactId: ref, mail: z.unknown().optional() });
 
 export function registerActivityRoutes(r: Router, { wrap, me, forbid }: Helpers) {
   /** By customer (its merged accounts and all its requests) or by request, newest first. */
@@ -132,7 +134,9 @@ export function registerActivityRoutes(r: Router, { wrap, me, forbid }: Helpers)
     const q = await db.pool.query(
       `select data from docs where collection = $1 and (data->>'requestId' = any($2::text[]) or (data->>'requestId' is null and data->>'accountId' = any($3::text[])))
        order by data->>'at' desc limit 300`, [ACTIVITIES, requests, ids]);
-    res.json(q.rows.map((x) => x.data));
+    const a = me(req), rows = q.rows.map((x) => x.data as Activity);
+    const shared = new Set(rows.some((x) => x.email) ? (await sharedFor(a.user.id)).map((b) => b.id) : []);
+    res.json(rows.map((x) => (x.email && (x.email === true || !mayReadSource(x.email, a, shared)) ? { ...x, email: true } : x)));
   }));
 
   r.post('/crm/activities', wrap(async (req, res) => {
@@ -140,7 +144,12 @@ export function registerActivityRoutes(r: Router, { wrap, me, forbid }: Helpers)
     if (!a.canAny('sales.edit', 'sales.opportunities.edit')) return forbid(res);
     const p = Entry.safeParse(req.body);
     if (!p.success) return res.status(400).json({ error: 'invalid_activity' });
-    const { at = new Date().toISOString(), requestId, contactId, ...rest } = p.data;
+    const { at: when, requestId, contactId, mail, ...rest } = p.data;
+    const from = mail === undefined ? undefined : MailRef.safeParse(mail);
+    if (from && (!from.success || rest.kind !== 'email')) return res.status(400).json({ error: 'invalid_activity' });
+    // Date and direction are those of the message, read at Microsoft.
+    const email = from?.success ? await mailSource(a, from.data.box, from.data.id, from.data.folder) : undefined;
+    const at = email?.at ?? when ?? new Date().toISOString();
     if (Date.parse(at) > Date.now() + 5 * 60_000) return res.status(400).json({ error: 'activity_in_future' });
     const request = requestId ? await db.getDoc<SalesRequest>('sales.requests', requestId) : undefined;
     if (requestId && !request) return res.status(404).json({ error: 'not_found' });
@@ -148,8 +157,8 @@ export function registerActivityRoutes(r: Router, { wrap, me, forbid }: Helpers)
     if (!request && !account) return res.status(400).json({ error: 'account_or_request' });
     const contact = contactId ? await db.getDoc<CustomerContact>('sales.customerContacts', contactId) : undefined;
     if (contactId && (!contact || (contact.accountId && contact.accountId !== account?.id))) return res.status(400).json({ error: 'contact_other_account' });
-    const doc: Activity = { ...rest, id: `m_${randomBytes(10).toString('hex')}`, at, by: a.user.id, accountId: account?.id ?? null, ...(request ? { requestId: request.id } : {}), ...(contactId ? { contactId } : {}), loggedAt: new Date().toISOString() };
-    await db.insertDoc(ACTIVITIES, doc);
+    const doc: Activity = { ...rest, ...(email ? { email, direction: email.folder === 'sent' ? ('out' as const) : ('in' as const) } : {}), id: email ? `mail_${email.key}_${account?.id ?? request!.id}` : `m_${randomBytes(10).toString('hex')}`, at, by: a.user.id, accountId: account?.id ?? null, ...(request ? { requestId: request.id } : {}), ...(contactId ? { contactId } : {}), loggedAt: new Date().toISOString() };
+    if (!(await db.insertNew(ACTIVITIES, [doc])).length) return res.status(409).json({ error: 'already_processed' });
     known?.add(doc.id);
     broadcast(ACTIVITIES);
     res.status(201).json(doc);

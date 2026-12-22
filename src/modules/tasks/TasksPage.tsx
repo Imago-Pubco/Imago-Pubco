@@ -7,8 +7,8 @@ import { PageHeader } from '@/components/ui';
 import { useI18n, type L } from '@/i18n';
 import { TASK_PRIORITY, TASK_STATUS, type TaskPriorityKey, type TaskStatus } from '@/modules/tools/pm/schemas';
 import { DoneButton, Due, LinkChips, Marks, People, PRIORITY_LABEL, QuickActions, STATUS_LABEL, TaskLine, useRun, useTaskText } from './bits';
-import { useReorder } from './MyDay';
-import { addDays, bucketOf, moveBefore, sortTasks, todayIn, weekday, type Bucket, type TaskView } from './model';
+import { isCustomer, useReorder } from './MyDay';
+import { addDays, bucketOf, moveBefore, sideOf, sortTasks, todayIn, weekday, type Bucket, type TaskView } from './model';
 import { closeTask, patchTask, reopenTask, saveOrder, useLive, usePeople } from './store';
 import { useTasks } from './TaskProvider';
 
@@ -147,8 +147,9 @@ export function TasksPage() {
   const customers = useMemo(() => [...new Map((data?.tasks ?? []).flatMap((x) => x.links.filter((l) => l.field === 'accountId' && !l.hidden)).map((l) => [l.id, l.label]))].sort((a, b) => a[1].localeCompare(b[1])), [data]);
   const fold = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   const closed = get('etat') === 'fermees';
+  const side = (x: TaskView) => sideOf(x, user?.id ?? '');
   const shown = (data?.tasks ?? []).filter((x) =>
-    (who === 'equipe' || (who === 'confiees' ? !x.assigneeIds.includes(user?.id ?? '') : x.assigneeIds.includes(user?.id ?? '')))
+    (who === 'equipe' || (who === 'confiees' ? side(x) === 'delegated' : who === 'engagements' ? side(x) === 'commitment' : side(x) !== 'delegated' && (who !== 'suivis' || isCustomer(x))))
     && (view === 'liste' ? (x.status === 'done') === closed : view === 'calendrier' || x.status !== 'done' || x.completedAt.slice(0, 10) >= addDays(today, -7))
     && (!get('personne') || x.assigneeIds.includes(get('personne')))
     && (!get('client') || x.accountId === get('client'))
@@ -173,7 +174,7 @@ export function TasksPage() {
       <PageHeader title={t('Tâches', 'Tasks')} actions={<button type="button" className="btn btn-primary" onClick={() => newTask()}><Plus size={16} aria-hidden="true" /> {t('Nouvelle tâche', 'New task')}</button>} />
       <div className="tk-bar">
         <div className="seg" role="group" aria-label={t('Quelles tâches', 'Which tasks')}>
-          {([['', t('Les miennes', 'Mine')], ['confiees', t('Confiées', 'Handed over')], ...(mayTeam ? [['equipe', t('Équipe', 'Team')]] : [])] as [string, string][]).map(([k, l]) => <button key={k} type="button" className={who === k ? 'on' : ''} aria-pressed={who === k} onClick={() => set('qui', k)}>{l}</button>)}
+          {([['', t('Les miennes', 'Mine')], ['suivis', t('Suivis clients', 'Customer follow-ups')], ['engagements', t('Engagements', 'Commitments')], ['confiees', t('Confiées', 'Handed over')], ...(mayTeam ? [['equipe', t('Équipe', 'Team')]] : [])] as [string, string][]).map(([k, l]) => <button key={k} type="button" className={who === k ? 'on' : ''} aria-pressed={who === k} onClick={() => set('qui', k)}>{l}</button>)}
         </div>
         <div className="seg" role="group" aria-label={t('Affichage', 'View')}>
           {VIEWS.map(([k, Icon, l]) => <button key={k} type="button" className={view === k ? 'on' : ''} aria-pressed={view === k} onClick={() => set('vue', k === 'liste' ? '' : k)}><Icon size={14} aria-hidden="true" /> {t(l)}</button>)}
@@ -183,8 +184,8 @@ export function TasksPage() {
       </div>
       <div className="tk-bar">
         <label className="tk-search"><Search size={14} aria-hidden="true" /><input className="input" type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder={t('Chercher', 'Search')} aria-label={t('Chercher une tâche', 'Search a task')} /></label>
-        {who !== '' && pick('personne', t('Toutes les personnes', 'Everyone'), people.map((p) => [p.id, p.name]))}
-        {who !== '' && departments.length > 0 && pick('service', t('Tous les services', 'All departments'), departments.map((d) => [d, d]))}
+        {(who === 'confiees' || who === 'equipe') && pick('personne', t('Toutes les personnes', 'Everyone'), people.map((p) => [p.id, p.name]))}
+        {(who === 'confiees' || who === 'equipe') && departments.length > 0 && pick('service', t('Tous les services', 'All departments'), departments.map((d) => [d, d]))}
         {customers.length > 0 && pick('client', t('Tous les clients', 'All customers'), customers)}
         {pick('priorite', t('Toutes les priorités', 'All priorities'), [...TASK_PRIORITY].reverse().map((p) => [p, t(PRIORITY_LABEL[p])]))}
         {view !== 'calendrier' && pick('echeance', t('Toutes les échéances', 'All due dates'), BUCKETS.map(([k, l]) => [k, t(l)]))}

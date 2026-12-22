@@ -1,4 +1,6 @@
 /** The customer activity log (collection `crm.activities`, written by server/activities.ts only). Pure types and labels. */
+import type { MailSource } from '../workspace/model';
+
 type Bi = { fr: string; en: string };
 export const ACTIVITY_MANUAL = ['call', 'email', 'meeting', 'note'] as const;
 export type ActivityKind =
@@ -22,6 +24,8 @@ export interface Activity {
   to?: string;
   text?: string;
   direction?: 'in' | 'out';
+  /** Made from an e-mail: only whoever may open that mailbox receives more than `true`. */
+  email?: MailSource | true;
   /** Typed in by a person: when it was written, `at` being when it happened. */
   loggedAt?: string;
 }

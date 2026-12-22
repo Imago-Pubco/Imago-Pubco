@@ -69,6 +69,8 @@ a.tk-link:hover { color: var(--text); text-decoration: underline; }
 .tk-day { border: 0; background: none; padding: 3px 0; margin-right: 8px; font: inherit; font-size: 13px; color: var(--text-2); cursor: pointer; text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px; }
 .tk-day.on { color: var(--text); font-weight: 600; text-decoration-color: currentColor; }
 .tk-closed { margin: 0 0 14px; padding: 9px 12px; border-radius: var(--radius-sm); background: var(--ok-bg); font-size: 14px; }
+.tk-mail { display: flex; align-items: center; gap: 8px; margin: 0 0 14px; font-size: 14px; color: var(--text-2); overflow-wrap: anywhere; }
+.tk-mail svg { flex: none; }
 .tk-warn { color: var(--warn); }
 .tk-side { display: grid; gap: 20px; align-content: start; min-width: 0; }
 .tk-side h4 { margin: 0 0 8px; font-size: 14px; }

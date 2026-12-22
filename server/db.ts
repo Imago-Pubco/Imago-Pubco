@@ -58,6 +58,14 @@ export async function migrate() {
     -- One open automatic task per rule and subject; one activity list per customer.
     create unique index if not exists docs_task_live on docs ((data->'auto'->>'key'))
       where collection = 'pm.tasks' and data->'auto'->>'key' is not null and data->>'status' <> 'done';
+    -- A Microsoft account, an employee record and a salesperson code each belong to one Imago user.
+    create unique index if not exists docs_identity_ms on docs ((data->'microsoft'->>'tenantId'), (data->'microsoft'->>'objectId'))
+      where collection = 'core.identities' and data->'microsoft'->>'objectId' is not null;
+    create unique index if not exists docs_identity_employee on docs ((data->>'employeeId')) where collection = 'core.identities' and data->>'employeeId' is not null;
+    create unique index if not exists docs_identity_rep on docs ((data->>'salesCode')) where collection = 'core.identities' and coalesce(data->>'salesCode', '') <> '';
+    -- One open task per e-mail and mailbox, whoever clicks first.
+    create unique index if not exists docs_task_email on docs ((data->'email'->>'key'))
+      where collection = 'pm.tasks' and data->'email'->>'key' is not null and data->>'status' <> 'done';
     create index if not exists docs_notice_user on docs ((data->>'userId')) where collection = 'tasks.notices';
     create index if not exists docs_dynamics_no on docs ((data->>'dynamicsNo')) where data->>'dynamicsNo' is not null;
   `);

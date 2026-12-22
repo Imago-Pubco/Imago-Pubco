@@ -1,17 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
-import { Ban, Bell, Check, Link2, Paperclip, Plus, RotateCcw, Send, X } from 'lucide-react';
+import { Ban, Bell, Check, Link2, Mail, Paperclip, Plus, RotateCcw, Send, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '@/auth/AuthContext';
 import { Modal } from '@/components/ui';
 import { API_MODE } from '@/data/db';
 import { useI18n, type L } from '@/i18n';
-import { TASK_PRIORITY, type Recurrence, type TaskEvent, type TaskStatus } from '@/modules/tools/pm/schemas';
+import { MailLinkOut } from '@/modules/workspace/bits';
+import { TASK_NATURE, TASK_PRIORITY, type Recurrence, type TaskEvent, type TaskStatus } from '@/modules/tools/pm/schemas';
 import { PersonPicker, Pop, PRIORITY_LABEL, STATUS_LABEL, usePersonName, useRun, useTaskText } from './bits';
-import { addDays, LINK_FIELDS, LINK_LABEL, postponedCount, todayIn, type LinkField, type LinkView, type TaskDetail } from './model';
+import { addDays, LINK_FIELDS, LINK_LABEL, NATURE_LABEL, postponedCount, todayIn, type LinkField, type LinkView, type TaskDetail, type TaskNature } from './model';
 import { attachToTask, closeTask, commentTask, createTask, findLinks, patchTask, reopenTask, useLive, type TaskInput } from './store';
 import type { NewTask } from './TaskProvider';
 
-const EMPTY: TaskInput = { name: '', description: '', assigneeIds: [], status: 'todo', priority: 'normal', dueDate: '', reminders: [], recurrence: null };
+const EMPTY: TaskInput = { name: '', description: '', assigneeIds: [], status: 'todo', priority: 'normal', dueDate: '', reminders: [], recurrence: null, nature: 'action', counterpart: '' };
 const REPEAT: { key: string; r: Recurrence | null; label: L }[] = [
   { key: '', r: null, label: { fr: 'Ne se répète pas', en: 'Does not repeat' } },
   { key: 'day1', r: { unit: 'day', every: 1, until: '' }, label: { fr: 'Chaque jour', en: 'Every day' } },
@@ -76,8 +77,9 @@ export function TaskDialog({ id, from, onClose }: { id?: string; from?: NewTask;
   const { title, format } = useTaskText();
   const name = usePersonName();
   const { data: live, failed } = useLive<TaskDetail>(id ? `/tasks/${encodeURIComponent(id)}` : null, 'pm.tasks');
+  const { mail, mailLabel, ...start } = from ?? {};
   const [saved, setSaved] = useState<TaskDetail>();
-  const [f, setF] = useState<TaskInput>({ ...EMPTY, assigneeIds: user ? [user.id] : [], ...from });
+  const [f, setF] = useState<TaskInput>({ ...EMPTY, assigneeIds: user ? [user.id] : [], ...start });
   /** Only what this person changed is sent: a colleague's change made meanwhile is kept. */
   const [edits, setEdits] = useState<Partial<TaskInput>>({});
   const [labels, setLabels] = useState<Partial<Record<LinkField, string>>>({});
@@ -95,7 +97,7 @@ export function TaskDialog({ id, from, onClose }: { id?: string; from?: NewTask;
   }, []);
 
   const d = id ? saved : undefined;
-  const v: TaskInput = d ? { name: title(d), description: d.description, assigneeIds: d.assigneeIds, status: d.status, priority: d.priority, dueDate: d.dueDate, reminders: d.reminders, recurrence: d.recurrence, ...edits } : { ...f };
+  const v: TaskInput = d ? { name: title(d), description: d.description, assigneeIds: d.assigneeIds, status: d.status, priority: d.priority, dueDate: d.dueDate, reminders: d.reminders, recurrence: d.recurrence, nature: d.nature, counterpart: d.counterpart, ...edits } : { ...f };
   const set = (p: Partial<TaskInput>) => (id ? setEdits((e) => ({ ...e, ...p })) : setF((x) => ({ ...x, ...p })));
   const locked = !!id && (!d?.mayEdit || d.status === 'done');
   const changed = Object.keys(edits).length > 0;
@@ -107,7 +109,7 @@ export function TaskDialog({ id, from, onClose }: { id?: string; from?: NewTask;
 
   const save = async () => {
     if (!valid || busy) return;
-    if (!id) { if (await run(() => createTask({ ...f, name: f.name.trim() }), t('Tâche créée', 'Task created'))) onClose(); return; }
+    if (!id) { if (await run(() => createTask({ ...f, counterpart: f.nature === 'action' ? '' : f.counterpart, name: f.name.trim(), ...(mail ? { mail } : {}) }), t('Tâche créée', 'Task created'))) onClose(); return; }
     const r = await run(() => patchTask(id, edits), t('Enregistré', 'Saved'));
     if (r) { setSaved(r); setEdits({}); }
   };
@@ -115,7 +117,7 @@ export function TaskDialog({ id, from, onClose }: { id?: string; from?: NewTask;
     const r = await run(fn, done);
     if (r) { setSaved(r); if (leave) onClose(); }
   };
-  const quit = () => { if ((id ? changed || comment.trim() : f.name.trim()) && !window.confirm(t('Fermer sans enregistrer ?', 'Close without saving?'))) return; onClose(); };
+  const quit = () => { if ((id ? changed || comment.trim() : f.name.trim() && f.name !== start?.name) && !window.confirm(t('Fermer sans enregistrer ?', 'Close without saving?'))) return; onClose(); };
 
   const history = d ? [...d.history].reverse() : [];
   return (
@@ -139,6 +141,7 @@ export function TaskDialog({ id, from, onClose }: { id?: string; from?: NewTask;
         <div className={id ? 'tk-dialog' : ''}>
           <form id="tk-form" className="tk-form" onSubmit={(e) => { e.preventDefault(); void save(); }}>
             {d?.status === 'done' && <p className="tk-closed">{d.outcome === 'obsolete' ? t('Fermée automatiquement : la situation est réglée.', 'Closed automatically: the situation is resolved.') : d.outcome === 'cancelled' ? t('Annulée', 'Cancelled') : t('Terminée', 'Completed')}{d.completedAt ? `, ${fmtDate(d.completedAt, true)}` : ''}{d.completedBy && d.outcome !== 'obsolete' ? `, ${name(d.completedBy)}` : ''}</p>}
+            {(mail || d?.email) && <p className="tk-mail"><Mail size={14} aria-hidden="true" /> {d?.email?.hidden ? t('Tirée du courriel d’un collègue', 'Made from a colleague’s e-mail') : d?.email ? <MailLinkOut url={d.email.url} subject={`${d.email.who} : ${d.email.subject}`} /> : <span>{mailLabel} <span className="faint small">{t('(ce lien ne sera visible que dans cette boîte)', '(this link will be visible only in that mailbox)')}</span></span>}</p>}
             <fieldset disabled={locked}>
               <label className="field">
                 <span>{t('Quoi faire', 'What to do')}</span>
@@ -150,6 +153,13 @@ export function TaskDialog({ id, from, onClose }: { id?: string; from?: NewTask;
                   {v.assigneeIds.map((p) => <span key={p} className="tk-chip">{name(p)}{!locked && <button type="button" aria-label={t(`Retirer ${name(p)}`, `Remove ${name(p)}`)} onClick={() => set({ assigneeIds: v.assigneeIds.filter((x) => x !== p) })}><X size={12} /></button>}</span>)}
                   {!locked && <Pop label={t('Ajouter une personne', 'Add a person')} className="btn btn-sm" icon={<><Plus size={13} aria-hidden="true" /> {t('Ajouter', 'Add')}</>}>{(close) => <PersonPicker exclude={v.assigneeIds} onPick={(p) => { close(); set({ assigneeIds: [...v.assigneeIds, p] }); }} />}</Pop>}
                 </div>
+              </div>
+              <div className="tk-two">
+                <label className="field">
+                  <span>{t('Nature', 'Nature')}</span>
+                  <select className="select" value={v.nature} onChange={(e) => set({ nature: e.target.value as TaskNature })}>{TASK_NATURE.map((k) => <option key={k} value={k}>{t(NATURE_LABEL[k])}</option>)}</select>
+                </label>
+                {v.nature !== 'action' && <label className="field"><span>{v.nature === 'waiting' ? t('Qui doit répondre', 'Who must answer') : t('Promis à', 'Promised to')}</span><input className="input" maxLength={200} value={v.counterpart} onChange={(e) => set({ counterpart: e.target.value })} /></label>}
               </div>
               <div className="tk-two">
                 <div className="field">

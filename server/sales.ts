@@ -25,6 +25,7 @@ import { logQuoteView, logRequestChange } from './activities.ts';
 import { broadcast } from './events.ts';
 import { noteUpload } from './fileAccess.ts';
 import { renderLayout, sendMail, type Rendered } from './mail.ts';
+import { digest } from './m365.ts';
 import { HttpError, msFetch } from './ms.ts';
 import { AiQuotaError, assertAiQuota, recordAiUsage } from './aiUsage.ts';
 import { AiChatError, analyzeRequest, chatQuote, type AiAttachment, type AiChatTurn, type AiRequestReading } from './salesAi.ts';
@@ -1341,6 +1342,7 @@ const SEEN_CAP = 2000;
 
 interface GraphMessage {
   id: string;
+  internetMessageId?: string;
   subject: string;
   receivedDateTime: string;
   hasAttachments?: boolean;
@@ -1410,7 +1412,7 @@ async function doSalesSync(): Promise<number> {
   let url: string | undefined =
     `${base}/mailFolders/${encodeURIComponent(config.graph.salesFolder)}/messages` +
     `?$filter=${encodeURIComponent(`receivedDateTime ge ${since}`)}&$orderby=receivedDateTime asc&$top=25` +
-    `&$select=id,subject,receivedDateTime,from,body,hasAttachments`;
+    `&$select=id,internetMessageId,subject,receivedDateTime,from,body,hasAttachments`;
 
   let added = 0;
   while (url) {
@@ -1438,6 +1440,7 @@ async function doSalesSync(): Promise<number> {
             subject: m.subject ?? '',
             from: fromEmail,
             receivedAt: m.receivedDateTime,
+            ...(m.internetMessageId ? { mark: digest(m.internetMessageId) } : {}),
           },
           ownerId: '',
           createdBy: 'system',

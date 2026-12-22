@@ -5,6 +5,7 @@
  * createdBy/createdAt/updatedBy/updatedAt itself. The screens' types are derived from them.
  */
 import { z } from 'zod';
+import type { MailSource } from '../../workspace/model';
 
 const id = z.string().min(1).max(100);
 const ref = id.nullable();
@@ -33,6 +34,7 @@ export const PROJECT_STATUS = ['planning', 'active', 'onhold', 'completed', 'arc
 export const BILLING_TYPES = ['hourly', 'fixed', 'retainer', 'internal'] as const;
 export const TASK_STATUS = ['todo', 'doing', 'review', 'done'] as const;
 export const TASK_PRIORITY = ['low', 'normal', 'high', 'urgent'] as const;
+export const TASK_NATURE = ['action', 'commitment', 'waiting'] as const;
 export const ENTRY_STATUS = ['draft', 'submitted', 'approved', 'rejected'] as const;
 export const TIME_OFF_TYPES = ['vacation', 'sick', 'holiday', 'other'] as const;
 
@@ -110,6 +112,10 @@ export const PmTaskSchema = z.strictObject({
   quoteId: ref.optional(),
   estimateId: ref.optional(),
   workOrderId: ref.optional(),
+  /** What it is for the people assigned: something to do (absent), a promise they made, or an answer they wait for. */
+  nature: z.enum(TASK_NATURE).optional(),
+  /** Who the promise was made to, or who must answer. */
+  counterpart: txt(200).optional(),
   /** Exact moments (UTC) when the people assigned are reminded. */
   reminders: z.array(z.iso.datetime()).max(5).optional(),
   recurrence: RecurrenceSchema.nullable().optional(),
@@ -202,6 +208,8 @@ export interface TaskServerFields {
   history?: TaskEvent[];
   /** Created by a follow-up rule (src/modules/tasks/rules.ts). One open task per key, unique index in server/db.ts. */
   auto?: { key: string; rule: string; version: number; title: { fr: string; en: string }; since: string };
+  /** The e-mail it was made from. Its subject and sender are shown only to whoever may open that mailbox. */
+  email?: MailSource;
   /** The same task in Outlook, Planner or Teams. Reserved: nothing writes it yet. */
   external?: { provider: 'outlook' | 'planner' | 'teams'; id: string; syncedAt: string }[];
 }

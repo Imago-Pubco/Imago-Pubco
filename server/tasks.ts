@@ -8,23 +8,28 @@
  *  - Nothing here sends an e-mail, changes a sale or writes to Business Central.
  */
 import { randomBytes } from 'node:crypto';
+import type { User } from '../src/data/types.ts';
 import type { Request, Response, Router } from 'express';
 import { z } from 'zod';
-import type { User } from '../src/data/types.ts';
 import {
   applyChange, bucketOf, LINK_FIELDS, nextOccurrence, NOTICE_KINDS, PERIOD_DAYS, postponedCount, TIME_ZONE, todayIn, addDays, teamStats, weekday,
-  type Approval, type LinkField, type LinkView, type Meeting, type MyDay, type Notice, type Person, type TaskDetail, type TaskView,
+  type Approval, type LinkField, type LinkView, type MailToday, type Meeting, type MyDay, type Notice, type Person, type TaskDetail, type TaskView,
 } from '../src/modules/tasks/model.ts';
 import { PmTaskSchema, type Project, type Task, type TaskComment, type TaskEvent, type TaskFile } from '../src/modules/tools/pm/schemas.ts';
+import type { EventView } from '../src/modules/workspace/model.ts';
 import type { AlignHuddle } from '../src/modules/align/schemas.ts';
 import { ACCOUNTS, usableAccount } from './accounts.ts';
 import { logActivity } from './activities.ts';
 import type { AuthInfo } from './auth.ts';
 import * as db from './db.ts';
 import { broadcast } from './events.ts';
+import { listPeople, norm, reportsOf } from './identity.ts';
+import { listEvents, mailSource, mailState, mayReadSource, sharedFor } from './m365.ts';
+import { HttpError } from './ms.ts';
 import { NOTICES, notify, noticesOf, prefsOf, savePrefs, taskTitle } from './notices.ts';
 import { storeUpload } from './sales.ts';
 import { recommendationsFor } from './taskRules.ts';
+import { mailDigest } from './workspace.ts';
 
 export const TASKS = 'pm.tasks';
 const now = () => new Date().toISOString();
@@ -33,26 +38,14 @@ const s = (v: unknown) => (typeof v === 'string' ? v : '');
 
 /* ---------- people and departments ---------- */
 
-const norm = (v: string) => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9@.]+/g, ' ').trim();
-
-/** Active users with their department, read from their employee record (same e-mail, or the only one with that name). Nothing else leaves RH. */
-export async function listPeople(): Promise<Person[]> {
-  const users = await db.listDocs<User>('users');
-  const staff = (await db.pool.query(`select lower(data->>'email') as email, data->>'firstName' as first, data->>'lastName' as last, data->>'department' as department from docs where collection = 'rh.employees' and coalesce(data->>'endDate', '') = ''`)).rows as { email: string; first: string; last: string; department: string }[];
-  const byMail = new Map(staff.filter((e) => e.email).map((e) => [e.email.trim(), e.department]));
-  const byName = new Map<string, string | null>();
-  for (const e of staff) { const k = norm(`${e.first} ${e.last}`); byName.set(k, byName.has(k) ? null : e.department); }
-  return users.map((u) => ({ id: u.id, name: u.displayName || u.username, department: byMail.get((u.email ?? '').trim().toLowerCase()) ?? byName.get(norm(u.displayName ?? '')) ?? '', active: u.active }))
-    .sort((a, b) => a.name.localeCompare(b.name, 'fr'));
-}
-
 /** The people whose tasks this person may see as a manager; null = everybody, empty = nobody. */
 async function teamOf(a: AuthInfo, people?: Person[]): Promise<Set<string> | null> {
   if (a.can('tasks.team.all')) return null;
   if (!a.can('tasks.team')) return new Set();
   const all = people ?? (await listPeople());
   const mine = all.find((p) => p.id === a.user.id)?.department;
-  return new Set(mine ? all.filter((p) => p.department === mine).map((p) => p.id) : []);
+  // Their department, and whoever reports to them elsewhere.
+  return new Set([...(mine ? all.filter((p) => p.department === mine).map((p) => p.id) : []), ...reportsOf(all, a.user.id)]);
 }
 
 /* ---------- rights ---------- */
@@ -76,6 +69,23 @@ export const LINKS: Record<LinkField, LinkDef> = {
   projectId: { collection: 'pm.projects', page: 'tools.pm.access', label: (d) => join(d.code, d.name), url: (d) => `/tools/pm/projects/${e(d.id)}` },
   workOrderId: { collection: 'wo.orders', page: 'workorders.access', label: (d) => join(d.no, d.project), url: (d) => `/workorders/dossier/${e(d.id)}` },
 };
+
+/* ---------- meetings ---------- */
+
+/** The Align huddles of a person, for each of these days. */
+export async function alignMeetings(a: AuthInfo, days: string[]): Promise<Meeting[][]> {
+  if (!a.can('align.access')) return days.map(() => []);
+  const mine = (await db.listDocs<AlignHuddle & db.Doc>('align.huddles')).filter((h) => h.active && (h.ownerId === a.user.id || h.memberIds.includes(a.user.id)));
+  return days.map((d) => mine.filter((h) => (h.cadence === 'daily' ? weekday(d) % 6 !== 0 : h.dayOfWeek === weekday(d)))
+    .map((h) => ({ id: h.id, name: h.name, start: h.startTime, end: h.endTime, url: `/align/huddles/${e(h.id)}`, video: h.videoUrl, source: 'align' as const, unsure: h.cadence === 'monthly' })));
+}
+/** Align and Outlook on one day; the same meeting in both is one line. */
+export function meetingsOn(day: string, align: Meeting[], events: EventView[]): Meeting[] {
+  const rows = events.filter((x) => x.day <= day && x.endDay >= day && !(x.endDay === day && x.day < day && x.end === '00:00' && !x.allDay))
+    .map((x): Meeting => ({ id: x.id, name: x.name, start: x.allDay || x.day < day ? '00:00' : x.start, end: x.allDay || x.endDay > day ? '24:00' : x.end, url: x.url, video: x.join, source: 'outlook', unsure: x.tentative, private: x.private, allDay: x.allDay }))
+    .filter((m) => m.private || !align.some((x) => x.start === m.start && norm(x.name) === norm(m.name)));
+  return [...align, ...rows].sort((x, y) => x.start.localeCompare(y.start));
+}
 
 /* ---------- routes ---------- */
 
@@ -137,8 +147,10 @@ export async function createTask(input: Partial<Task> & Pick<Task, 'name' | 'ass
   return t;
 }
 
-const Input = PmTaskSchema.pick({ name: true, description: true, assigneeIds: true, status: true, priority: true, dueDate: true, reminders: true, recurrence: true, projectId: true, accountId: true, contactId: true, requestId: true, quoteId: true, estimateId: true, workOrderId: true });
-const NewTask = Input.partial().required({ name: true, assigneeIds: true });
+const Input = PmTaskSchema.pick({ name: true, description: true, assigneeIds: true, status: true, priority: true, dueDate: true, reminders: true, recurrence: true, projectId: true, accountId: true, contactId: true, requestId: true, quoteId: true, estimateId: true, workOrderId: true, nature: true, counterpart: true });
+/** Which e-mail the task comes from: the server reads it again itself. */
+export const MailRef = z.strictObject({ box: z.string().min(1).max(60), id: z.string().min(1).max(600), folder: z.enum(['received', 'sent']) });
+const NewTask = Input.partial().required({ name: true, assigneeIds: true }).extend({ mail: MailRef.optional() });
 const Patch = Input.omit({ status: true, projectId: true }).partial().extend({ status: z.enum(['todo', 'doing', 'review']).optional(), note: z.string().trim().max(1000).optional() });
 const Notices = z.partialRecord(z.enum(NOTICE_KINDS), z.boolean());
 
@@ -148,6 +160,7 @@ export function registerTaskRoutes(r: Router, { wrap, me, forbid, reads }: Helpe
   /** Prepares tasks for one reader: linked names in one read per collection, only those they may see. */
   async function views(tasks: Task[], a: AuthInfo, team: Set<string> | null): Promise<TaskView[]> {
     const docs = new Map<string, Rec>();
+    const shared = new Set(tasks.some((t) => t.email?.sharedId) ? (await sharedFor(a.user.id)).map((b) => b.id) : []);
     await Promise.all(LINK_FIELDS.map(async (f) => {
       if (!reads(a, LINKS[f].collection)) return;
       const ids = [...new Set(tasks.map((t) => t[f]).filter((x): x is string => !!x))];
@@ -165,6 +178,8 @@ export function registerTaskRoutes(r: Router, { wrap, me, forbid, reads }: Helpe
       return {
         id: t.id, name: t.name, ...(t.auto && title === t.auto.title ? { autoTitle: t.auto.title } : {}), ...(t.auto ? { rule: t.auto.rule } : {}),
         description: t.description, status: t.status, priority: t.priority, dueDate: t.dueDate, reminders: t.reminders ?? [], recurrence: t.recurrence ?? null,
+        nature: t.nature ?? 'action', counterpart: t.counterpart ?? '',
+        email: !t.email ? null : mayReadSource(t.email, a, shared) ? { hidden: false, subject: t.email.subject, who: t.email.who, at: t.email.at, url: t.email.url } : { hidden: true, subject: '', who: '', at: '', url: '' },
         assigneeIds: t.assigneeIds, followerIds: t.followerIds ?? [], createdBy: t.createdBy ?? '', createdAt: t.createdAt ?? '', updatedAt: t.updatedAt ?? '',
         completedAt: t.completedAt ?? '', completedBy: t.completedBy ?? '', outcome: t.outcome ?? null, postponed: postponedCount(t),
         comments: t.comments?.length ?? 0, files: t.attachments?.length ?? 0, fromRecommendation: !!t.recommendationId, links,
@@ -312,14 +327,22 @@ export function registerTaskRoutes(r: Router, { wrap, me, forbid, reads }: Helpe
     return out.sort((x, y) => x.since.localeCompare(y.since));
   }
 
-  async function meetings(a: AuthInfo, today: string): Promise<Meeting[]> {
-    if (!a.can('align.access')) return [];
-    const day = weekday(today);
-    return (await db.listDocs<AlignHuddle & db.Doc>('align.huddles'))
-      .filter((h) => h.active && (h.ownerId === a.user.id || h.memberIds.includes(a.user.id)) && (h.cadence === 'daily' ? day % 6 !== 0 : h.dayOfWeek === day))
-      .map((h) => ({ id: h.id, name: h.name, start: h.startTime, end: h.endTime, url: `/align/huddles/${e(h.id)}`, video: h.videoUrl, source: 'align' as const, unsure: h.cadence === 'monthly' }))
-      .sort((x, y) => x.start.localeCompare(y.start));
+  /** Outlook's part of the day. Slow or refused, it never holds up the rest. */
+  async function outlook(a: AuthInfo, today: string): Promise<{ mail: MailToday; events: EventView[] }> {
+    const none = { unread: 0, suggestions: [] };
+    const { state } = await mailState(a);
+    if (state === 'off' || state === 'none') return { mail: { state: 'off', ...none }, events: [] };
+    if (state !== 'connected') return { mail: { state: 'connect', ...none }, events: [] };
+    const late = new Promise<never>((_ok, no) => setTimeout(() => no(new Error('slow')), 6000).unref());
+    try {
+      const [digest, events] = await Promise.race([Promise.all([mailDigest(a), listEvents(a.user.id, today, 1)]), late]);
+      return {
+        mail: { state: 'ok', ...digest },
+        events,
+      };
+    } catch { return { mail: { state: 'failed', ...none }, events: [] }; }
   }
+
 
   r.get('/my-day', wrap(async (req, res) => {
     const a = me(req), id = a.user.id, today = todayIn();
@@ -328,11 +351,18 @@ export function registerTaskRoutes(r: Router, { wrap, me, forbid, reads }: Helpe
     const openOnes = mine.filter((t) => t.status !== 'done');
     const done = mine.filter((t) => t.status === 'done' && (t.assigneeIds.includes(id) || t.completedBy === id)).sort((x, y) => s(y.completedAt).localeCompare(s(x.completedAt))).slice(0, 8);
     const team = await teamOf(a);
-    const [tasks, delegated, completed, waiting, meet, prefs, recommendations] = await Promise.all([
+    const [tasks, delegated, completed, waiting, align, prefs, recommendations, out] = await Promise.all([
       views(openOnes.filter((t) => t.assigneeIds.includes(id)), a, team), views(openOnes.filter((t) => !t.assigneeIds.includes(id)), a, team), views(done, a, team),
-      approvals(a), meetings(a, today), prefsOf(id), recommendationsFor(a),
+      approvals(a), alignMeetings(a, [today]), prefsOf(id), recommendationsFor(a), outlook(a, today),
     ]);
-    const body: MyDay = { today, now: clock.format(new Date()), tasks, delegated, completed, approvals: waiting.slice(0, 8), approvalsMore: Math.max(0, waiting.length - 8), meetings: meet, recommendations, order: prefs.order ?? [] };
+    const meet = meetingsOn(today, align[0], out.events);
+    let overview: MyDay['team'] = null;
+    if (a.canAny('tasks.team', 'tasks.team.all')) {
+      const all = (await db.pool.query(`select data from docs where collection = '${TASKS}' and data->>'status' <> 'done'`)).rows.map((x) => x.data as Task).filter((t) => inTeam(t, team));
+      const people = new Set(all.flatMap((t) => t.assigneeIds).filter((x) => team === null || team.has(x)));
+      overview = { people: people.size, open: all.length, overdue: all.filter((t) => bucketOf(t.dueDate, today) === 'overdue').length };
+    }
+    const body: MyDay = { today, now: clock.format(new Date()), tasks, delegated, completed, approvals: waiting.slice(0, 8), approvalsMore: Math.max(0, waiting.length - 8), meetings: meet, mail: out.mail, team: overview, recommendations, order: prefs.order ?? [] };
     res.json(body);
   }));
 
@@ -342,13 +372,20 @@ export function registerTaskRoutes(r: Router, { wrap, me, forbid, reads }: Helpe
     const a = me(req);
     const p = NewTask.safeParse(req.body);
     if (!p.success || !p.data.name.trim()) return res.status(400).json({ error: 'invalid_task' });
-    const input = { ...p.data, name: p.data.name.trim() } as Partial<Task> & Pick<Task, 'name' | 'assigneeIds'>;
+    const { mail, ...given } = p.data;
+    const input = { ...given, name: given.name.trim() } as Partial<Task> & Pick<Task, 'name' | 'assigneeIds'>;
     if (input.status === 'done') return res.status(400).json({ error: 'invalid_task' });
     if (input.recurrence && !input.dueDate) return res.status(400).json({ error: 'due_required' });
     if (input.recurrence) input.recurrence.anchor = input.dueDate;
     const problem = (await checkPeople(input.assigneeIds)) || (await checkLinks(input, a));
     if (problem) return res.status(problem === 'link_forbidden' ? 403 : 400).json({ error: problem });
-    res.status(201).json(await detail(await createTask(input, a.user.id), a));
+    if (mail) input.email = await mailSource(a, mail.box, mail.id, mail.folder);
+    try {
+      res.status(201).json(await detail(await createTask(input, a.user.id), a));
+    } catch (err) {
+      if ((err as { code?: string }).code === '23505' && input.email) throw new HttpError(409, 'already_processed');
+      throw err;
+    }
   }));
 
   r.get('/tasks/:id', wrap(async (req, res) => { const t = await open(req, res); if (t) res.json(await detail(t, me(req))); }));

@@ -31,6 +31,24 @@ const smtpHost = str('SMTP_HOST');
 const smtpPort = int('SMTP_PORT', 587);
 const smtpFrom = str('SMTP_FROM');
 
+function personalMail() {
+  const mode = str('M365_MODE', 'off').toLowerCase();
+  const tenantId = str('M365_TENANT_ID', msTenant), clientId = str('M365_CLIENT_ID'), clientSecret = str('M365_CLIENT_SECRET');
+  // Another address than Microsoft's is accepted only on this computer: the tests bring their own imitation.
+  const local = (name: string, fallback: string) => { const v = str(name); return /^http:\/\/localhost:\d+(\/|$)/.test(v) && process.env.NODE_ENV !== 'production' ? v.replace(/\/+$/, '') : fallback; };
+  const out = { mode: 'off' as 'off' | 'demo' | 'live', tenantId, clientId, clientSecret, authority: local('M365_AUTHORITY', 'https://login.microsoftonline.com'), graph: local('M365_GRAPH', 'https://graph.microsoft.com/v1.0') };
+  if (mode === 'demo') {
+    if (process.env.NODE_ENV === 'production') console.warn('[m365] M365_MODE=demo is refused in production: the personal mailboxes stay off');
+    else out.mode = 'demo';
+  }
+  if (mode === 'live') {
+    const missing = [['M365_TENANT_ID (the GUID)', /^[0-9a-f-]{36}$/i.test(tenantId)], ['M365_CLIENT_ID', clientId], ['M365_CLIENT_SECRET', clientSecret], ['APP_URL', str('APP_URL')], ['SETTINGS_KEY', str('SETTINGS_KEY')]].filter(([, ok]) => !ok).map(([k]) => k);
+    if (missing.length) console.warn(`[m365] the personal mailboxes stay off, missing: ${missing.join(', ')}`);
+    else out.mode = 'live';
+  }
+  return out;
+}
+
 export const config = {
   port: int('PORT', 8080),
   /** Public address of the portal, used in the links of e-mails (falls back to the address the request came to). */
@@ -115,6 +133,12 @@ export const config = {
     salesSyncMinutes: Number(str('GRAPH_SALES_SYNC_MINUTES', '0')) || 0,
     salesEnabled: !!(msTenant && msClientId && msClientSecret && str('GRAPH_SALES_MAILBOX')),
   },
+
+  /**
+   * Personal workspace (My inbox, My calendar): each person's own mailbox, read with their consent (delegated permissions).
+   * off = nothing; demo = fictitious mailboxes, for development only; live = Microsoft, once its administrator has agreed.
+   */
+  m365: personalMail(),
 
   /**
    * Microsoft 365 management (module "Gestion O365"): a multi-tenant app registration

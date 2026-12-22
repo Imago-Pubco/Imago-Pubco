@@ -1,11 +1,13 @@
 /** Ma journée / My day: the dashboard widget (src/pages/Home.tsx). One reading, /api/my-day, already limited to the person's rights. */
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, BadgeCheck, CalendarDays, CheckCheck, Lightbulb, Plus, Send, Video } from 'lucide-react';
+import { ArrowRight, BadgeCheck, CalendarDays, CheckCheck, Hourglass, Lightbulb, Mail, Plus, Send, UsersRound } from 'lucide-react';
 import { Modal } from '@/components/ui';
 import { api, API_MODE } from '@/data/db';
 import { useI18n, type L } from '@/i18n';
 import { Due, People, TaskLine, usePersonName, useRun, useTaskText, type DragProps } from './bits';
+import { MeetingLine } from '@/modules/workspace/AgendaPage';
+import { Suggestions } from '@/modules/workspace/bits';
 import { bucketOf, moveBefore, sortTasks, type Approval, type MyDay, type RecommendationView, type TaskView } from './model';
 import { saveOrder, useLive } from './store';
 import { useTasks } from './TaskProvider';
@@ -62,7 +64,7 @@ function Recommendation({ r, reload }: { r: RecommendationView; reload: () => vo
 }
 
 type Show = 'priorities' | 'overdue' | 'today' | 'upcoming' | 'customers';
-const isCustomer = (x: TaskView) => x.links.some((l) => l.field === 'accountId' || l.field === 'requestId' || l.field === 'quoteId' || l.field === 'contactId');
+export const isCustomer = (x: TaskView) => x.links.some((l) => l.field === 'accountId' || l.field === 'requestId' || l.field === 'quoteId' || l.field === 'contactId');
 const SHORT = 7;
 
 export function MyDayWidget() {
@@ -70,12 +72,15 @@ export function MyDayWidget() {
   const { newTask, openTask } = useTasks();
   const { title, format } = useTaskText();
   const name = usePersonName();
-  const { data, failed, reload } = useLive<MyDay>('/my-day', 'pm.tasks crm.recommendations');
+  const { data, failed, reload } = useLive<MyDay>('/my-day', 'pm.tasks crm.recommendations core.identities');
   const [show, setShow] = useState<Show>('priorities');
   const [all, setAll] = useState(false);
   const [order, setOrder] = useState<string[]>();
   const today = data?.today ?? '';
-  const sorted = data ? sortTasks(data.tasks, order ?? data.order, today) : [];
+  // An awaited answer is work only once its date has come; before, it is under "waiting for others".
+  const chase = (x: TaskView) => x.nature !== 'waiting' || (!!x.dueDate && x.dueDate <= today);
+  const others = data ? sortTasks([...data.tasks.filter((x) => !chase(x)), ...data.delegated], [], today) : [];
+  const sorted = data ? sortTasks(data.tasks.filter(chase), order ?? data.order, today) : [];
   const is = (k: Show, x: TaskView) => (k === 'customers' ? isCustomer(x) : k === 'priorities' ? ['overdue', 'today'].includes(bucketOf(x.dueDate, today)) || x.priority === 'urgent' : bucketOf(x.dueDate, today) === k);
   const rows = sorted.filter((x) => is(show, x));
   const seen = all ? rows : rows.slice(0, SHORT);
@@ -84,7 +89,7 @@ export function MyDayWidget() {
   if (!data) return <div className="md-wait">{failed ? <>{t('Votre journée n’a pas pu être lue.', 'Your day could not be read.')} <button className="btn btn-sm" onClick={() => void reload()}>{t('Réessayer', 'Try again')}</button></> : t('Chargement…', 'Loading…')}</div>;
   const refresh = () => void reload();
   const counts: [Show, string][] = [['priorities', t('Priorités', 'Priorities')], ['overdue', t('En retard', 'Overdue')], ['today', t('Aujourd’hui', 'Today')], ['upcoming', t('7 prochains jours', 'Next 7 days')], ['customers', t('Suivis clients', 'Customer follow-ups')]];
-  const next = data.meetings.find((m) => m.end > data.now);
+  const next = data.meetings.find((m) => m.end > data.now && !m.allDay);
   return (
     <div className="md">
       <div className="md-strip" role="group" aria-label={t('Filtrer ma journée', 'Filter my day')}>
@@ -112,11 +117,16 @@ export function MyDayWidget() {
         </div>
         <div className="md-rail">
           <Section icon={<CalendarDays size={15} aria-hidden="true" />} title={t('Réunions', 'Meetings')}>
-            {data.meetings.length ? <ul className="md-plain">{data.meetings.map((m) => (
-              <li key={m.id} className={m.end <= data.now ? 'past' : m === next ? 'next' : ''}><span className="md-time">{m.start}</span><Link to={m.url}>{m.name}</Link>{m.unsure && <span className="faint small">{t('si prévue cette semaine', 'if held this week')}</span>}
-                {/^https:\/\//.test(m.video) && m.end > data.now && <a href={m.video} target="_blank" rel="noreferrer" className="md-join"><Video size={13} aria-hidden="true" /> {t('Joindre', 'Join')}</a>}</li>
-            ))}</ul> : <p className="small muted">{t('Aucune réunion Align aujourd’hui.', 'No Align meeting today.')}</p>}
+            {data.meetings.length ? <ul className="md-plain">{data.meetings.map((m) => <MeetingLine key={m.id} m={m} past={m.end <= data.now} next={m === next} />)}</ul> : <p className="small muted">{t('Aucune réunion aujourd’hui.', 'No meeting today.')}</p>}
           </Section>
+          {data.mail.state !== 'off' && (
+            <Section icon={<Mail size={15} aria-hidden="true" />} title={t('Courriels', 'E-mail')} count={data.mail.unread}>
+              {data.mail.state === 'ok' ? <>
+                {data.mail.suggestions.length > 0 && <Suggestions rows={data.mail.suggestions.slice(0, 3)} reload={refresh} />}
+                <Link to="/tasks/courriels" className="md-more small">{data.mail.unread ? t(`${data.mail.unread} non lu${data.mail.unread > 1 ? 's' : ''}`, `${data.mail.unread} unread`) : t('Voir mes courriels', 'See my e-mail')} <ArrowRight size={13} aria-hidden="true" /></Link>
+              </> : data.mail.state === 'connect' ? <Link to="/tasks/courriels" className="md-more small">{t('Connecter Outlook', 'Connect Outlook')} <ArrowRight size={13} aria-hidden="true" /></Link> : <p className="small muted">{t('Outlook n’a pas répondu.', 'Outlook did not answer.')}</p>}
+            </Section>
+          )}
           {data.approvals.length > 0 && (
             <Section icon={<BadgeCheck size={15} aria-hidden="true" />} title={t('À approuver', 'To approve')} count={data.approvals.length + data.approvalsMore}>
               <ul className="md-plain">{data.approvals.map((a) => { const body = <><span className="faint small">{t(APPROVAL[a.kind])}</span> <span className="md-ap">{a.label || '—'}{a.sub && <span className="muted"> · {a.sub}</span>}</span></>; return <li key={a.kind + a.id}>{a.url ? <Link to={a.url}>{body}</Link> : <button type="button" onClick={() => openTask(a.id)}>{body}</button>}</li>; })}</ul>
@@ -124,10 +134,15 @@ export function MyDayWidget() {
             </Section>
           )}
           {data.recommendations.length > 0 && <Section icon={<Lightbulb size={15} aria-hidden="true" />} title={t('Recommandations', 'Recommendations')} count={data.recommendations.length}>{data.recommendations.map((r) => <Recommendation key={r.id} r={r} reload={refresh} />)}</Section>}
-          {data.delegated.length > 0 && (
-            <Section icon={<Send size={15} aria-hidden="true" />} title={t('Confiées à d’autres', 'Handed to others')} count={data.delegated.length}>
-              <ul className="md-plain">{sortTasks(data.delegated, [], today).slice(0, 5).map((x) => <li key={x.id}><button type="button" onClick={() => openTask(x.id)}><People ids={x.assigneeIds} size={20} /><span className="md-ap">{title(x)}<span className="tk-sr"> ({x.assigneeIds.map(name).join(', ')})</span></span><Due task={x} today={today} /></button></li>)}</ul>
-              {data.delegated.length > 5 && <Link to="/tasks?qui=confiees" className="md-more small">{t('Voir toutes', 'See all')}</Link>}
+          {others.length > 0 && (
+            <Section icon={<Send size={15} aria-hidden="true" />} title={t('En attente des autres', 'Waiting for others')} count={others.length}>
+              <ul className="md-plain">{others.slice(0, 5).map((x) => <li key={x.id}><button type="button" onClick={() => openTask(x.id)}>{x.nature === 'waiting' ? <Hourglass size={16} className="faint" aria-hidden="true" /> : <People ids={x.assigneeIds} size={20} />}<span className="md-ap">{title(x)}<span className="tk-sr"> ({x.assigneeIds.map(name).join(', ')})</span></span><Due task={x} today={today} /></button></li>)}</ul>
+              {others.length > 5 && <Link to="/tasks/attente" className="md-more small">{t('Voir toutes', 'See all')}</Link>}
+            </Section>
+          )}
+          {data.team && data.team.open > 0 && (
+            <Section icon={<UsersRound size={15} aria-hidden="true" />} title={t('Mon équipe', 'My team')}>
+              <Link to="/tasks/equipe" className="md-more small">{t(`${data.team.open} tâches ouvertes, dont ${data.team.overdue} en retard`, `${data.team.open} open tasks, ${data.team.overdue} overdue`)} <ArrowRight size={13} aria-hidden="true" /></Link>
             </Section>
           )}
         </div>

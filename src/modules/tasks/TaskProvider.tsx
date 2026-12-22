@@ -2,10 +2,10 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 import { useLocation } from 'react-router-dom';
 import { linkFromPath } from './model';
-import type { TaskInput } from './store';
+import type { FromMail, TaskInput } from './store';
 import { TaskDialog } from './TaskDialog';
 
-export type NewTask = Partial<TaskInput>;
+export type NewTask = Partial<TaskInput> & { mail?: FromMail; /** Shown in the dialog only. */ mailLabel?: string };
 interface Tasks { openTask: (id: string) => void; newTask: (from?: NewTask) => void }
 const Ctx = createContext<Tasks>({ openTask: () => undefined, newTask: () => undefined });
 export const useTasks = () => useContext(Ctx);

@@ -74,6 +74,26 @@ export const HELP_B: HelpTopic[] = [
     keywords: ['utilisateur', 'utilisateurs', 'compte', 'comptes', 'user', 'users', 'créer', 'désactiver', 'supprimer', 'mot de passe', 'password', 'bienvenue'],
   },
   {
+    id: 'admin.identities',
+    module: 'admin',
+    path: '/admin/identites',
+    permission: 'admin.users.manage',
+    title: { fr: 'Identités', en: 'Identities' },
+    summary: {
+      fr: 'Relie chaque utilisateur à sa fiche RH, à son gestionnaire, à son code de vendeur Business Central et à son compte Microsoft 365.',
+      en: 'Links each user to their HR record, manager, Business Central salesperson code and Microsoft 365 account.',
+    },
+    tips: [
+      { fr: 'Ce qui est en italique est proposé par Imago. Rien n’est lié avant votre confirmation.', en: 'What is in italics is proposed by Imago. Nothing is linked before you confirm it.' },
+      { fr: 'Un compte Microsoft lié ne se remplace pas : il faut d’abord le délier et donner une raison.', en: 'A linked Microsoft account is not replaced: unlink it first and give a reason.' },
+      { fr: 'Vous ne voyez jamais le contenu des boîtes.', en: 'You never see what the mailboxes contain.' },
+    ],
+    howTo: [
+      { q: { fr: 'Que faire quand quelqu’un part ?', en: 'What do I do when somebody leaves?' }, a: { fr: 'Cliquez le bouton de départ sur sa ligne et choisissez qui reprend. Imago ferme le compte, efface l’accès à Outlook et transmet les tâches ouvertes.', en: 'Click the departure button on their row and choose who takes over. Imago closes the account, erases the Outlook access and hands over the open tasks.' } },
+    ],
+    keywords: ['identité', 'microsoft', 'entra', 'gestionnaire', 'départ', 'boîte partagée', 'identity', 'manager', 'offboarding', 'shared mailbox'],
+  },
+  {
     id: 'admin.groups',
     module: 'admin',
     path: '/admin/groups',
@@ -1419,6 +1439,55 @@ export const HELP_B: HelpTopic[] = [
       { q: { fr: 'Comment retirer Ma journée du tableau de bord ?', en: 'How do I remove My day from the dashboard?' }, a: { fr: 'Cliquez « Personnaliser » et masquez-la. Elle peut être rajoutée de la même façon.', en: 'Click “Customize” and hide it. It can be added back the same way.' } },
     ],
     keywords: ['tâche', 'tâches', 'ma journée', 'rappel', 'échéance', 'kanban', 'calendrier', 'déléguer', 'reporter', 'notification', 'task', 'my day', 'reminder', 'due', 'delegate'],
+  },
+  {
+    id: 'tasks.waiting',
+    module: 'tasks',
+    path: '/tasks/attente',
+    permission: '',
+    title: { fr: 'En attente des autres', en: 'Waiting for others' },
+    summary: {
+      fr: 'Les réponses que vous attendez et les tâches confiées à des collègues, au même endroit.',
+      en: 'The answers you are waiting for and the tasks handed to colleagues, in one place.',
+    },
+    tips: [
+      { fr: 'Une réponse attendue n’entre dans vos priorités que le jour où il faut relancer.', en: 'An awaited answer enters your priorities only on the day to follow up.' },
+      { fr: 'Quand la réponse arrive dans Outlook, Imago vous le signale. C’est vous qui fermez le suivi.', en: 'When the answer arrives in Outlook, Imago tells you. You close the follow-up yourself.' },
+    ],
+    howTo: [{ q: { fr: 'Comment suivre une réponse sans courriel ?', en: 'How do I follow an answer without an e-mail?' }, a: { fr: 'Cliquez « Réponse à suivre », écrivez qui doit répondre et la date de relance.', en: 'Click “Answer to follow”, write who must answer and the follow-up date.' } }],
+    keywords: ['attente', 'relance', 'réponse', 'délégué', 'waiting', 'answer', 'follow up'],
+  },
+  {
+    id: 'tasks.mail',
+    module: 'tasks',
+    path: '/tasks/courriels',
+    permission: 'tasks.mail',
+    title: { fr: 'Courriels', en: 'E-mail' },
+    summary: {
+      fr: 'Les derniers messages de votre boîte Outlook, et de quoi en faire une tâche, un suivi ou une note au dossier d’un client. Outlook reste l’endroit où lire et répondre.',
+      en: 'The latest messages of your Outlook mailbox, and the means to make a task, a follow-up or a customer note from them. Outlook remains the place to read and reply.',
+    },
+    tips: [
+      { fr: 'Vous seul voyez votre boîte. Une boîte partagée est visible de ses membres, si Microsoft leur donne aussi accès.', en: 'Only you see your mailbox. A shared mailbox is visible to its members, if Microsoft also gives them access.' },
+      { fr: 'Le titre de la tâche est vu par les personnes concernées. Relisez-le avant de créer la tâche.', en: 'The title of the task is seen by the people concerned. Read it over before creating the task.' },
+      { fr: 'Un courriel déjà traité est marqué : il ne peut pas devenir deux tâches ouvertes.', en: 'An e-mail already handled is marked: it cannot become two open tasks.' },
+    ],
+    howTo: [
+      { q: { fr: 'Comment lier un courriel à un projet ?', en: 'How do I link an e-mail to a project?' }, a: { fr: 'Cliquez « En faire une tâche », puis « Lier », et choisissez le projet.', en: 'Click “Make it a task”, then “Link”, and choose the project.' } },
+      { q: { fr: 'Comment retirer l’accès d’Imago à ma boîte ?', en: 'How do I withdraw Imago’s access to my mailbox?' }, a: { fr: 'Cliquez « Déconnecter ». L’accès est effacé tout de suite et vos tâches restent.', en: 'Click “Disconnect”. The access is erased at once and your tasks stay.' } },
+    ],
+    keywords: ['courriel', 'outlook', 'boîte', 'microsoft', 'confidentialité', 'email', 'inbox', 'mailbox', 'privacy'],
+  },
+  {
+    id: 'tasks.calendar',
+    module: 'tasks',
+    path: '/tasks/calendrier',
+    permission: '',
+    title: { fr: 'Calendrier', en: 'Calendar' },
+    summary: { fr: 'Vos réunions Align et Outlook et vos échéances, semaine par semaine, à l’heure de Toronto.', en: 'Your Align and Outlook meetings and your deadlines, week by week, in Toronto time.' },
+    tips: [{ fr: 'Un événement marqué privé dans Outlook n’affiche pas son titre.', en: 'An event marked private in Outlook does not show its title.' }],
+    howTo: [{ q: { fr: 'Comment être averti avant une réunion ?', en: 'How am I told before a meeting?' }, a: { fr: 'La cloche vous avertit dix minutes avant. Le choix se change dans ses réglages.', en: 'The bell tells you ten minutes before. Change this in its settings.' } }],
+    keywords: ['calendrier', 'réunion', 'rendez-vous', 'agenda', 'calendar', 'meeting'],
   },
   {
     id: 'tasks.team',

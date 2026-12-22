@@ -3,10 +3,13 @@
  * another channel. Nothing leaves Imago today.
  */
 import { randomBytes } from 'node:crypto';
-import { DEFAULT_NOTICES, hourIn, SYSTEM, todayIn, type Notice, type NoticePrefs } from '../src/modules/tasks/model.ts';
+import { effectivePermissions, hasPermission } from '../src/auth/permissions.ts';
+import type { Group, User } from '../src/data/types.ts';
+import { DEFAULT_NOTICES, hourIn, SYSTEM, TIME_ZONE, todayIn, type Notice, type NoticePrefs } from '../src/modules/tasks/model.ts';
 import type { Task } from '../src/modules/tools/pm/schemas.ts';
 import * as db from './db.ts';
 import { broadcast } from './events.ts';
+import { connectedUsers, listEvents, mailState } from './m365.ts';
 
 export const NOTICES = 'tasks.notices';
 /** One document per person: notification choices and the order of their tasks. */
@@ -43,8 +46,32 @@ export async function sendReminders(at = new Date()): Promise<void> {
     // A task given today was already announced today.
     if (data.dueDate === todayIn(at) && hourIn(at) >= 7 && (!data.createdAt || todayIn(new Date(data.createdAt)) !== data.dueDate)) await notify(data.assigneeIds, { kind: 'due', taskId: data.id, title: taskTitle(data), by: SYSTEM }, `due:${data.id}:${data.dueDate}`);
   }
+  await meetingsSoon(at);
   // Read or not, a notification is only a signal: the task keeps the history.
   await db.pool.query(`delete from docs where collection = $1 and data->>'at' < $2`, [NOTICES, new Date(Date.parse(now) - 90 * 86_400_000).toISOString()]);
+}
+
+/** Ten minutes before an Outlook meeting, for those who connected their calendar. A private event keeps its name to itself. */
+async function meetingsSoon(at: Date): Promise<void> {
+  const ids = [...(await connectedUsers())];
+  if (!ids.length) return;
+  const groups = await db.listDocs<Group>('groups');
+  const time = (d: Date) => new Intl.DateTimeFormat('en-GB', { timeZone: TIME_ZONE, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d);
+  const today = todayIn(at), from = time(at), to = time(new Date(at.getTime() + 10 * 60_000));
+  if (to < from) return; // around midnight
+  await Promise.all((await db.getDocs<User>('users', ids)).map(async (user) => {
+    const perms = effectivePermissions(user, groups);
+    if (!user.active || !noticesOf(await prefsOf(user.id)).meeting || (await mailState({ user, can: (p) => hasPermission(perms, p) })).state !== 'connected') return;
+    try {
+      for (const e of await listEvents(user.id, today, 1, 5 * 60_000)) {
+        if (e.allDay || e.day !== today || e.start < from || e.start > to) continue;
+        const title = e.private ? { fr: `${e.start} Événement privé`, en: `${e.start} Private event` } : { fr: `${e.start} ${e.name}`, en: `${e.start} ${e.name}` };
+        await notify([user.id], { kind: 'meeting', title, by: SYSTEM, url: '/tasks/calendrier' }, `meeting:${e.id}:${today}T${e.start}`);
+      }
+    } catch { /* the calendar will be read again in a minute */ }
+  }));
+  // The subject of a meeting is not kept once it is over.
+  await db.pool.query(`delete from docs where collection = $1 and data->>'kind' = 'meeting' and data->>'at' < $2`, [NOTICES, new Date(at.getTime() - 86_400_000).toISOString()]);
 }
 
 export function startReminders() {

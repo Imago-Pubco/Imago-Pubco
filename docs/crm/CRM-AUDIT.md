@@ -19,7 +19,8 @@ Audit of commit `2e1eb98`, December 22, 2026, and roadmap, updated the same day 
 | 1 | `e56a18e` CRM Phase 1: permanent accounts, matching review, customer and prospect page |
 | 2 | `2e81806` CRM Phase 2: opportunities, pipeline board, single-count report |
 | 2, data links | `960c286` CRM: data links for the sales intelligence, nothing switched on |
-| 4 | "CRM Phase 4: tasks, My day, follow-up rules, activity log" |
+| 4 | `15a0313` CRM Phase 4: tasks, My day, follow-up rules, activity log |
+| 4, personal workspace | "CRM: employee identity, Outlook reading and personal workspace" |
 
 The checks to make before production are in [PROCEDURES.md](PROCEDURES.md).
 
@@ -46,7 +47,8 @@ The checks to make before production are in [PROCEDURES.md](PROCEDURES.md).
 | Phase 4: rules on quotes, opportunities, blockers, commitments | Tested; **off until somebody turns them on** |
 | Phase 4: customer inactivity | Calculation tested on made-up orders; not tested with BC connected |
 | Phase 3, started early: activity log, manual calls, e-mails, meetings and notes, history on the customer page | Tested |
-| Outlook and Teams | Planned. Notifications leave from one place (`server/notices.ts`) and tasks keep a list of outside links |
+| Employee identity, Outlook mailbox and calendar, waiting for others, departure | Tested on fictitious mailboxes and an imitation of Microsoft; not tried on the real Microsoft 365: [WORKSPACE-M365.md](WORKSPACE-M365.md) |
+| Outlook button and Teams | Planned |
 | Sales intelligence: AI texts, scores, other recommendations | Planned: [AI-SALES-INTELLIGENCE.md](AI-SALES-INTELLIGENCE.md) |
 | BC Sandbox check | Script ready; not run, no Sandbox settings here |
 | Phase 2: import of HubSpot deals | Planned |
@@ -57,11 +59,12 @@ The checks to make before production are in [PROCEDURES.md](PROCEDURES.md).
 | Check | Result |
 |---|---|
 | Type check and build | Pass |
-| Automated tests | 136 of 136 pass, 15 of them on Phase 4 |
+| Automated tests | 151 of 151 pass, 15 of them on Phase 4 and 15 on the personal workspace |
 | End-to-end run, Phase 0 part | 12 of 12 pass |
 | End-to-end run, Phase 1 part | 41 of 41 pass |
 | End-to-end run, Phase 2 | 44 of 44 pass |
 | End-to-end run, Phase 4 | All pass: visibility, delegation, recurrence, notifications, management scope, rules, activity log |
+| End-to-end run, personal workspace | All pass: identity, consent, privacy, duplicates, shared mailbox, calendar, withdrawal, departure |
 
 **Security gap found and fixed.** An administrator using "view as" could change sales data in the name of the person viewed. This view is now read-only there too, like the rest of IMAGO. The gap existed before this work; **production still has it until the release**.
 

@@ -5,7 +5,8 @@
  * whatever the clock of the server or of the person travelling.
  */
 import type { Evidence } from '../sales/recommendations';
-import type { Recurrence, Task, TaskEvent, TaskFile, TaskPriorityKey, TaskStatus } from '../tools/pm/schemas';
+import type { MailLink, Suggestion } from '../workspace/model';
+import type { TASK_NATURE, Recurrence, Task, TaskEvent, TaskFile, TaskPriorityKey, TaskStatus } from '../tools/pm/schemas';
 
 type Bi = { fr: string; en: string };
 export const TIME_ZONE = 'America/Toronto';
@@ -67,6 +68,9 @@ export interface TaskView {
   dueDate: string;
   reminders: string[];
   recurrence: Recurrence | null;
+  nature: TaskNature;
+  counterpart: string;
+  email: MailLink | null;
   assigneeIds: string[];
   followerIds: string[];
   createdBy: string;
@@ -85,7 +89,15 @@ export interface TaskView {
   mayEdit: boolean;
 }
 export interface TaskDetail extends TaskView { commentList: NonNullable<Task['comments']>; fileList: TaskFile[]; history: TaskEvent[] }
-export interface Person { id: string; name: string; department: string; active: boolean }
+export interface Person { id: string; name: string; department: string; active: boolean; managerId?: string }
+
+export type TaskNature = (typeof TASK_NATURE)[number];
+export const NATURE_LABEL: Record<TaskNature, Bi> = {
+  action: { fr: 'À faire', en: 'To do' }, commitment: { fr: 'Engagement que j’ai pris', en: 'Commitment I made' }, waiting: { fr: 'Réponse que j’attends', en: 'Answer I am waiting for' },
+};
+/** The four sides of a task, seen by one person. */
+export type Side = 'mine' | 'commitment' | 'waiting' | 'delegated';
+export const sideOf = (x: Pick<TaskView, 'assigneeIds' | 'nature'>, me: string): Side => (!x.assigneeIds.includes(me) ? 'delegated' : x.nature === 'action' ? 'mine' : x.nature);
 
 export type Bucket = 'overdue' | 'today' | 'upcoming' | 'later' | 'undated';
 export const UPCOMING_DAYS = 7;
@@ -183,7 +195,7 @@ export function nextOccurrence(done: Task, today: string, at: string): Task | nu
   if (!dueDate) return null;
   const seriesId = done.seriesId ?? done.id;
   const shift = daysBetween(done.dueDate || today, dueDate);
-  const { comments: _c, attachments: _a, completedAt: _d, completedBy: _b, outcome: _o, external: _e, auto: _r, ...rest } = done;
+  const { comments: _c, attachments: _a, email: _m, completedAt: _d, completedBy: _b, outcome: _o, external: _e, auto: _r, ...rest } = done;
   return {
     ...rest, recurrence: { ...done.recurrence, anchor: done.recurrence.anchor || done.dueDate || today }, id: `${seriesId.slice(0, 80)}_${dueDate}`, seriesId, dueDate, status: 'todo',
     startDate: done.startDate ? addDays(done.startDate, shift) : '',
@@ -197,7 +209,7 @@ export const postponedCount = (t: Pick<Task, 'history'>) => (t.history ?? []).fi
 
 /* ---------- notifications ---------- */
 
-export const NOTICE_KINDS = ['assigned', 'comment', 'completed', 'due', 'reminder', 'obsolete', 'recommendation'] as const;
+export const NOTICE_KINDS = ['assigned', 'comment', 'completed', 'due', 'reminder', 'meeting', 'obsolete', 'recommendation'] as const;
 export type NoticeKind = (typeof NOTICE_KINDS)[number];
 export const NOTICE_LABEL: Record<NoticeKind, Bi> = {
   assigned: { fr: 'Une tâche m’est confiée', en: 'A task is given to me' },
@@ -205,20 +217,24 @@ export const NOTICE_LABEL: Record<NoticeKind, Bi> = {
   completed: { fr: 'Une tâche que j’ai confiée est terminée', en: 'A task I handed over is completed' },
   due: { fr: 'Une tâche est due aujourd’hui (le matin)', en: 'A task is due today (in the morning)' },
   reminder: { fr: 'Mes rappels', en: 'My reminders' },
+  meeting: { fr: 'Une réunion Outlook commence bientôt', en: 'An Outlook meeting starts soon' },
   obsolete: { fr: 'Un suivi automatique n’est plus nécessaire', en: 'An automatic follow-up is no longer needed' },
   recommendation: { fr: 'Une nouvelle recommandation', en: 'A new recommendation' },
 };
 export type NoticePrefs = Record<NoticeKind, boolean>;
-export const DEFAULT_NOTICES: NoticePrefs = { assigned: true, comment: true, completed: true, due: true, reminder: true, obsolete: false, recommendation: true };
-export interface Notice { id: string; userId: string; kind: NoticeKind; taskId?: string; title: Bi; by: string; at: string; readAt?: string }
+export const DEFAULT_NOTICES: NoticePrefs = { assigned: true, comment: true, completed: true, due: true, reminder: true, meeting: true, obsolete: false, recommendation: true };
+export interface Notice { id: string; userId: string; kind: NoticeKind; taskId?: string; url?: string; title: Bi; by: string; at: string; readAt?: string }
 
 /* ---------- my day ---------- */
 
 export interface Approval { kind: 'invoice' | 'po' | 'estimate' | 'requisition' | 'time' | 'task'; id: string; label: string; sub: string; url: string; since: string }
-/** Imago's own meetings today; Outlook's will be added to the same list. */
-export interface Meeting { id: string; name: string; start: string; end: string; url: string; video: string; source: 'align' | 'outlook'; /** Monthly meetings have a weekday but no date in Align. */ unsure: boolean }
+/** Today's meetings: Align's, and Outlook's when the person connected their calendar. */
+export interface Meeting { id: string; name: string; start: string; end: string; url: string; video: string; source: 'align' | 'outlook'; /** Monthly meetings have a weekday but no date in Align. */ unsure: boolean; private?: boolean; allDay?: boolean }
+/** 'off' when Outlook is not used; the numbers come from the person's own mailbox. */
+export interface MailToday { state: 'off' | 'connect' | 'ok' | 'failed'; unread: number; suggestions: Suggestion[] }
+export interface TeamToday { people: number; open: number; overdue: number }
 export interface RecommendationView { id: string; rule: string; priority: 1 | 2 | 3; evidence: Evidence[]; expiresAt: string; account: { id: string; name: string } | null }
-export interface MyDay { today: string; /** HH:mm at Pubco. */ now: string; recommendations: RecommendationView[]; tasks: TaskView[]; delegated: TaskView[]; completed: TaskView[]; approvals: Approval[]; approvalsMore: number; meetings: Meeting[]; order: string[] }
+export interface MyDay { today: string; /** HH:mm at Pubco. */ now: string; recommendations: RecommendationView[]; tasks: TaskView[]; delegated: TaskView[]; completed: TaskView[]; approvals: Approval[]; approvalsMore: number; meetings: Meeting[]; mail: MailToday; team: TeamToday | null; order: string[] }
 
 /* ---------- management ---------- */
 

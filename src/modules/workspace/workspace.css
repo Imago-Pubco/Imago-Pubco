@@ -1,0 +1,42 @@
+/* Personal workspace. Colours, radii and fonts come from src/styles/tokens.css; lines and chips from the tasks. */
+.ws-block { margin-bottom: 24px; }
+.ws-block h2, .ws-connect h2 { font-size: 16px; font-weight: 600; margin: 0 0 8px; }
+.ws-connect { max-width: 68ch; display: grid; gap: 12px; justify-items: start; margin-bottom: 20px; }
+.ws-connect p, .ws-connect ul { margin: 0; }
+.ws-connect ul { padding-left: 18px; display: grid; gap: 6px; font-size: 14px; }
+.ws-demo { margin: 0 0 14px; color: var(--text-2); }
+.ws-result { margin: 0 0 14px; padding: 9px 12px; border-radius: var(--radius-sm); background: var(--warn-bg); font-size: 14px; }
+.ws-result.ok { background: var(--ok-bg); }
+.ws-sugg, .ws-mails { list-style: none; margin: 0; padding: 0; background: var(--bg-elev); border: 1px solid var(--border); border-radius: var(--radius); }
+.ws-sugg li { display: grid; gap: 6px; padding: 11px 14px; border-bottom: 1px solid var(--border); font-size: 14px; }
+.ws-sugg li:last-child, .ws-mail:last-child { border-bottom: 0; }
+.ws-sugg q { color: var(--text-2); overflow-wrap: anywhere; }
+.ws-sugg-t { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: baseline; }
+.ws-out { color: var(--text-2); text-decoration: none; overflow-wrap: anywhere; }
+.ws-out:hover { text-decoration: underline; text-underline-offset: 3px; }
+.ws-out svg { color: var(--text-3); vertical-align: -1px; }
+.ws-mail { display: flex; gap: 16px; align-items: center; padding: 11px 14px; border-bottom: 1px solid var(--border); }
+.ws-mail-m { flex: 1; min-width: 0; }
+.ws-mail-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; font-size: 13.5px; }
+.ws-mail-h time { margin-left: auto; }
+.ws-subj { font-size: 14px; }
+.ws-subj .ws-out { color: var(--text); }
+.ws-mail.unread .ws-who, .ws-mail.unread .ws-subj { font-weight: 600; }
+.ws-prev { margin: 2px 0 0; font-size: 13.5px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ws-mail-a { flex: none; display: flex; align-items: center; gap: 6px; }
+.ws-form { display: grid; gap: 14px; }
+.ws-form p { margin: 0; }
+.ws-day { padding: 14px 0; border-top: 1px solid var(--border); display: grid; gap: 8px; }
+.ws-day h3 { margin: 0; font-size: 15px; font-weight: 600; }
+.ws-day h3::first-letter { text-transform: uppercase; }
+.ws-day p { margin: 0; }
+.ws-people td { vertical-align: top; }
+.ws-people .ws-found { color: var(--text-2); font-style: italic; }
+.ws-alert { color: var(--err); font-weight: 600; font-size: 13px; }
+.md-rail .ws-sugg { background: none; border: 0; border-radius: 0; }
+.md-rail .ws-sugg li { padding: 9px 0; }
+@media (max-width: 860px) {
+  .ws-mail { flex-direction: column; align-items: stretch; gap: 8px; }
+  .ws-mail-a { flex-wrap: wrap; }
+  .ws-mail-a .btn { min-height: 40px; }
+}

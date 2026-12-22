@@ -1,6 +1,7 @@
 /** The two buttons of the top bar: a new task from anywhere, and the notifications. */
 import { Bell, ListPlus, Settings2 } from 'lucide-react';
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/auth/AuthContext';
 import { api, API_MODE } from '@/data/db';
 import { useI18n, type L } from '@/i18n';
@@ -11,12 +12,13 @@ import { useTasks } from './TaskProvider';
 
 const TEXT: Record<Notice['kind'], L> = {
   assigned: { fr: 'vous a confié', en: 'gave you' }, comment: { fr: 'a commenté', en: 'commented on' }, completed: { fr: 'a terminé', en: 'completed' },
-  due: { fr: 'Due aujourd’hui', en: 'Due today' }, reminder: { fr: 'Rappel', en: 'Reminder' }, obsolete: { fr: 'Plus nécessaire', en: 'No longer needed' }, recommendation: { fr: 'Recommandation', en: 'Recommendation' },
+  due: { fr: 'Due aujourd’hui', en: 'Due today' }, reminder: { fr: 'Rappel', en: 'Reminder' }, meeting: { fr: 'Bientôt', en: 'Soon' }, obsolete: { fr: 'Plus nécessaire', en: 'No longer needed' }, recommendation: { fr: 'Recommandation', en: 'Recommendation' },
 };
 
 export function TaskTopBar() {
   const { t, fmtDate } = useI18n();
-  const { user, impersonated } = useAuth();
+  const { user, impersonated, can } = useAuth();
+  const navigate = useNavigate();
   const { newTask, openTask } = useTasks();
   const name = usePersonName();
   const { run } = useRun();
@@ -36,12 +38,12 @@ export function TaskTopBar() {
               {!setup && unread > 0 && <button type="button" className="btn btn-ghost btn-sm" onClick={() => void read()}>{t('Tout marquer comme lu', 'Mark all as read')}</button>}
               <button type="button" className="btn btn-ghost btn-icon btn-sm" aria-pressed={setup} onClick={() => setSetup(!setup)} title={t('Réglages', 'Settings')} aria-label={t('Réglages des notifications', 'Notification settings')}><Settings2 size={15} /></button></div>
             {setup && data ? (
-              <div className="tk-prefs">{NOTICE_KINDS.map((k) => <label key={k} className="check"><input type="checkbox" checked={data.prefs[k]} onChange={(e) => void run(() => api('/tasks/notices/prefs', { method: 'PUT', body: { [k]: e.target.checked } })).then(() => reload())} /> {t(NOTICE_LABEL[k])}</label>)}
+              <div className="tk-prefs">{NOTICE_KINDS.filter((k) => k !== 'meeting' || can('tasks.mail')).map((k) => <label key={k} className="check"><input type="checkbox" checked={data.prefs[k]} onChange={(e) => void run(() => api('/tasks/notices/prefs', { method: 'PUT', body: { [k]: e.target.checked } })).then(() => reload())} /> {t(NOTICE_LABEL[k])}</label>)}
                 <p className="small muted">{t('Dans Imago seulement. Outlook et Teams viendront plus tard.', 'In Imago only. Outlook and Teams will come later.')}</p></div>
             ) : (
               <div className="tk-pop-list tall">
                 {data?.rows.map((n) => (
-                  <button key={n.id} type="button" className={`tk-notice ${n.readAt ? '' : 'new'}`} onClick={() => { close(); if (!n.readAt) void read(n.id); if (n.taskId) openTask(n.taskId); }}>
+                  <button key={n.id} type="button" className={`tk-notice ${n.readAt ? '' : 'new'}`} onClick={() => { close(); if (!n.readAt) void read(n.id); if (n.taskId) openTask(n.taskId); else if (n.url) navigate(n.url); }}>
                     <span>{n.by === 'system' ? t(n.kind === 'assigned' ? { fr: 'Nouveau suivi', en: 'New follow-up' } : TEXT[n.kind]) : <><strong>{name(n.by)}</strong> {t(TEXT[n.kind])}</>}{t(' : ', ': ')}{t(n.title)}</span>
                     <span className="faint small">{fmtDate(n.at, true)}</span>
                   </button>

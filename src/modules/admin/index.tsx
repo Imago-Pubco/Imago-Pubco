@@ -1,5 +1,5 @@
 import { Link, NavLink, Route, Routes } from 'react-router-dom';
-import { ShieldCheck, LayoutDashboard, Users as UsersIcon, KeyRound, ScrollText, Palette, Server, Mail as MailIcon, LayoutGrid, PanelsTopLeft, Sparkles } from 'lucide-react';
+import { IdCard, ShieldCheck, LayoutDashboard, Users as UsersIcon, KeyRound, ScrollText, Palette, Server, Mail as MailIcon, LayoutGrid, PanelsTopLeft, Sparkles } from 'lucide-react';
 import { useCollection } from '@/data/db';
 import { groups, users } from '@/data/stores';
 import { useAuth } from '@/auth/AuthContext';
@@ -10,6 +10,7 @@ import { Kpi, KpiGrid } from '@/components/Kpi';
 import type { ModuleDef } from '../types';
 import { Users } from './pages/Users';
 import { Groups } from './pages/Groups';
+import { People } from './pages/People';
 import { Audit, AuditTable } from './pages/Audit';
 import { System } from './pages/System';
 import { Mail } from './pages/Mail';
@@ -79,6 +80,7 @@ function AdminRoutes() {
     <Routes>
       <Route index element={<Overview />} />
       <Route path="users" element={<RequirePermission permission="admin.users.manage"><Users /></RequirePermission>} />
+      <Route path="identites" element={<RequirePermission permission="admin.users.manage"><People /></RequirePermission>} />
       <Route path="groups" element={<RequirePermission permission="admin.groups.manage"><Groups /></RequirePermission>} />
       <Route path="audit" element={<RequirePermission permission="admin.audit.view"><Audit /></RequirePermission>} />
       <Route path="modules" element={<Modules />} />
@@ -119,6 +121,7 @@ export const adminModule: ModuleDef = {
   nav: [
     { path: '', label: { fr: 'Aperçu', en: 'Overview' }, icon: LayoutDashboard },
     { path: 'users', label: { fr: 'Utilisateurs', en: 'Users' }, icon: UsersIcon, permission: 'admin.users.manage' },
+    { path: 'identites', label: { fr: 'Identités', en: 'Identities' }, icon: IdCard, permission: 'admin.users.manage' },
     { path: 'groups', label: { fr: 'Groupes d’accès', en: 'Access groups' }, icon: KeyRound, permission: 'admin.groups.manage' },
     { path: 'audit', label: { fr: 'Journal d’audit', en: 'Audit log' }, icon: ScrollText, permission: 'admin.audit.view' },
     { path: 'modules', label: { fr: 'Modules', en: 'Modules' }, icon: LayoutGrid },

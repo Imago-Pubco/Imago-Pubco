@@ -2,7 +2,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
-import { CalendarClock, Check, Flag, MessageSquare, Paperclip, Repeat, UserRoundPlus } from 'lucide-react';
+import { CalendarClock, Check, Flag, Handshake, Hourglass, Mail, MessageSquare, Paperclip, Repeat, UserRoundPlus } from 'lucide-react';
 import { useAuth } from '@/auth/AuthContext';
 import { useToast } from '@/components/ui';
 import { useI18n, type L } from '@/i18n';
@@ -183,6 +183,8 @@ export function Marks({ task }: { task: TaskView }) {
     <>
       {(task.priority === 'urgent' || task.priority === 'high') && <span className={`tk-prio ${task.priority}`}><Flag size={12} aria-hidden="true" /> {t(PRIORITY_LABEL[task.priority])}</span>}
       {task.status !== 'todo' && task.status !== 'done' && <span className="tk-meta">{t(STATUS_LABEL[task.status])}</span>}
+      {task.nature !== 'action' && <span className="tk-meta">{task.nature === 'waiting' ? <Hourglass size={12} aria-hidden="true" /> : <Handshake size={12} aria-hidden="true" />} {task.nature === 'waiting' ? (task.counterpart ? t(`Attend ${task.counterpart}`, `Waiting for ${task.counterpart}`) : t('Réponse attendue', 'Answer awaited')) : task.counterpart ? t(`Promis à ${task.counterpart}`, `Promised to ${task.counterpart}`) : t('Engagement', 'Commitment')}</span>}
+      {task.email && <Mail size={12} className="faint" aria-label={t('Tirée d’un courriel', 'Made from an e-mail')} />}
       {task.rule && <span className="tk-meta" title={t('Créé par une règle de suivi, à partir des dossiers', 'Created by a follow-up rule, from the records')}>{t('Suivi automatique', 'Automatic follow-up')}</span>}
       {task.recurrence && <Repeat size={12} className="faint" aria-label={t('Récurrente', 'Recurring')} />}
       {task.comments > 0 && <span className="tk-meta"><MessageSquare size={12} aria-hidden="true" /> {task.comments}<span className="tk-sr"> {t('commentaires', 'comments')}</span></span>}

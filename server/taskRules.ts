@@ -11,6 +11,8 @@ import type { Request, Response, Router } from 'express';
 import { z } from 'zod';
 import type { User } from '../src/data/types.ts';
 import type { Account } from '../src/modules/sales/accounts.ts';
+import type { Identity } from '../src/modules/workspace/model.ts';
+import { IDENTITIES } from './identity.ts';
 import type { SalesRep } from '../src/modules/sales/customerTypes.ts';
 import type { Deal } from '../src/modules/sales/opportunities.ts';
 import { decide, LIVE, mayPropose, type Decision, type Recommendation } from '../src/modules/sales/recommendations.ts';
@@ -58,9 +60,12 @@ async function loadData(): Promise<RuleData> {
     db.pool.query(`select data->>'accountId' as id, max(data->>'at') as at from docs where collection = 'crm.activities' and data->>'accountId' is not null and data->>'kind' in ('call', 'email', 'meeting', 'note', 'followup_done', 'quote_answered') group by 1`),
     fromBc(),
   ]);
+  const codes = new Map((await db.listDocs<Identity>(IDENTITIES)).filter((i) => i.salesCode).map((i) => [i.salesCode!, i.id]));
   const active = users.filter((u) => u.active);
   const byMail = new Map(active.filter((u) => u.email).map((u) => [u.email.trim().toLowerCase(), u.id]));
   const byCode = new Map(reps.filter((r) => r.active).map((r) => [r.code, byMail.get((r.email ?? '').trim().toLowerCase()) ?? '']));
+  // The code confirmed on a person's identity wins over the e-mail of the representatives' list.
+  for (const [code, id] of codes) byCode.set(code, active.some((u) => u.id === id) ? id : '');
   return {
     requests, quotes, deals, accounts, lastOrders: bc?.orders ?? null,
     lastContacts: new Map(contacts.rows.map((r) => [r.id as string, todayIn(r.at as string)])),

@@ -125,7 +125,8 @@ export interface SalesRequest {
   /** Uploaded images / PDFs (ids in the `files` table). */
   fileIds: string[];
   /** For source 'email': the message this came from. */
-  emailRef?: { messageId: string; subject: string; from: string; receivedAt: string };
+  /** `mark`: fingerprint of the e-mail itself, the same in every mailbox that received it. */
+  emailRef?: { messageId: string; subject: string; from: string; receivedAt: string; mark?: string };
   analysis: RequestAnalysis;
   studio: StudioInfo;
   /** Server-owned links. */

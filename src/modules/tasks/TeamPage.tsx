@@ -14,7 +14,7 @@ export function TeamPage() {
   const { t } = useI18n();
   const { data: d, failed, reload } = useLive<Team>('/tasks/team', 'pm.tasks');
   if (!d) return <Page><PageHeader title={t('Équipe', 'Team')} /><p className="muted">{failed ? t('Ces données n’ont pas pu être lues.', 'This could not be read.') : t('Chargement…', 'Loading…')}</p></Page>;
-  if (!d.all && !d.department) return <Page><PageHeader title={t('Équipe', 'Team')} /><div className="card empty"><p>{t('Votre service n’est pas connu. Il est lu dans votre fiche RH, par votre courriel ou votre nom.', 'Your department is not known. It is read from your HR record, by your e-mail or name.')}</p></div></Page>;
+  if (!d.all && !d.department && !d.people.length) return <Page><PageHeader title={t('Équipe', 'Team')} /><div className="card empty"><p>{t('Votre service n’est pas connu. Il est lu dans votre fiche RH, par votre courriel ou votre nom.', 'Your department is not known. It is read from your HR record, by your e-mail or name.')}</p></div></Page>;
   const table = (rows: LoadRow[], first: string, link: (r: LoadRow) => string) => {
     const max = Math.max(1, ...rows.map((r) => r.open));
     return (

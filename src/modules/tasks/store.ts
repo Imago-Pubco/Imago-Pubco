@@ -4,13 +4,15 @@ import { api, API_MODE, ApiError, collection } from '@/data/db';
 import type { Entity } from '@/data/db';
 import type { L } from '@/i18n';
 import type { Recurrence, TaskPriorityKey, TaskStatus } from '@/modules/tools/pm/schemas';
-import type { LinkField, Person, TaskDetail, TaskLinks } from './model';
+import type { LinkField, Person, TaskDetail, TaskLinks, TaskNature } from './model';
 
 export interface TaskInput extends TaskLinks {
-  name: string; description: string; assigneeIds: string[]; status: TaskStatus; priority: TaskPriorityKey; dueDate: string; reminders: string[]; recurrence: Recurrence | null;
+  name: string; description: string; assigneeIds: string[]; status: TaskStatus; priority: TaskPriorityKey; dueDate: string; reminders: string[]; recurrence: Recurrence | null; nature: TaskNature; counterpart: string;
 }
+/** An e-mail to make the task from; the server reads it again itself. */
+export interface FromMail { box: string; id: string; folder: 'received' | 'sent' }
 const at = (id: string, rest = '') => `/tasks/${encodeURIComponent(id)}${rest}`;
-export const createTask = (b: Partial<TaskInput> & Pick<TaskInput, 'name' | 'assigneeIds'>) => api<TaskDetail>('/tasks', { method: 'POST', body: b });
+export const createTask = (b: Partial<TaskInput> & Pick<TaskInput, 'name' | 'assigneeIds'> & { mail?: FromMail }) => api<TaskDetail>('/tasks', { method: 'POST', body: b });
 export const patchTask = (id: string, b: Partial<TaskInput> & { note?: string }) => api<TaskDetail>(at(id), { method: 'PATCH', body: b });
 export const closeTask = (id: string, outcome: 'done' | 'cancelled' = 'done') => api<TaskDetail>(at(id, '/close'), { method: 'POST', body: { outcome } });
 export const reopenTask = (id: string) => patchTask(id, { status: 'todo' });
@@ -43,6 +45,17 @@ const ERR: Record<string, L> = {
   read_only_impersonation: { fr: 'Lecture seule : vous voyez Imago comme une autre personne.', en: 'Read only: you are viewing Imago as somebody else.' },
   activity_in_future: { fr: 'La date ne peut pas être dans le futur.', en: 'The date cannot be in the future.' },
   reason_required: { fr: 'Indiquez une raison.', en: 'Give a reason.' },
+  already_processed: { fr: 'Ce courriel a déjà été traité.', en: 'This e-mail has already been handled.' },
+  mailbox_refused: { fr: 'Microsoft ne donne plus accès à ce message.', en: 'Microsoft no longer gives access to this message.' },
+  disconnected: { fr: 'Outlook n’est plus connecté.', en: 'Outlook is no longer connected.' },
+  expired: { fr: 'La connexion à Outlook a pris fin.', en: 'The connection to Outlook has ended.' },
+  no_mailbox: { fr: 'Votre profil n’a pas d’adresse courriel.', en: 'Your profile has no e-mail address.' },
+  already_linked: { fr: 'Déjà lié à un autre utilisateur.', en: 'Already linked to another user.' },
+  manager_loop: { fr: 'Cette personne relève déjà de l’utilisateur.', en: 'This person already reports to the user.' },
+  unlink_first: { fr: 'Déliez d’abord le compte Microsoft actuel.', en: 'Unlink the current Microsoft account first.' },
+  account_unknown: { fr: 'Ce compte n’est plus dans l’annuaire Microsoft.', en: 'This account is no longer in the Microsoft directory.' },
+  successor_required: { fr: 'Choisissez qui reprend les tâches et l’équipe.', en: 'Choose who takes over the tasks and the team.' },
+  invalid_mailbox: { fr: 'Vérifiez le nom et l’adresse.', en: 'Check the name and address.' },
   changed: { fr: 'Déjà traité dans une autre fenêtre.', en: 'Already handled in another window.' },
 };
 export const errorText = (e: unknown): L => (e instanceof ApiError && ERR[e.message]) || (e instanceof ApiError && e.status === 403 ? { fr: 'Vous n’avez pas ce droit.', en: 'You do not have this right.' } : { fr: 'Une erreur est survenue. Réessayez.', en: 'Something went wrong. Try again.' });

@@ -59,6 +59,9 @@ import { sandboxPreviewRoute, sandboxRoutes } from './sandbox.ts';
 import { updateRoutes } from './updates.ts';
 import { mayOpenFile } from './fileAccess.ts';
 import { logRequestChange, registerActivityRoutes } from './activities.ts';
+import { registerWorkspaceRoutes } from './workspace.ts';
+import { revokeAccess } from './m365.ts';
+import { IDENTITIES } from './identity.ts';
 import { registerTaskRuleRoutes } from './taskRules.ts';
 import { afterTask, changeTask, mayOpenTaskFile, registerTaskRoutes, TASKS } from './tasks.ts';
 import type { Task } from '../src/modules/tools/pm/schemas.ts';
@@ -187,7 +190,7 @@ const SERVER_OWNED: Record<string, string[]> = {
   'wo.orders': ['no', 'requestId', 'quoteId', 'estimateId', 'createdAt', 'accountId', 'accountLink', 'bcOrder'],
   'acc.pos': ['mailId', 'attIndex', 'fileId', 'direction', 'stage', 'match', 'bcOrderId', 'bcOrderNo', 'bcInvoiceId', 'bcInvoiceNo', 'approvedBy', 'approvedAt', 'overrideNote', 'automated', 'history', 'partyNo', 'createdAt'],
   'acc.invoices': ['approvedBy', 'approvedAt', 'overrideNote', 'bcInvoiceNo', 'postedAt'],
-  'pm.tasks': ['seriesId', 'followerIds', 'completedAt', 'completedBy', 'outcome', 'comments', 'attachments', 'history', 'auto', 'external'],
+  'pm.tasks': ['seriesId', 'followerIds', 'completedAt', 'completedBy', 'outcome', 'comments', 'attachments', 'history', 'auto', 'external', 'email'],
 };
 /** Tasks without a project belong to the people concerned: only server/tasks.ts serves them. */
 const privateTask = (c: string, doc: unknown) => c === TASKS && !(doc as { projectId?: unknown } | null)?.projectId;
@@ -251,6 +254,8 @@ async function guardTools(c: string, body: Record<string, unknown>, a: AuthInfo,
  * salary out of every answer (it never reaches the browser) and marks the record salaryHidden.
  */
 function redact<T>(c: string, doc: T, a: AuthInfo): T {
+  // The e-mail a task was made from belongs to its mailbox: only server/tasks.ts decides who sees it.
+  if (c === TASKS && doc && typeof doc === 'object' && 'email' in doc) { const { email: _mail, ...rest } = doc as Record<string, unknown>; return rest as T; }
   if (c !== 'rh.employees' || a.can('rh.employees.salary') || !doc || typeof doc !== 'object') return doc;
   const { annualSalary: _hidden, ...rest } = doc as Record<string, unknown>;
   return { ...rest, salaryHidden: true } as T;
@@ -513,6 +518,7 @@ export function apiRouter() {
   });
 
   registerActivityRoutes(r, { wrap, me, forbid });
+  registerWorkspaceRoutes(r, { wrap, me, forbid, audit, mayManage: async (a, u) => canGrant(a, await userPerms(u)) });
   registerTaskRuleRoutes(r, { wrap, me, forbid, audit });
   registerTaskRoutes(r, { wrap, me, forbid, reads: (a, c) => !!RULES[c]?.read(a) });
 
@@ -694,6 +700,7 @@ export function apiRouter() {
     if (rightsDiff) await audit(a.user.id, 'admin.user.rights', `${updated.username}: ${rightsDiff}`, req.ip ?? '');
     // A password reset or deactivation signs the user out everywhere else.
     if (patch.passwordHash || updated.active === false) await destroyUserSessions(id, id === a.user.id ? a.sessionId : undefined);
+    if (updated.active === false) await revokeAccess(id, a.user.id);
     broadcast('users');
     res.json(publicUser(updated));
   }));
@@ -714,6 +721,9 @@ export function apiRouter() {
     await db.removeDoc('users', id);
     await destroyUserSessions(id);
     await deleteUserTokens(id);
+    await revokeAccess(id, me(req).user.id);
+    // Frees the employee record and the Microsoft account for a new user.
+    await db.removeDoc(IDENTITIES, id);
     broadcast('users');
     res.status(204).end();
   }));
@@ -1511,7 +1521,7 @@ export function apiRouter() {
     const out: Record<string, unknown[]> = {};
     for (const name of ['users', 'audit', ...Object.keys(RULES)]) {
       const rows = await db.listDocs<User>(name);
-      out[name] = name === 'users' ? rows.map(publicUser) : rows;
+      out[name] = name === 'users' ? rows.map(publicUser) : name === TASKS ? rows.map((d) => redact(TASKS, d, me(req))) : rows;
     }
     res.setHeader('Content-Disposition', `attachment; filename="imago-export-${now().slice(0, 10)}.json"`);
     res.json(out);
@@ -1625,7 +1635,7 @@ export function apiRouter() {
       if (String(req.params.c) === TASKS) {
         // Same trace, notifications and recurrence as everywhere else a task is changed.
         const saved = await changeTask(existing as unknown as Task, guarded.doc as Partial<Task>, me(req).user.id);
-        return saved ? res.json(saved) : res.status(404).json({ error: 'not_found' });
+        return saved ? res.json(redact(TASKS, saved, me(req))) : res.status(404).json({ error: 'not_found' });
       }
       toApply = guarded.doc;
     }
