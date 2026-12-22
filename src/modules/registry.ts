@@ -19,6 +19,8 @@ import { toolsModule } from './tools';
 import { pmModule } from './tools/pm';
 import { adminModule } from './admin';
 import { punchCardModule } from './dev';
+import { registreModule } from './registre';
+import { nonconformityModule } from './nonconformity';
 import { bcTestModule } from './bctest';
 import { sandboxModule } from './sandbox';
 import { databaseModule } from './database';
@@ -28,7 +30,7 @@ import { API_MODE } from '@/data/db';
 export const modules: ModuleDef[] = [
   // Tasks belong to people on a server: nothing to show in the browser demo.
   ...(API_MODE ? [tasksModule] : []),
-  alignModule, o365Module, rhModule, comptaModule, accountingModule, salesModule, estimatingModule, purchasingModule, databaseModule, workOrdersModule, shippingModule, pmModule, punchCardModule, bcTestModule, toolsModule, itModule, sandboxModule, adminModule];
+  alignModule, o365Module, rhModule, comptaModule, accountingModule, salesModule, estimatingModule, purchasingModule, databaseModule, workOrdersModule, shippingModule, pmModule, punchCardModule, registreModule, nonconformityModule, bcTestModule, toolsModule, itModule, sandboxModule, adminModule];
 
 export function canAccessModule(module: ModuleDef, can: (permission: string) => boolean): boolean {
   return module.entryPermission === undefined || [module.entryPermission].flat().some(can);

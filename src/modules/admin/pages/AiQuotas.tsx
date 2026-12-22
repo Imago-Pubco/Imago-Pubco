@@ -37,6 +37,7 @@ const FEATURES = [
   { key: 'accounting.invoice', fr: 'Lecture de factures', en: 'Invoice reading' },
   { key: 'assistant', fr: 'Assistant d’aide', en: 'Help assistant' },
   { key: 'estimating.chat', fr: 'IA Quote (estimation)', en: 'AI Quote (estimating)' },
+  { key: 'registre.scan', fr: 'Lecture des bordereaux d’expédition', en: 'Shipping slip reading' },
 ] as const;
 
 /* ---------- demo data (browser backend, no server) ---------- */

@@ -3,6 +3,8 @@
  * See `.env.example` for every variable and its meaning.
  */
 
+import { parseTimes } from '../src/modules/registre/schedule.ts';
+
 function str(name: string, fallback = ''): string {
   const v = process.env[name];
   return v === undefined || v === '' ? fallback : v.trim();
@@ -132,6 +134,12 @@ export const config = {
     /** Automatic sales sync interval in minutes (0 = only when someone clicks "Sync"). */
     salesSyncMinutes: Number(str('GRAPH_SALES_SYNC_MINUTES', '0')) || 0,
     salesEnabled: !!(msTenant && msClientId && msClientSecret && str('GRAPH_SALES_MAILBOX')),
+    /** Registre Expéditions: mailbox the scanner sends the annotated L slips to (shipping@pubco.ca), same Entra app. */
+    shippingMailbox: str('GRAPH_SHIPPING_MAILBOX'),
+    shippingFolder: str('GRAPH_SHIPPING_FOLDER', 'inbox'),
+    /** Automatic check of the shipping mailbox, in minutes (0 = only when someone clicks "Lire la boîte"). */
+    shippingSyncMinutes: Number(str('GRAPH_SHIPPING_SYNC_MINUTES', '15')) || 0,
+    shippingEnabled: !!(msTenant && msClientId && msClientSecret && str('GRAPH_SHIPPING_MAILBOX')),
   },
 
   /**
@@ -150,6 +158,42 @@ export const config = {
     get enabled() {
       return !!(this.clientId && this.clientSecret);
     },
+  },
+
+  /** UPS Track API (Registre Expéditions): an app made on developer.ups.com with the Tracking product. */
+  ups: {
+    clientId: str('UPS_CLIENT_ID'),
+    clientSecret: str('UPS_CLIENT_SECRET'),
+    /** Pubco's UPS account (shipper) number, sent as x-merchant-id. */
+    accountNumber: str('UPS_ACCOUNT_NUMBER'),
+    /** test = UPS's test site (wwwcie.ups.com); production = the real one (onlinetools.ups.com). */
+    environment: str('UPS_ENVIRONMENT', 'production').toLowerCase() === 'test' ? ('test' as const) : ('production' as const),
+    /**
+     * Times of day (24 h, APP_TIMEZONE: Montreal by default) when packages not yet delivered are checked, for every
+     * connected carrier. "off" = only when someone clicks Refresh.
+     */
+    syncTimes: parseTimes(str('TRACKING_SYNC_TIMES', '01:00,13:00')),
+    timeZone: str('APP_TIMEZONE', 'America/Toronto'),
+    get enabled() {
+      return !!(this.clientId && this.clientSecret);
+    },
+  },
+
+  /** FedEx Track API (Registre Expéditions): a project on developer.fedex.com with the Track API. Also used for FedEx Freight. */
+  fedex: {
+    clientId: str('FEDEX_CLIENT_ID'),
+    clientSecret: str('FEDEX_CLIENT_SECRET'),
+    /** test = FedEx's sandbox (apis-sandbox.fedex.com); production = apis.fedex.com. */
+    environment: str('FEDEX_ENVIRONMENT', 'production').toLowerCase() === 'test' ? ('test' as const) : ('production' as const),
+    get enabled() {
+      return !!(this.clientId && this.clientSecret);
+    },
+  },
+
+  /** Canpar tracking web service (SOAP, no key needed). Off until CANPAR_TRACKING=true. */
+  canpar: {
+    enabled: /^(1|true|yes|oui)$/i.test(str('CANPAR_TRACKING', '')),
+    endpoint: str('CANPAR_ENDPOINT', 'https://canship.canpar.com/canshipws/services/CanparAddonsService'),
   },
 
   /**

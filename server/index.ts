@@ -25,6 +25,8 @@ import { initialise } from './seed.ts';
 import { warmOrders } from './bcCustomers.ts';
 import { serveCommands, serveManifest, serveSignatureImage, sigCors } from './signatures.ts';
 import { configurePunch, punchApp, startPunch } from './punch/app.ts';
+import { connectedCarriers, startTrackingTimer } from './tracking.ts';
+import { startShippingMailboxTimer } from './registreScan.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const dist = path.resolve(here, '../dist');
@@ -168,6 +170,8 @@ async function start() {
   await loadHubspotKey();
   startHubspotTimer();
   startPunch();
+  startTrackingTimer();
+  startShippingMailboxTimer();
 
   const server = app.listen(config.port, () => {
     console.log(`[imago] listening on :${config.port}`);
@@ -176,7 +180,8 @@ async function start() {
         ` · Mailbox: ${config.graph.enabled ? config.graph.mailbox : 'not configured'}` +
         ` · HubSpot: ${config.hubspot.enabled ? (config.hubspot.syncHours > 0 ? `sync every ${config.hubspot.syncHours} h` : 'button only') : 'not configured'}` +
         ` · AI extraction: ${config.ai.enabled ? config.ai.model : 'off'}` +
-        ` · E-mail: ${config.smtp.enabled ? config.smtp.host : 'not configured'}`,
+        ` · E-mail: ${config.smtp.enabled ? config.smtp.host : 'not configured'}` +
+        ` · Tracking: ${connectedCarriers().join(', ') || 'not configured'}`,
     );
   });
 

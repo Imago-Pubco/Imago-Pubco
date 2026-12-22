@@ -72,6 +72,8 @@ import { DEALS, registerOpportunityRoutes } from './opportunities.ts';
 import { ACCOUNTS, ACCOUNT_SERVER_FIELDS, numberTaken, refuseAccountWrite, registerAccountRoutes } from './accounts.ts';
 import { registerAiUsageRoutes, runAsUser } from './aiUsage.ts';
 import { registerAssistantRoutes } from './assistant.ts';
+import { registerTrackingRoutes } from './tracking.ts';
+import { registerScanRoutes } from './registreScan.ts';
 
 const uid = (prefix: string) => prefix + randomBytes(8).toString('hex');
 const now = () => new Date().toISOString();
@@ -140,6 +142,12 @@ const RULES: Record<string, Rule> = {
   'ship.addresses': { read: any('shipping.access'), write: any('shipping.addresses.manage', 'shipping.labels.create') },
   'ship.origins': { read: any('shipping.access'), write: any('shipping.settings') },
 
+  // Development -> Registre Expéditions.
+  'dev.shipRegister': { read: any('registre.access'), write: any('registre.edit') },
+  'dev.shipRegisterSettings': { read: any('registre.access'), write: any('registre.edit') },
+  // Development -> Non-conformité.
+  'dev.nonconformities': { read: any('nc.access'), write: any('nc.edit') },
+
   'o365.tenants': { read: any('o365.access'), write: any('o365.tenants.manage') },
   // E-mail signatures: templates, assignment rules and settings (images go through the signature routes).
   'o365.sigTemplates': { read: any('o365.access'), write: any('o365.signatures.manage') },
@@ -189,6 +197,8 @@ const SERVER_OWNED: Record<string, string[]> = {
   'est.clients': ACCOUNT_SERVER_FIELDS,
   'wo.orders': ['no', 'requestId', 'quoteId', 'estimateId', 'createdAt', 'accountId', 'accountLink', 'bcOrder'],
   'acc.pos': ['mailId', 'attIndex', 'fileId', 'direction', 'stage', 'match', 'bcOrderId', 'bcOrderNo', 'bcInvoiceId', 'bcInvoiceNo', 'approvedBy', 'approvedAt', 'overrideNote', 'automated', 'history', 'partyNo', 'createdAt'],
+  // Registre Expéditions: the carrier's answer is written by server/tracking.ts only.
+  'dev.shipRegister': ['tracking'],
   'acc.invoices': ['approvedBy', 'approvedAt', 'overrideNote', 'bcInvoiceNo', 'postedAt'],
   'pm.tasks': ['seriesId', 'followerIds', 'completedAt', 'completedBy', 'outcome', 'comments', 'attachments', 'history', 'auto', 'external', 'email'],
 };
@@ -501,6 +511,8 @@ export function apiRouter() {
   registerOpportunityRoutes(r, { wrap, me, forbid, audit });
   registerAiUsageRoutes(r, { wrap, me, forbid, audit });
   registerAssistantRoutes(r, { wrap, me, forbid, audit });
+  registerTrackingRoutes(r, { wrap, me, forbid });
+  registerScanRoutes(r, { wrap, me, forbid });
 
   // Automatic audit trail: every state-changing request by a signed-in user is logged
   // (successes as api.<METHOD>, refused attempts as api.denied). Bodies are never stored.

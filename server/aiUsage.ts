@@ -14,7 +14,7 @@ import type { AuthInfo } from './auth.ts';
 import * as db from './db.ts';
 import { HttpError } from './ms.ts';
 
-export type AiFeature = 'sales.request' | 'sales.image' | 'accounting.invoice' | 'assistant' | 'estimating.chat';
+export type AiFeature = 'sales.request' | 'sales.image' | 'accounting.invoice' | 'assistant' | 'estimating.chat' | 'registre.scan';
 
 const QUOTAS_KEY = 'ai.quotas';
 const COLLECTION = 'ai.usage';
