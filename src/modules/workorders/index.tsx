@@ -1,8 +1,8 @@
-import { Route, Routes } from 'react-router-dom';
-import { CalendarRange, ClipboardList, ClipboardCheck, FolderOpen, Kanban, ListChecks } from 'lucide-react';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { CalendarRange, ClipboardList, ClipboardCheck, FolderOpen, Gauge, Kanban } from 'lucide-react';
 import type { ModuleDef } from '../types';
 import { Board } from './pages/Board';
-import { WorkOrderList } from './pages/WorkOrderList';
+import { Overview } from './pages/Overview';
 import { ProductionFiles } from './pages/ProductionFiles';
 import { FollowUp } from './pages/FollowUp';
 import { DocketPage } from './pages/DocketPage';
@@ -11,6 +11,12 @@ import { Planning } from './pages/Planning';
 import { WorkOrderDetail } from './pages/WorkOrderDetail';
 import { MyTasks, WorkOrderKpis } from './widgets';
 import './workorders.css';
+
+/** The old list page now is the overview: its links (and the status filter they carry) keep working. */
+function ListRedirect() {
+  const { search } = useLocation();
+  return <Navigate to={`/workorders/apercu${search}`} replace />;
+}
 
 function WorkOrdersRoutes() {
   return (
@@ -21,7 +27,8 @@ function WorkOrdersRoutes() {
       <Route path="dossier/:id/docket" element={<DocketPage />} />
       <Route path="suivi" element={<FollowUp />} />
       <Route path="planning" element={<Planning />} />
-      <Route path="list" element={<WorkOrderList />} />
+      <Route path="apercu" element={<Overview />} />
+      <Route path="list" element={<ListRedirect />} />
       <Route path=":id" element={<WorkOrderDetail />} />
     </Routes>
   );
@@ -48,11 +55,11 @@ export const workOrdersModule: ModuleDef = {
     },
   ],
   nav: [
+    { path: 'apercu', label: { fr: 'Aperçu', en: 'Overview' }, icon: Gauge },
     { path: 'dossier', label: { fr: 'Dossier de production', en: 'Production file' }, icon: FolderOpen },
     { path: 'suivi', label: { fr: 'Liste de suivi', en: 'Follow-up list' }, icon: ClipboardCheck },
     { path: '', label: { fr: 'Tableau', en: 'Board' }, icon: Kanban },
     { path: 'planning', label: { fr: 'Planification', en: 'Planning' }, icon: CalendarRange },
-    { path: 'list', label: { fr: 'Liste', en: 'List' }, icon: ListChecks },
   ],
   component: WorkOrdersRoutes,
   widgets: [

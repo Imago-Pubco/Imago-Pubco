@@ -70,8 +70,8 @@ export function Board() {
         title={t('Projet', 'Project')}
         subtitle={canManage ? t('Glissez une carte d’une colonne à l’autre, ou utilisez « Déplacer vers ».', 'Drag a card to another column, or use “Move to”.') : undefined}
         actions={
-          <Link to="/workorders/list" className="btn">
-            <ListIcon size={16} /> {t('Vue liste', 'List view')}
+          <Link to="/workorders/apercu" className="btn">
+            <ListIcon size={16} /> {t('Aperçu', 'Overview')}
           </Link>
         }
       />

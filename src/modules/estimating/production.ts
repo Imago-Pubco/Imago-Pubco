@@ -8,7 +8,7 @@
  * removed (see itemPriceBreaks), so nothing is counted twice and the quote follows the shop's own rates.
  */
 import { uid } from '@/data/db';
-import { chosenQty, opQtyFromDef } from './extras';
+import { chosenQty, opQtyFromDef, opRatesFromDef } from './extras';
 import { priceBreaks } from './pricing';
 import { resolveSettings } from './defaults';
 import type { EstimateItem, EstimatingSettings, ItemComponent, ItemOperation, Material, OperationDef, OpKind, Press } from './types';
@@ -251,7 +251,7 @@ export function proposeProduction(
 export function toItemOperation(s: ProposedStep, amount = s.amount): ItemOperation | null {
   const d = s.def;
   if (!d) return null;
-  return { id: uid('io_'), defId: d.id, name: d.name, family: d.family, kind: d.kind, unit: d.unit, rate: d.rate, setup: d.setup, supplier: d.supplier, minCost: d.minCost, amount, notes: PROPOSED_NOTE, replaces: s.replaces, ...opQtyFromDef(d), units: s.units };
+  return { id: uid('io_'), defId: d.id, name: d.name, family: d.family, kind: d.kind, unit: d.unit, ...opRatesFromDef(d), setup: d.setup, supplier: d.supplier, minCost: d.minCost, amount, notes: PROPOSED_NOTE, replaces: s.replaces, ...opQtyFromDef(d), units: s.units };
 }
 
 /** Puts the chosen steps on the item: the press and the shop's own operations on the component, the subcontracting on the item. A previous proposal is replaced. */

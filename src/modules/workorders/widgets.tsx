@@ -16,9 +16,9 @@ export function WorkOrderKpis() {
   const inProgress = rows.filter((wo) => wo.status === 'in_progress');
   return (
     <KpiGrid>
-      <Kpi to="/workorders/list?status=open" label={t('Ordres ouverts', 'Open orders')} value={open.length} icon={<ClipboardList size={17} />} tone="accent" />
-      <Kpi to="/workorders/list?status=late" label={t('En retard', 'Overdue')} value={late.length} icon={<AlertTriangle size={17} />} tone={late.length ? 'err' : 'ok'} />
-      <Kpi to="/workorders/list?status=in_progress" label={t('En production', 'In progress')} value={inProgress.length} icon={<Hammer size={17} />} tone="warn" />
+      <Kpi to="/workorders/apercu?status=open" label={t('Ordres ouverts', 'Open orders')} value={open.length} icon={<ClipboardList size={17} />} tone="accent" />
+      <Kpi to="/workorders/apercu?status=late" label={t('En retard', 'Overdue')} value={late.length} icon={<AlertTriangle size={17} />} tone={late.length ? 'err' : 'ok'} />
+      <Kpi to="/workorders/apercu?status=in_progress" label={t('En production', 'In progress')} value={inProgress.length} icon={<Hammer size={17} />} tone="warn" />
     </KpiGrid>
   );
 }

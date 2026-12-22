@@ -5,11 +5,11 @@ import { useI18n } from '@/i18n';
 import { Modal, useToast } from '@/components/ui';
 import { fileUrl } from '@/modules/sales/stores';
 import { uploadEstimateFile } from '../ai';
-import { estPresses, materials } from '../stores';
+import { estOperations, estPresses, materials } from '../stores';
 import { bcVendors } from '@/modules/accounting/stores';
 import { ensureCatalogs } from '../items';
 import { calcUps, componentUps, stampUps, stampedComponents } from '../ups';
-import { compQty, opSell, sellOf, opUnits, opAutoQty, opCost, opHours, opLabour, opMaterial, opQtyFromDef, opTotalQty, packCost, packCount, packLabourCost, packMaterialCost, shipCost } from '../extras';
+import { compQty, opRatesFromDef, opSell, sellOf, opUnits, opAutoQty, opCost, opHours, opLabour, opMaterial, opQtyFromDef, opTotalQty, packCost, packCount, packLabourCost, packMaterialCost, shipCost } from '../extras';
 import { SHIP_METHODS } from '../catalogSeeds';
 import { PROOF_TYPES, fmtHours, parseHours, prepressTotals, proofKind, proofSell } from '../prepress';
 import { componentPrint } from '../componentPrint';
@@ -46,7 +46,7 @@ export const blankComponent = (name = ''): ItemComponent => ({
 });
 
 const toOperation = (d: OperationDef): ItemOperation => ({
-  id: uid('io_'), defId: d.id, name: d.name, family: d.family, kind: d.kind, unit: d.unit, rate: d.rate, setup: d.setup, supplier: d.supplier, minCost: d.minCost, amount: 1, ...opQtyFromDef(d),
+  id: uid('io_'), defId: d.id, name: d.name, family: d.family, kind: d.kind, unit: d.unit, ...opRatesFromDef(d), setup: d.setup, supplier: d.supplier, minCost: d.minCost, amount: 1, ...opQtyFromDef(d),
 });
 const toPackaging = (p: ProductDef): ItemPackaging => ({
   id: uid('ip_'), productId: p.id, code: p.code, category: p.category, description: p.description, unitCost: p.unitCost, perPackage: 1,
@@ -267,6 +267,7 @@ function OperationModal({ op, qty: qtyProp, quantities, qtyOf, component, onSave
   const { t, fmtMoney, fmtNum } = useI18n();
   const { rows: mats } = useCollection(materials);
   const { rows: vendors } = useCollection(bcVendors);
+  const { rows: catalogOps } = useCollection(estOperations);
   const [d0, setD] = useState<ItemOperation>(op);
   const d = useMemo<ItemOperation>(() => (component ? { ...d0, ups: componentUps(component) } : d0), [d0, component]);
   const ext = d.kind === 'external';
@@ -591,6 +592,19 @@ function OperationModal({ op, qty: qtyProp, quantities, qtyOf, component, onSave
           </div>
         </details>
       </div>
+      {(() => {
+        // An operation added before the catalog's cost rate was used: its "Coûtant" is the selling rate. One click puts the catalog's rates.
+        const def = d.defId ? catalogOps.find((x) => x.id === d.defId) : undefined;
+        if (!def || ext) return null;
+        const r = opRatesFromDef(def);
+        if (r.marginPct === undefined || d.rate !== def.rate) return null;
+        return (
+          <p className="opx-ratefix" role="status">
+            {t(`Le catalogue donne un coûtant de ${fmtMoney(r.rate)} /h et un vendant de ${fmtMoney(def.rate)} /h. Cette opération compte ${fmtMoney(d.rate)} /h comme coûtant.`, `The catalog gives a cost of ${fmtMoney(r.rate)} /h and a selling rate of ${fmtMoney(def.rate)} /h. This operation counts ${fmtMoney(d.rate)} /h as its cost.`)}
+            <button type="button" className="btn btn-sm" onClick={() => set({ rate: r.rate, marginPct: r.marginPct })}>{t('Appliquer les taux du catalogue', 'Apply the catalog rates')}</button>
+          </p>
+        );
+      })()}
       <p className="faint small" style={{ margin: '8px 0 0' }}>{t('Ces valeurs ne s’appliquent qu’à cet item : le catalogue des opérations n’est pas modifié.', 'These values apply to this item only: the operations catalog is not changed.')}</p>
     </Modal>
   );

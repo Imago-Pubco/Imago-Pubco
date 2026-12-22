@@ -986,7 +986,7 @@ export const HELP_A: HelpTopic[] = [
       bi('Avec « Gérer les ordres », glissez une carte vers une autre colonne, ou utilisez « Déplacer vers » sur la carte.', 'With “Manage orders”, drag a card to another column, or use “Move to” on the card.'),
       bi('Cliquez le nom du client sur une carte pour ouvrir l’ordre.', 'Click the customer name on a card to open the order.'),
       bi('Chaque carte affiche le numéro, la quantité, le total, l’avancement des tâches et le responsable.', 'Each card shows the number, quantity, total, task progress and manager.'),
-      bi('« Vue liste » affiche les mêmes ordres dans un tableau.', '“List view” shows the same orders in a table.'),
+      bi('« Aperçu » montre les retards, les livraisons, la charge de l’atelier et tous les dossiers dans un tableau.', '“Overview” shows the delays, deliveries, shop load and every file in a table.'),
     ],
     howTo: [
       {
@@ -999,17 +999,20 @@ export const HELP_A: HelpTopic[] = [
   {
     id: 'workorders.list',
     module: 'workorders',
-    path: '/workorders/list',
+    path: '/workorders/apercu',
     permission: 'workorders.access',
-    title: bi('Ordres de travail : liste', 'Work orders: list'),
+    title: bi('Projet : aperçu de la production', 'Project: production overview'),
     summary: bi(
-      'Liste des ordres de travail en tableau, filtrable par statut (Toutes, Ouvertes, En retard ou un statut précis) et recherchable.',
-      'List of work orders in a table, filterable by status (Toutes, Ouvertes, En retard or one specific status) and searchable.',
+      'Tableau de bord du directeur de production : dossiers en retard et à livrer, heures restantes, charge par opération, alertes d’atelier (perte et temps dépassés), achats manquants, puis tous les dossiers dans un tableau filtrable.',
+      'Production director’s dashboard: late and upcoming files, hours left, load by operation, shop-floor alerts (waste and time over plan), missing purchases, then every file in a filterable table.',
     ),
     tips: [
-      bi('Les colonnes indiquent le client et le projet, la quantité, l’échéance, les tâches, le responsable, le statut et le total.', 'The columns show customer and project, quantity, due date, tasks, manager, status and total.'),
+      bi('Les cartes du haut sont cliquables : « En retard » ouvre le tableau filtré sur les dossiers en retard.', 'The cards at the top are clickable: “Late” opens the table filtered on late files.'),
+      bi('Les chiffres rouges viennent des fiches d’opération : perte réalisée ou temps réalisé au-dessus du prévu.', 'Red figures come from the operation job cards: actual waste or time above plan.'),
+      bi('Le tableau montre l’étape en cours, la progression, les heures restantes, l’état des achats et les alertes de chaque dossier.', 'The table shows each file’s current step, progress, hours left, purchasing state and alerts.'),
+      bi('Le menu « Chargé de projet » en haut limite tout l’aperçu à une personne.', 'The “Project manager” menu at the top limits the whole overview to one person.'),
       bi('La recherche « No, client, projet… » filtre les lignes.', 'The “No., customer, project…” search filters the rows.'),
-      bi('Cliquez une ligne pour ouvrir l’ordre.', 'Click a row to open the order.'),
+      bi('Cliquez une ligne pour ouvrir le dossier de production.', 'Click a row to open the production file.'),
     ],
     howTo: [
       {
@@ -1017,7 +1020,7 @@ export const HELP_A: HelpTopic[] = [
         a: bi('Cliquez l’onglet « En retard » au-dessus du tableau.', 'Click the “Late” tab above the table.'),
       },
     ],
-    keywords: ['liste', 'ordres de travail', 'filtre', 'en retard', 'recherche', 'list', 'work orders', 'filter', 'late', 'search'],
+    keywords: ['aperçu', 'apercu', 'directeur de production', 'tableau de bord', 'liste', 'ordres de travail', 'filtre', 'en retard', 'recherche', 'overview', 'dashboard', 'list', 'work orders', 'filter', 'late', 'search'],
   },
   {
     id: 'workorders.detail',

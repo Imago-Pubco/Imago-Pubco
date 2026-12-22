@@ -265,7 +265,7 @@ export function fileItem(item: EstimateItem, ctx: FileContext): FileItem {
     ? [{ ...emptyMaterial(), key: `${item.id}:mat`, material: mat.name, code: mat.code, supplier: mat.supplier ?? '', qty: sheets ? plain(sheets) : '', total: sheets ? plain(sheets) : '', budget: plain(r2(matLine)) }]
     : [];
   const prodRows: DocketProdRow[] = ops
-    .filter((o) => o.cost !== undefined)
+    .filter((o) => o.cost !== undefined || o.hours !== undefined)
     .map((o) => {
       const src = [...(item.operations ?? []), ...comps.flatMap((c) => c.operations)].find((x) => x.id === o.key);
       return {
@@ -275,7 +275,7 @@ export function fileItem(item: EstimateItem, ctx: FileContext): FileItem {
         crew: src?.crew ? String(src.crew) : '',
         rate: src && src.rate ? `${plain(src.rate)} $${src.unit === 'hour' ? '/h' : src.unit === 'unit' ? '/pièce' : src.unit === 'thousand' ? '/1 000' : ''}` : '',
         hoursAllocated: o.hours !== undefined ? plain(o.hours) : '',
-        budget: plain(o.cost ?? 0),
+        budget: o.cost !== undefined ? plain(o.cost) : '',
       };
     });
   // Packaging labour and material belong to the production budget too (the materials table holds only the board).
@@ -383,7 +383,19 @@ export function syncDocket(prev: Docket, wo: WorkOrder, f: EstimateFile): Docket
   const qty = items.reduce((s, i) => s + i.qty, 0) || wo.quantity;
   const named = items.length > 1 ? items.map((i) => i.name).join(' + ') : '';
   const materials = items.flatMap((i) => i.materialRows);
-  const production = items.flatMap((i) => i.prodRows);
+  const opWork = wo.fileState?.opWork ?? {};
+  const opOrder = wo.fileState?.opOrder ?? [];
+  const at = new Map(opOrder.map((k, i) => [k, i]));
+  const production = items
+    .flatMap((i) => i.prodRows)
+    .map((r) => {
+      const w = r.key ? opWork[r.key] : undefined;
+      if (!w) return r;
+      return { ...r, ...(w.crew !== undefined ? { crew: String(w.crew) } : {}), ...(w.spentH ? { hoursReal: plain(r2(w.spentH)) } : {}), ...(w.rejects !== undefined ? { wasteReal: String(w.rejects) } : {}) };
+    })
+    .map((r, i) => ({ r, i }))
+    .sort((a, b) => (at.get(a.r.key ?? '') ?? opOrder.length + a.i) - (at.get(b.r.key ?? '') ?? opOrder.length + b.i))
+    .map((x) => x.r);
   const keep = <T extends { key?: string }>(old: T[], now: T[], isBlank: (r: T) => boolean): T[] => {
     const merged = now.map((n) => {
       const o = old.find((r) => r.key === n.key);
@@ -441,6 +453,6 @@ export function syncDocket(prev: Docket, wo: WorkOrder, f: EstimateFile): Docket
   if (materials.length) locked.push('materials');
   if (production.length) locked.push('production');
   void named;
-  next.link = { estimateId: f.estimate.id, no: f.estimate.no, locked, sig: JSON.stringify([next.title, next.client, next.qty, next.spec, next.processes, next.materials.map((r) => [r.key, r.budget, r.total]), next.production.map((r) => [r.key, r.budget, r.hoursAllocated]), next.packaging, next.address, next.transportCost, next.delivery, next.clientBudget, next.carrier, next.totalHours]) };
+  next.link = { estimateId: f.estimate.id, no: f.estimate.no, locked, sig: JSON.stringify([next.title, next.client, next.qty, next.spec, next.processes, next.materials.map((r) => [r.key, r.budget, r.total]), next.production.map((r) => [r.key, r.budget, r.hoursAllocated, r.crew, r.hoursReal, r.wasteReal]), next.packaging, next.address, next.transportCost, next.delivery, next.clientBudget, next.carrier, next.totalHours]) };
   return next;
 }

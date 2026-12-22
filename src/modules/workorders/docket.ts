@@ -36,6 +36,8 @@ export interface DocketProdRow {
   hoursAllocated: string;
   budget: string;
   hoursReal: string;
+  /** Waste really made (the job card's rejected quantity). */
+  wasteReal?: string;
   costReal: string;
 }
 
@@ -139,6 +141,16 @@ export function newDocket(wo: WorkOrder): Docket {
 export function num(s: string | undefined): number {
   const v = parseFloat(String(s ?? '').replace(/[^\d,.\-]/g, '').replace(',', '.'));
   return Number.isFinite(v) ? v : 0;
+}
+
+/** Hours typed as "1,5", "1.5", "1:30" or "1h30" → hours; empty or unreadable → none. */
+export function hoursFromText(s: string): number | undefined {
+  const v = s.trim().replace(',', '.');
+  if (!v) return undefined;
+  const m = v.match(/^(\d+)\s*[:hH]\s*(\d{1,2})?$/);
+  if (m) return Number(m[1]) + Number(m[2] ?? 0) / 60;
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0 ? n : undefined;
 }
 
 export function sumBy<T>(rows: T[], pick: (r: T) => string): number {

@@ -9,7 +9,8 @@ import { Empty } from '@/components/ui';
 import { workOrders, changeWorkOrder } from '../stores';
 import { syncDocket, type EstimateFile } from '../fromEstimate';
 import { useEstimateFile } from '../useEstimateFile';
-import type { WorkOrder } from '../types';
+import { applyOpWork } from '../OperationsTable';
+import type { OpWork, WorkOrder } from '../types';
 import {
   BILLING,
   BLANKET,
@@ -20,12 +21,15 @@ import {
   emptyMaterial,
   emptyProd,
   emptyWarn,
+  hoursFromText,
   money,
   newDocket,
+  num,
   plain,
   sumText,
   type Docket,
   type DocketCheck,
+  type DocketProdRow,
 } from '../docket';
 
 /** A text cell that grows with what is typed, so long entries are never cut off (on screen or on paper). */
@@ -124,6 +128,8 @@ function Docket2({ wo, canEdit, me, file }: { wo: WorkOrder; canEdit: boolean; m
   const ro = !canEdit;
   const [state, setState] = useState<'saved' | 'pending' | 'error'>('saved');
   const dirty = useRef(false);
+  /** What was typed in Équipe, H. réelles and Perte réal. of an operation's row: it is also saved on the operation itself, so every screen shows it. */
+  const opEdits = useRef(new Map<string, Partial<Pick<DocketProdRow, 'crew' | 'hoursReal' | 'wasteReal'>>>());
   const latest = useRef({ d: stored, wo, me });
   latest.current = { d: stored, wo, me };
   // What comes from the estimate is read from it each time: the docket shows (and, when it can be edited, stores) the current values.
@@ -143,10 +149,25 @@ function Docket2({ wo, canEdit, me, file }: { wo: WorkOrder; canEdit: boolean; m
     if (!dirty.current) return;
     dirty.current = false;
     const { d: draft, wo: row, me: by } = latest.current;
+    const edits = new Map(opEdits.current);
+    opEdits.current.clear();
+    let fileState: WorkOrder['fileState'] | undefined;
+    if (edits.size) {
+      let st = row.fileState ?? { printed: [], done: [], ordered: [] };
+      for (const [key, e] of edits) {
+        const p: Partial<OpWork> = {};
+        if (e.crew !== undefined) p.crew = e.crew.trim() ? num(e.crew) : undefined;
+        if (e.hoursReal !== undefined) p.spentH = hoursFromText(e.hoursReal);
+        if (e.wasteReal !== undefined) p.rejects = e.wasteReal.trim() ? num(e.wasteReal) : undefined;
+        st = applyOpWork(st, key, p);
+      }
+      fileState = st;
+    }
     try {
-      await changeWorkOrder(row, { docket: draft }, by || 'system');
+      await changeWorkOrder(row, fileState ? { docket: draft, fileState } : { docket: draft }, by || 'system');
       setState(dirty.current ? 'pending' : 'saved');
     } catch {
+      for (const [k, e] of edits) opEdits.current.set(k, { ...e, ...opEdits.current.get(k) });
       dirty.current = true;
       setState('error');
     }
@@ -171,11 +192,19 @@ function Docket2({ wo, canEdit, me, file }: { wo: WorkOrder; canEdit: boolean; m
       setD(next);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [file, canEdit, stored.link?.sig, wo.project]);
+  }, [file, canEdit, stored.link?.sig, wo.project, wo.fileState]);
 
   const totals = docketTotals(d);
   const rowSet = <K extends 'materials' | 'production' | 'warnings'>(key: K, i: number, patch: Partial<Docket[K][number]>) =>
     update((p) => ({ ...p, [key]: (p[key] as unknown[]).map((r, k) => (k === i ? { ...(r as object), ...patch } : r)) }) as Docket);
+  const prodSet = (i: number, patch: Partial<DocketProdRow>) => {
+    rowSet('production', i, patch);
+    const key = d.production[i]?.key;
+    if (key && ('crew' in patch || 'hoursReal' in patch || 'wasteReal' in patch)) {
+      const { crew, hoursReal, wasteReal } = patch;
+      opEdits.current.set(key, { ...opEdits.current.get(key), ...(crew !== undefined ? { crew } : {}), ...(hoursReal !== undefined ? { hoursReal } : {}), ...(wasteReal !== undefined ? { wasteReal } : {}) });
+    }
+  };
   const addRow = (key: 'materials' | 'production' | 'warnings') => {
     const blank = key === 'materials' ? emptyMaterial() : key === 'production' ? emptyProd() : emptyWarn();
     update((p) => ({ ...p, [key]: [...(p[key] as unknown[]), blank] }) as Docket);
@@ -396,6 +425,7 @@ function Docket2({ wo, canEdit, me, file }: { wo: WorkOrder; canEdit: boolean; m
                   <th className="n">H. allouées</th>
                   <th className="n">Budget ($)</th>
                   <th className="n">H. réelles</th>
+                  <th className="n">Perte réal.</th>
                   <th className="n">Coût réel ($)</th>
                 </tr>
               </thead>
@@ -403,11 +433,12 @@ function Docket2({ wo, canEdit, me, file }: { wo: WorkOrder; canEdit: boolean; m
                 {d.production.map((r, i) => (
                   <tr key={i}>
                     <td className="dk-w-wide"><Cell value={r.operation} onChange={(v) => rowSet('production', i, { operation: v })} readOnly={lkRow(r.key, r.operation)} /></td>
-                    <td><Cell value={r.crew} onChange={(v) => rowSet('production', i, { crew: v })} readOnly={lkRow(r.key, r.crew)} /></td>
+                    <td><Cell value={r.crew} onChange={(v) => prodSet(i, { crew: v })} readOnly={ro} /></td>
                     <td><Cell value={r.rate} onChange={(v) => rowSet('production', i, { rate: v })} readOnly={lkRow(r.key, r.rate)} /></td>
                     <td className="n"><Cell align="right" value={r.hoursAllocated} onChange={(v) => rowSet('production', i, { hoursAllocated: v })} readOnly={lkRow(r.key, r.hoursAllocated)} /></td>
                     <td className="n"><Cell align="right" value={r.budget} onChange={(v) => rowSet('production', i, { budget: v })} readOnly={lkRow(r.key, r.budget)} /></td>
-                    <td className="n"><Cell align="right" value={r.hoursReal} onChange={(v) => rowSet('production', i, { hoursReal: v })} readOnly={ro} /></td>
+                    <td className="n"><Cell align="right" value={r.hoursReal} onChange={(v) => prodSet(i, { hoursReal: v })} readOnly={ro} /></td>
+                    <td className="n"><Cell align="right" value={r.wasteReal ?? ''} onChange={(v) => prodSet(i, { wasteReal: v })} readOnly={ro} /></td>
                     <td className="n"><Cell align="right" value={r.costReal} onChange={(v) => rowSet('production', i, { costReal: v })} readOnly={ro} /></td>
                   </tr>
                 ))}
@@ -415,6 +446,7 @@ function Docket2({ wo, canEdit, me, file }: { wo: WorkOrder; canEdit: boolean; m
                   <td colSpan={3}>Total</td>
                   <td className="n"><Cell align="right" value={d.totalHours} onChange={(v) => set('totalHours', v)} readOnly={lk('totalHours')} placeholder="h" /></td>
                   <td className="n">{sumText(d.production, (r) => r.budget)}</td>
+                  <td className="n" />
                   <td className="n" />
                   <td className="n">{sumText(d.production, (r) => r.costReal)}</td>
                 </tr>

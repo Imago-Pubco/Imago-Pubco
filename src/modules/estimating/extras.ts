@@ -61,6 +61,18 @@ export function opHours(op: ItemOperation, qty: number): number | null {
   return fin((op.makeReadyMin ?? 0) / 60 + opTotalQty(op, qty) / (op.speed * eff));
 }
 
+/**
+ * The hourly rates an item operation takes from its catalog operation. In the catalog `rate` is the selling rate and `costRate`
+ * the shop's cost; the item's "Coûtant" is the cost, and the margin on it gives back the selling rate (cost 45, sell 90 → margin 50 %).
+ * Without a cost rate (or not by the hour) the catalog rate is the cost, as before.
+ */
+export function opRatesFromDef(d: OperationDef): { rate: number; marginPct?: number } {
+  if (d.unit === 'hour' && d.costRate && d.costRate > 0 && d.rate > d.costRate) {
+    return { rate: d.costRate, marginPct: Math.round(((d.rate - d.costRate) / d.rate) * 1000) / 10 };
+  }
+  return { rate: d.rate };
+}
+
 /** The quantity fields an item operation copies from its catalog operation. */
 export function opQtyFromDef(d: OperationDef): Partial<ItemOperation> {
   const [h, m, s] = (d.makeReady ?? '').split(':').map((x) => +x || 0);

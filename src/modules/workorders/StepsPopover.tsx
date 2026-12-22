@@ -6,7 +6,8 @@ import { ChevronRight, ExternalLink, GripVertical, HandCoins, X } from 'lucide-r
 import { useAuth } from '@/auth/AuthContext';
 import { useI18n } from '@/i18n';
 import { changeWorkOrder } from './stores';
-import { hhmm, progressOf, stepsOf, type OpDetail } from './fromEstimate';
+import { hhmm, itemOfOrder, progressOf, stepsOf, type OpDetail } from './fromEstimate';
+import { applyOpWork, OperationsTable } from './OperationsTable';
 import { useEstimateFile } from './useEstimateFile';
 import type { FileStep } from './fromEstimate';
 import { isOverdue, type WorkOrder } from './types';
@@ -68,7 +69,7 @@ export function StepsPopover({ wo, anchor, fileNo, onClose }: { wo: WorkOrder; a
   const [pos, setPos] = useState<{ left: number; top?: number; bottom?: number; maxHeight: number } | null>(null);
   const [drag, setDrag] = useState<{ from: number; over: number } | null>(null);
   const [open, setOpen] = useState<string | null>(null);
-  const WIDTH = 560;
+  const WIDTH = 980;
 
   // Under the pencil, or above it when the window has more room there; follows the page while it scrolls.
   useEffect(() => {
@@ -92,7 +93,8 @@ export function StepsPopover({ wo, anchor, fileNo, onClose }: { wo: WorkOrder; a
   useEffect(() => {
     const away = (e: MouseEvent) => {
       const n = e.target as Node;
-      if (ref.current?.contains(n) || anchor.contains(n)) return;
+      // The job card of an operation opens over the page (outside this window): a click in it is not a click away.
+      if (ref.current?.contains(n) || anchor.contains(n) || (n as Element).closest?.('.oc-backdrop')) return;
       onClose();
     };
     const key = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
@@ -106,6 +108,7 @@ export function StepsPopover({ wo, anchor, fileNo, onClose }: { wo: WorkOrder; a
 
   const state = wo.fileState ?? { printed: [], done: [], ordered: [] };
   const { steps, fromEstimate } = stepsOf(wo, file);
+  const fileItem = file ? itemOfOrder(file, wo) : undefined;
   const prog = progressOf(steps);
   const total = prog.totalH;
   const left = Math.max(0, prog.totalH - prog.doneH);
@@ -143,55 +146,73 @@ export function StepsPopover({ wo, anchor, fileNo, onClose }: { wo: WorkOrder; a
         <p className="muted sp-empty">{t('Aucune étape dans ce dossier.', 'No step in this file.')}</p>
       ) : (
         <>
-          <div className="sp-table">
-            <div className="sp-row sp-th">
-              <span>{t('Description', 'Description')}</span>
-              <span className="n">{t('Temps prévu', 'Planned time')}</span>
-              <span className="c">{t('Complété', 'Done')}</span>
-              <span />
+          {fromEstimate && fileItem ? (
+            <OperationsTable
+              ops={fileItem.ops}
+              state={{ ...state, opOrder: state.opOrder }}
+              fileNo={fileNo}
+              client={file?.soldTo?.name ?? wo.customer ?? ''}
+              project={fileItem.name}
+              canWork={canWork}
+              flip={(list, key) => {
+                if (!canWork) return;
+                const cur = state[list];
+                void changeWorkOrder(wo, { fileState: { ...state, [list]: cur.includes(key) ? cur.filter((k) => k !== key) : [...cur, key] } }, me);
+              }}
+              onOrder={(opOrder) => void changeWorkOrder(wo, { fileState: { ...state, opOrder } }, me)}
+              onWork={(key, patch, done) => void changeWorkOrder(wo, { fileState: applyOpWork(state, key, patch, done) }, me)}
+            />
+          ) : (
+            <div className="sp-table">
+              <div className="sp-row sp-th">
+                <span>{t('Description', 'Description')}</span>
+                <span className="n">{t('Temps prévu', 'Planned time')}</span>
+                <span className="c">{t('Complété', 'Done')}</span>
+                <span />
+              </div>
+              <div className="sp-body">
+                {steps.map((s, i) => (
+                  <Fragment key={s.key}>
+                  <div className={`sp-row ${s.done ? 'is-done' : ''} ${drag && drag.over === i && drag.from !== i ? 'is-over' : ''}`} onDragOver={(e) => { if (drag) { e.preventDefault(); if (drag.over !== i) setDrag({ ...drag, over: i }); } }} onDrop={(e) => { e.preventDefault(); if (drag) move(drag.from, i); setDrag(null); }}>
+                    <button type="button" className={`sp-label sp-open-btn ${open === s.key ? 'on' : ''}`} aria-expanded={open === s.key} title={t('Voir le détail de l’opération', 'Show the operation detail')} onClick={() => setOpen(open === s.key ? null : s.key)}>
+                      <ChevronRight size={14} aria-hidden="true" />
+                      <span>{s.label}</span>
+                      {s.external && <HandCoins size={14} className="sp-extico" aria-label={t('Sous-traitance', 'Subcontract')} />}
+                    </button>
+                    <span className="n">{s.hours !== undefined ? hhmm(s.hours) : ''}</span>
+                    <span className="c">
+                      <input type="checkbox" className="fl-box" checked={s.done} disabled={!canWork} onChange={() => toggle(s)} aria-label={`${t('Complété', 'Done')} — ${s.label}`} />
+                    </span>
+                    <span className="c">
+                      {canWork && (
+                        <button
+                          type="button"
+                          className="sp-grip"
+                          draggable
+                          onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', s.key); setDrag({ from: i, over: i }); }}
+                          onDragEnd={() => setDrag(null)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+                              e.preventDefault();
+                              move(i, i + (e.key === 'ArrowUp' ? -1 : 1));
+                              const btn = e.currentTarget;
+                              setTimeout(() => btn.focus(), 0);
+                            }
+                          }}
+                          aria-label={t(`Déplacer « ${s.label} » (flèches haut et bas)`, `Move "${s.label}" (up and down arrows)`)}
+                          title={t('Glisser pour changer l’ordre', 'Drag to change the order')}
+                        >
+                          <GripVertical size={16} />
+                        </button>
+                      )}
+                    </span>
+                  </div>
+                  {open === s.key && <StepDetail step={s} />}
+                  </Fragment>
+                ))}
+              </div>
             </div>
-            <div className="sp-body">
-              {steps.map((s, i) => (
-                <Fragment key={s.key}>
-                <div className={`sp-row ${s.done ? 'is-done' : ''} ${drag && drag.over === i && drag.from !== i ? 'is-over' : ''}`} onDragOver={(e) => { if (drag) { e.preventDefault(); if (drag.over !== i) setDrag({ ...drag, over: i }); } }} onDrop={(e) => { e.preventDefault(); if (drag) move(drag.from, i); setDrag(null); }}>
-                  <button type="button" className={`sp-label sp-open-btn ${open === s.key ? 'on' : ''}`} aria-expanded={open === s.key} title={t('Voir le détail de l’opération', 'Show the operation detail')} onClick={() => setOpen(open === s.key ? null : s.key)}>
-                    <ChevronRight size={14} aria-hidden="true" />
-                    <span>{s.label}</span>
-                    {s.external && <HandCoins size={14} className="sp-extico" aria-label={t('Sous-traitance', 'Subcontract')} />}
-                  </button>
-                  <span className="n">{s.hours !== undefined ? hhmm(s.hours) : ''}</span>
-                  <span className="c">
-                    <input type="checkbox" className="fl-box" checked={s.done} disabled={!canWork} onChange={() => toggle(s)} aria-label={`${t('Complété', 'Done')} — ${s.label}`} />
-                  </span>
-                  <span className="c">
-                    {canWork && (
-                      <button
-                        type="button"
-                        className="sp-grip"
-                        draggable
-                        onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', s.key); setDrag({ from: i, over: i }); }}
-                        onDragEnd={() => setDrag(null)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
-                            e.preventDefault();
-                            move(i, i + (e.key === 'ArrowUp' ? -1 : 1));
-                            const btn = e.currentTarget;
-                            setTimeout(() => btn.focus(), 0);
-                          }
-                        }}
-                        aria-label={t(`Déplacer « ${s.label} » (flèches haut et bas)`, `Move "${s.label}" (up and down arrows)`)}
-                        title={t('Glisser pour changer l’ordre', 'Drag to change the order')}
-                      >
-                        <GripVertical size={16} />
-                      </button>
-                    )}
-                  </span>
-                </div>
-                {open === s.key && <StepDetail step={s} />}
-                </Fragment>
-              ))}
-            </div>
-          </div>
+          )}
           <div className="sp-totals">
             {total > 0 ? (
               <>

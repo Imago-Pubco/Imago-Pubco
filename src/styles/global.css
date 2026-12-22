@@ -929,3 +929,5 @@ a.pd-link:hover { border-color: var(--border-strong); box-shadow: 0 2px 10px rgb
 .bci-table th { white-space: normal; vertical-align: bottom; min-width: 84px; max-width: 132px; line-height: 1.25; }
 .bci-table td:nth-child(3), .bci-table th:nth-child(3) { min-width: 340px; white-space: normal; }
 .bci-table th:first-child, .bci-table td:first-child { position: sticky; left: 0; z-index: 1; background: var(--surface, #fff); }
+
+.opx-ratefix { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 10px 0 0; padding: 8px 12px; border-radius: 8px; background: color-mix(in srgb, #b26a00 10%, transparent); color: var(--text); font-size: 13px; }
