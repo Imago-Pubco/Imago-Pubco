@@ -1,10 +1,14 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { AlertTriangle, ArrowLeft } from 'lucide-react';
 import { useAuth } from '@/auth/AuthContext';
 import { useI18n } from '@/i18n';
 import { Page } from '@/components/Page';
 import { Empty, PageHeader } from '@/components/ui';
+import { estClients } from '@/modules/estimating/stores';
+import type { Account } from '../accounts';
+import { accountByNumber } from '../accountStore';
+import { AccountPanels } from '../components/AccountPanels';
 import { CustomerDashboard } from '../components/CustomerDashboard';
 import { CustomerEditButton } from '../components/CustomerEditor';
 import { CustomerContacts } from '../components/CustomerContacts';
@@ -94,15 +98,29 @@ export function CustomerCard() {
   const [reload, setReload] = useState(0);
   const { card, err } = useCustomerCard(no, reload);
 
+  // The customer's permanent account (created the first time its page opens), which holds everything Imago knows.
+  // When BC does not answer, an account already saved still opens its records.
+  const [account, setAccount] = useState<Account>();
+  useEffect(() => {
+    let live = true;
+    setAccount(undefined);
+    accountByNumber(no)
+      .catch(async () => (await estClients.list()).find((a) => !a.archived && a.dynamicsNo === no))
+      .then((a) => live && setAccount(a), () => undefined);
+    return () => { live = false; };
+  }, [no]);
+  const records = account && <AccountPanels accountId={account.id} />;
+  const title = account ? `${no} — ${account.name}` : no;
+
   const back = (
     <Link to="/sales/customers" className="btn btn-ghost btn-sm">
       <ArrowLeft size={14} /> {t('Clients', 'Customers')}
     </Link>
   );
 
-  if (err) return <Page><PageHeader eyebrow={t('Clients', 'Customers')} title={no} actions={back} /><div className="card card-pad" role="alert">{err}</div></Page>;
-  if (card === undefined) return <Page><PageHeader eyebrow={t('Clients', 'Customers')} title={no} actions={back} /><p className="muted">{t('Chargement…', 'Loading…')}</p></Page>;
-  if (card === null) return <Page><PageHeader eyebrow={t('Clients', 'Customers')} title={no} actions={back} /><Empty icon={<AlertTriangle size={28} />} title={t('Client introuvable', 'Customer not found')} /></Page>;
+  if (err) return <Page wide><PageHeader eyebrow={t('Clients', 'Customers')} title={title} actions={back} /><div className="card card-pad cu-block" role="alert">{t('Business Central ne répond pas :', 'Business Central does not answer:')} {err}</div>{records}</Page>;
+  if (card === undefined) return <Page><PageHeader eyebrow={t('Clients', 'Customers')} title={title} actions={back} /><p className="muted">{t('Chargement…', 'Loading…')}</p></Page>;
+  if (card === null) return <Page wide><PageHeader eyebrow={t('Clients', 'Customers')} title={title} actions={back} /><Empty icon={<AlertTriangle size={28} />} title={t('Client introuvable dans Business Central', 'Customer not found in Business Central')} />{records}</Page>;
 
   const std = card.standard.data ?? {};
   const name = String(std.displayName ?? no);
@@ -148,6 +166,8 @@ export function CustomerCard() {
         balance={typeof std.balanceDue === 'number' ? std.balanceDue : typeof card.financial.data?.balance === 'number' ? card.financial.data.balance : null}
       />
 
+      {records}
+
       <div className="cu-grid">
         {card.standard.state === 'ok' && <Block title={t('Général', 'General')}><KeyValues data={std} skip={['balanceDue', 'creditLimit', 'currencyId', 'paymentTermsId', 'paymentMethodId', 'shipmentMethodId', 'taxAreaId']} /></Block>}
         <Block title={t('Conditions', 'Terms')}>
@@ -162,7 +182,7 @@ export function CustomerCard() {
         </Block>
       </div>
 
-      <CustomerContacts no={no} customerName={name} std={std} bcContacts={contacts} bcReadable={card.contacts.state === 'ok' || card.contactsOData.state === 'ok'} />
+      <CustomerContacts no={no} accountId={account?.id} customerName={name} std={std} bcContacts={contacts} bcReadable={card.contacts.state === 'ok' || card.contactsOData.state === 'ok'} />
 
       <Block title={`${t('Adresses de livraison', 'Ship-to addresses')}${card.shipTo.data ? ` (${card.shipTo.data.length})` : ''}`}>
         {card.shipTo.state === 'ok' ? <RecTable rows={card.shipTo.data ?? []} /> : <p className="small muted" style={{ margin: 0 }}>{t('Non accessible : voir « Sections non accessibles » ci-dessous.', 'Not accessible: see “Sections not accessible” below.')}</p>}

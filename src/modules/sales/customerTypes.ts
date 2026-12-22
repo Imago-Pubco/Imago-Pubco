@@ -142,7 +142,10 @@ export interface DocDetail {
 /** A contact kept in Imago for a BC customer (imported from HubSpot, a file or typed in). */
 export interface CustomerContact {
   id: string;
-  customerNo: string;
+  /** Business Central customer number; absent for a prospect. */
+  customerNo?: string;
+  /** The account (est.clients id): set on every contact added since accounts exist, and the only link for a prospect. */
+  accountId?: string;
   name: string;
   email: string;
   phone: string;
@@ -179,4 +182,4 @@ export interface ContactPhone { kind: PhoneKind; number: string }
 export interface ContactAddress { line1: string; line2: string; city: string; province: string; postalCode: string; country: string }
 
 /** A contact proposed for import, before it is kept. */
-export type ContactCandidate = Omit<CustomerContact, 'id' | 'customerNo' | 'importedAt' | 'importedBy'>;
+export type ContactCandidate = Omit<CustomerContact, 'id' | 'customerNo' | 'accountId' | 'importedAt' | 'importedBy'>;

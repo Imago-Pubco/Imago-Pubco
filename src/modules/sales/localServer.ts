@@ -183,6 +183,7 @@ interface IngestInput {
   formAnswers?: Record<string, string>;
   ownerId: string;
   createdBy: string;
+  accountId?: string;
 }
 
 /** Creates a sales request and its estimate draft. No AI reading here: analysis stays 'none'. */
@@ -221,6 +222,7 @@ async function ingest(input: IngestInput): Promise<SalesRequest> {
       createdAt: at,
       updatedAt: at,
       createdBy: input.createdBy || 'system',
+      ...(input.accountId ? { accountId: input.accountId } : {}),
     };
     await requests.insert(request);
 
@@ -378,6 +380,7 @@ export async function localCreateRequest(body: CreateRequestBody, userId: string
     fileIds: await existingFileIds(body.fileIds),
     ownerId: userId,
     createdBy: userId,
+    accountId: body.accountId,
   });
   await logAudit(userId, 'sales.request.create', `${request.no} (${source})`);
   return request;

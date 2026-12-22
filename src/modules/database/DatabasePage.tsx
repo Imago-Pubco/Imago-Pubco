@@ -1,11 +1,12 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { Boxes, Cog, Factory, Layers, Lock, MapPin, Package, Printer, Truck, Pencil, Plus, Trash2, Users, Warehouse } from 'lucide-react';
+import { Archive, Boxes, Cog, Factory, Layers, Lock, MapPin, Package, Printer, Truck, Pencil, Plus, Trash2, Users, Warehouse } from 'lucide-react';
 import { useAuth } from '@/auth/AuthContext';
 import { API_MODE, uid, useCollection } from '@/data/db';
 import { useI18n } from '@/i18n';
 import { Page } from '@/components/Page';
 import { Empty, Modal, PageHeader, useToast } from '@/components/ui';
+import { archiveAccount } from '../sales/accountStore';
 import { estClients, estItems, materials, projectTypes } from '../estimating/stores';
 import { ClientForm, blankClient } from '../estimating/components/ClientForm';
 import { ProjectTypeForm, blankProjectType } from '../estimating/components/ProjectTypeForm';
@@ -109,7 +110,7 @@ function ImagoClients() {
   const [edit, setEdit] = useState<EstClient | null>(null);
   const [q, setQ] = useState('');
   const manage = can('estimating.edit');
-  const list = rows.filter((c) => c.name.toLowerCase().includes(q.toLowerCase())).sort((a, b) => a.name.localeCompare(b.name));
+  const list = rows.filter((c) => !c.archived && c.name.toLowerCase().includes(q.toLowerCase())).sort((a, b) => a.name.localeCompare(b.name));
 
   const save = async () => {
     if (!edit || !edit.name.trim()) return;
@@ -120,9 +121,13 @@ function ImagoClients() {
     toast(t('Client enregistré', 'Client saved'));
   };
   const remove = async (c: EstClient) => {
-    if (!window.confirm(t(`Supprimer le client « ${c.name} » ? Les estimations existantes gardent son nom.`, `Delete client "${c.name}"? Existing estimates keep its name.`))) return;
-    await estClients.remove(c.id);
-    toast(t('Client supprimé', 'Client deleted'));
+    if (!window.confirm(t(`Archiver le client « ${c.name} » ? Ses dossiers restent, et il peut être rétabli dans Ventes → Clients → Prospects.`, `Archive client "${c.name}"? Its records stay, and it can be restored in Sales → Customers → Prospects.`))) return;
+    try {
+      await archiveAccount(c.id, true);
+      toast(t('Client archivé', 'Client archived'));
+    } catch (e) {
+      toast(e instanceof Error ? e.message : String(e), 'err');
+    }
   };
 
   return (
@@ -174,9 +179,11 @@ function ImagoClients() {
                         <button className="btn btn-ghost btn-icon btn-sm" aria-label={t('Modifier', 'Edit')} onClick={() => setEdit(c)}>
                           <Pencil size={15} />
                         </button>
-                        <button className="btn btn-ghost btn-icon btn-sm" aria-label={t('Supprimer', 'Delete')} onClick={() => remove(c)}>
-                          <Trash2 size={15} />
-                        </button>
+                        {!c.dynamicsNo && (
+                          <button className="btn btn-ghost btn-icon btn-sm" aria-label={t('Archiver', 'Archive')} title={t('Archiver', 'Archive')} onClick={() => void remove(c)}>
+                            <Archive size={15} />
+                          </button>
+                        )}
                       </>
                     )}
                   </td>

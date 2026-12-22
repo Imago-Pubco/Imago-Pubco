@@ -46,8 +46,26 @@ export async function migrate() {
       key text primary key,
       value jsonb not null
     );
+
+    -- A customer's page finds its records by account, client, request or BC number.
+    create index if not exists docs_account on docs ((data->>'accountId')) where data->>'accountId' is not null;
+    create index if not exists docs_client on docs ((data->>'clientId')) where data->>'clientId' is not null;
+    create index if not exists docs_request on docs ((data->>'requestId')) where data->>'requestId' is not null;
+    create index if not exists docs_estimate on docs ((data->>'estimateId')) where data->>'estimateId' is not null;
+    create index if not exists docs_dynamics_no on docs ((data->>'dynamicsNo')) where data->>'dynamicsNo' is not null;
   `);
+  try {
+    // One BC number, one active account.
+    await pool.query(`create unique index if not exists ${BC_NUMBER_INDEX} on docs ((data->>'dynamicsNo'))
+      where collection = 'est.clients' and data->>'dynamicsNo' <> '' and coalesce(data->>'archived', '') <> 'true'`);
+  } catch (e) {
+    // Two saved clients already share a number: the server still starts, and account writes check the number themselves.
+    if ((e as { code?: string }).code !== '23505') throw e;
+    console.warn('[db] some clients share a Business Central number; merge them, then restart to enforce one account per number');
+  }
 }
+
+export const BC_NUMBER_INDEX = 'docs_account_bc_number';
 
 export async function listDocs<T = Doc>(collection: string): Promise<T[]> {
   const r = await pool.query('select data from docs where collection = $1 order by seq', [collection]);

@@ -208,7 +208,8 @@ function EstimateEditor() {
       await estimates.insert(next);
       await logAudit(user!.id, 'estimating.create', `${next.no} ${next.customer}`);
     } else {
-      await estimates.update(next.id, next);
+      // A client taken off the estimate must be sent as null: an absent field would leave the old one on the server.
+      await estimates.update(next.id, { ...next, clientId: next.clientId ?? (null as unknown as undefined) });
     }
     setEst(next);
     setDirty(false);

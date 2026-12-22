@@ -1,9 +1,13 @@
-import { useState, type ChangeEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useState, type ChangeEvent } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { FileText, Loader2, Mail, Paperclip, Send, Camera, X } from 'lucide-react';
 import { useI18n, type L } from '@/i18n';
+import { useCollection } from '@/data/db';
 import { Page } from '@/components/Page';
 import { PageHeader, useToast } from '@/components/ui';
+import { ClientPicker } from '@/modules/estimating/components/ClientPicker';
+import { estClients } from '@/modules/estimating/stores';
+import type { EstClient } from '@/modules/estimating/types';
 import { DEFAULT_REQUEST_FORM, answersToRequestFields } from '../formFields';
 import { createRequest, requiredMissing, uploadFile } from '../stores';
 
@@ -78,6 +82,30 @@ export function NewRequest() {
 
   const setAns = (id: string, v: string) => setAnswers((a) => ({ ...a, [id]: v }));
 
+  // The account: chosen here, or given by the customer's page (?account=). It fills the company and its first contact.
+  const [params] = useSearchParams();
+  const { rows: accounts } = useCollection(estClients);
+  const [account, setAccount] = useState<{ id?: string; name: string }>({ name: '' });
+  const pick = (c: EstClient) => {
+    setAccount({ id: c.id, name: c.name });
+    const p = c.contacts[0];
+    setAnswers((a) => {
+      const next = { ...a };
+      for (const f of DEFAULT_REQUEST_FORM) {
+        const v = f.maps === 'customer' ? c.name : f.maps === 'contact' ? p?.name : f.maps === 'email' ? p?.email ?? c.email : f.maps === 'phone' ? p?.phone ?? c.phone : '';
+        if (v && (f.maps === 'customer' || !a[f.id])) next[f.id] = v;
+      }
+      return next;
+    });
+  };
+  const asked = params.get('account');
+  useEffect(() => {
+    const c = asked && !account.id ? accounts.find((x) => x.id === asked && !x.archived) : undefined;
+    if (c) pick(c);
+    // Once, when the list has arrived.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [asked, accounts.length]);
+
   const submit = async (kind: Tab) => {
     let text = '';
     let fields: Parameters<typeof createRequest>[0]['fields'] = {};
@@ -124,7 +152,7 @@ export function NewRequest() {
         for (const f of files) fileIds.push(await uploadFile(f));
       }
       setBusy('read');
-      const created = await createRequest({ fields, text, fileIds, source });
+      const created = await createRequest({ fields: account.id && !fields.customer ? { ...fields, customer: account.name } : fields, text, fileIds, source, accountId: account.id });
       toast(t('Demande créée', 'Request created'));
       nav(`/sales?r=${encodeURIComponent(created.id)}`);
     } catch (e) {
@@ -165,6 +193,13 @@ export function NewRequest() {
       </div>
 
       <div className="card sl-section" style={{ display: 'grid', gap: 16 }}>
+        <label className="field">
+          <span>{t('Compte du client (facultatif)', 'Customer account (optional)')}</span>
+          <ClientPicker className="input" value={account.name} selectedId={account.id} editable placeholder={t('Chercher un client ou un prospect', 'Search a customer or prospect')} ariaLabel={t('Compte du client', 'Customer account')}
+            onText={(name) => setAccount({ name })} onPick={pick} />
+          <span className="sl-help">{account.id ? t('La demande apparaîtra sur la page de ce client.', 'The request will show on this customer’s page.') : t('Vous pourrez aussi le lier plus tard.', 'You can also link it later.')}</span>
+        </label>
+
         {tab === 'form' && (
           <>
             <div className="sl-form-grid">

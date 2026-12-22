@@ -4,6 +4,7 @@ import { useCollection } from '@/data/db';
 import { users } from '@/data/stores';
 import { useI18n } from '@/i18n';
 import { Modal, useToast } from '@/components/ui';
+import { resolveAccount } from '@/modules/sales/accounts';
 import { estClients } from '../stores';
 import type { EstClient, Estimate } from '../types';
 import { ClientForm, blankClient } from './ClientForm';
@@ -36,14 +37,16 @@ export const toLocalInput = (iso: string) => {
 export function ClientSection({ est, onChange, editable }: { est: Estimate; onChange: (patch: Partial<Estimate>) => void; editable: boolean }) {
   const { t } = useI18n();
   const toast = useToast();
-  const { rows: clients } = useCollection(estClients);
+  const { rows: allClients } = useCollection(estClients);
+  const clients = allClients.filter((c) => !c.archived);
   const { rows: allUsers } = useCollection(users);
   const [draft, setDraft] = useState<EstClient | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
 
   const q = est.customer.trim().toLowerCase();
-  const saved = est.clientId ? clients.find((c) => c.id === est.clientId) : undefined;
+  // A client merged into another since: the one kept.
+  const saved = resolveAccount(new Map(allClients.map((c) => [c.id, c])), est.clientId);
   const exact = clients.some((c) => c.name.toLowerCase() === q);
   const isNewName = !!q && !exact && !saved;
 

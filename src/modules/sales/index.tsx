@@ -9,6 +9,7 @@ import { NewRequest } from './pages/NewRequest';
 import { PublicForm } from './pages/PublicForm';
 import { Customers } from './pages/Customers';
 import { CustomerCard } from './pages/CustomerCard';
+import { AccountPage } from './pages/AccountPage';
 import { QuoteCheck } from './pages/QuoteCheck';
 import { Leads } from './pages/Leads';
 import { Orders } from './pages/Orders';
@@ -29,6 +30,7 @@ function SalesRoutes() {
         <Route path="orders/:no" element={<RequirePermission permission="sales.orders"><OrderCard /></RequirePermission>} />
         <Route path="leads" element={<RequirePermission permission="sales.leads"><Leads /></RequirePermission>} />
         <Route path="customers/:no" element={<RequirePermission permission="sales.customers"><CustomerCard /></RequirePermission>} />
+        <Route path="accounts/:id" element={<AccountPage />} />
         <Route path="quote-check" element={<RequirePermission permission="sales.settings"><QuoteCheck /></RequirePermission>} />
         <Route path="form" element={<RequirePermission permission="sales.settings"><PublicForm /></RequirePermission>} />
         <Route path="*" element={<Navigate to="/sales" replace />} />
@@ -56,6 +58,7 @@ export const salesModule: ModuleDef = {
     { key: 'sales.orders', label: { fr: 'Consulter les commandes de Business Central', en: 'View Business Central sales orders' } },
     { key: 'sales.reps', label: { fr: 'Gérer la liste des représentants Pubco', en: 'Manage the list of Pubco representatives' } },
     { key: 'sales.customers.contacts', label: { fr: 'Ajouter des contacts aux clients (HubSpot, fichier)', en: 'Add contacts to customers (HubSpot, file)' } },
+    { key: 'sales.accounts.match', label: { fr: 'Confirmer les correspondances et fusionner les comptes', en: 'Confirm matches and merge accounts' } },
     { key: 'sales.leads', label: { fr: 'Consulter les leads HubSpot', en: 'View HubSpot leads' } },
     { key: 'sales.leads.import', label: { fr: 'Importer les contacts de HubSpot (lecture seule dans HubSpot)', en: 'Import contacts from HubSpot (read only in HubSpot)' } },
   ],

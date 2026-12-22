@@ -15,6 +15,7 @@ import type { User } from '../src/data/types.ts';
 import type { FormField, Quote, QuoteResponse, RequestAnalysis, RequestSource, SalesNote, SalesRequest, SalesStage, StageEvent, StudioStatus } from '../src/modules/sales/types.ts';
 import { DEFAULT_REQUEST_FORM, answersToRequestFields, parseQuantities } from '../src/modules/sales/formFields.ts';
 import { buildEstimateDraft } from '../src/modules/sales/autoEstimate.ts';
+import { usableAccount } from './accounts.ts';
 import type { AuthInfo } from './auth.ts';
 import { getBranding } from './branding.ts';
 import { config } from './config.ts';
@@ -278,6 +279,8 @@ export interface IngestInput {
   emailRef?: SalesRequest['emailRef'];
   ownerId: string;
   createdBy: string;
+  /** The customer's account, when a salesperson chose it. Requests from outside get theirs in the review. */
+  accountId?: string;
 }
 
 /**
@@ -337,6 +340,7 @@ export async function ingestRequest(input: IngestInput): Promise<SalesRequest | 
       createdAt: at,
       updatedAt: at,
       createdBy: input.createdBy || 'system',
+      ...(input.accountId ? { accountId: input.accountId } : {}),
     };
     await db.insertDoc('sales.requests', request);
     broadcast('sales.requests');
@@ -440,6 +444,7 @@ async function createWorkOrder(request: SalesRequest, by: string) {
       requestId: request.id,
       quoteId: request.quoteId ?? '',
       estimateId: request.estimateId ?? '',
+      ...(request.accountId ?? estimate?.clientId ? { accountId: request.accountId ?? estimate?.clientId } : {}),
       customer: request.customer,
       contact: request.contact,
       project: request.project,
@@ -551,6 +556,7 @@ export function registerSalesRoutes(r: express.Router, h: SalesHelpers) {
       fileIds: await existingFileIds(body.fileIds),
       ownerId: a.user.id,
       createdBy: a.user.id,
+      accountId: (await usableAccount(body.accountId))?.id,
     });
     if (!request) return res.status(422).json({ error: 'not_a_request' });
     await audit(a.user.id, 'sales.request.create', `${request.no} (${source})`, req.ip ?? '');
@@ -611,6 +617,7 @@ export function registerSalesRoutes(r: express.Router, h: SalesHelpers) {
     const repId = str(body.representativeId, 80);
     const rep = repId ? await db.getDoc<{ id: string }>('users', repId) : undefined;
     const item = str(body.item, 200);
+    const account = await usableAccount(body.accountId);
     const wo = await serial(async () => {
       const at = now();
       const doc = {
@@ -619,6 +626,7 @@ export function registerSalesRoutes(r: express.Router, h: SalesHelpers) {
         requestId: '',
         quoteId: '',
         estimateId: '',
+        ...(account ? { accountId: account.id } : {}),
         customer,
         contact: str(body.contact, 200),
         project,

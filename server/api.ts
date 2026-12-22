@@ -10,6 +10,7 @@ import { TOOLS_SCHEMAS } from '../src/modules/tools/schemas.ts';
 import { PM_SCHEMAS } from '../src/modules/tools/pm/schemas.ts';
 import { ALIGN_SCHEMAS } from '../src/modules/align/schemas.ts';
 import { RH_SCHEMAS } from '../src/modules/rh/employeeSchema.ts';
+import type { Account } from '../src/modules/sales/accounts.ts';
 import { MENU_LAYOUT_ID, MenuLayoutSchema } from '../src/layout/menuSchema.ts';
 import { deleteAlign, guardAlign, guardAlignDelete, isAlignCollection } from './alignGuard.ts';
 import { importAlignFromKpi } from './alignImport.ts';
@@ -57,8 +58,9 @@ import { getBranding, inspectSite, resetBranding, saveBranding } from './brandin
 import { sandboxPreviewRoute, sandboxRoutes } from './sandbox.ts';
 import { updateRoutes } from './updates.ts';
 import { mayOpenFile } from './fileAccess.ts';
-import { registerQuoteCheckRoutes } from './quoteCheck.ts';
 import { registerSalesRoutes, salesPublicRouter } from './sales.ts';
+import { registerQuoteCheckRoutes } from './quoteCheck.ts';
+import { ACCOUNTS, ACCOUNT_SERVER_FIELDS, numberTaken, refuseAccountWrite, registerAccountRoutes } from './accounts.ts';
 import { registerAiUsageRoutes, runAsUser } from './aiUsage.ts';
 import { registerAssistantRoutes } from './assistant.ts';
 
@@ -99,7 +101,8 @@ const RULES: Record<string, Rule> = {
   'cmp.documents': { read: any('compliance.access'), write: any('compliance.documents') },
 
   'est.estimates': { read: any('estimating.access'), write: any('estimating.edit', 'estimating.approve') },
-  'est.clients': { read: any('estimating.access'), write: any('estimating.edit', 'estimating.approve') },
+  // The accounts: every customer and prospect. Archived, linked and merged only through accounts.ts; never deleted.
+  'est.clients': { read: any('estimating.access', 'sales.access', 'sales.customers'), write: any('estimating.edit', 'estimating.approve', 'sales.edit') },
   'est.items': { read: any('estimating.access'), write: any('estimating.edit', 'estimating.approve') },
   'est.operations': { read: any('estimating.access'), write: any('estimating.catalog', 'estimating.edit') },
   'est.products': { read: any('estimating.access'), write: any('estimating.catalog', 'estimating.edit') },
@@ -172,8 +175,10 @@ const MIN_PASSWORD = 12;
 
 /** Fields only the server may write, per collection (the generic API drops them from browser requests). */
 const SERVER_OWNED: Record<string, string[]> = {
-  'sales.requests': ['stage', 'revision', 'history', 'estimateId', 'quoteId', 'workOrderId', 'createdAt', 'createdBy', 'no', 'source', 'analysis', 'studio'],
-  'wo.orders': ['no', 'requestId', 'quoteId', 'estimateId', 'createdAt'],
+  'sales.requests': ['stage', 'revision', 'history', 'estimateId', 'quoteId', 'workOrderId', 'createdAt', 'createdBy', 'no', 'source', 'analysis', 'studio', 'accountId', 'accountLink'],
+  'est.estimates': ['accountLink'],
+  'est.clients': ACCOUNT_SERVER_FIELDS,
+  'wo.orders': ['no', 'requestId', 'quoteId', 'estimateId', 'createdAt', 'accountId', 'accountLink'],
   'acc.pos': ['mailId', 'attIndex', 'fileId', 'direction', 'stage', 'match', 'bcOrderId', 'bcOrderNo', 'bcInvoiceId', 'bcInvoiceNo', 'approvedBy', 'approvedAt', 'overrideNote', 'automated', 'history', 'partyNo', 'createdAt'],
   'acc.invoices': ['approvedBy', 'approvedAt', 'overrideNote', 'bcInvoiceNo', 'postedAt'],
 };
@@ -452,8 +457,9 @@ export function apiRouter() {
   const me = (req: Request) => req.auth!;
   // From here on, AI calls made while handling a request are charged to the signed-in user (monthly quotas).
   r.use((req, _res, next) => runAsUser(me(req).user.id, next));
-  registerQuoteCheckRoutes(r, { wrap, me, forbid });
   registerSalesRoutes(r, { wrap, me, forbid, baseUrl });
+  registerQuoteCheckRoutes(r, { wrap, me, forbid });
+  registerAccountRoutes(r, { wrap, me, forbid, audit });
   registerAiUsageRoutes(r, { wrap, me, forbid, audit });
   registerAssistantRoutes(r, { wrap, me, forbid, audit });
 
@@ -1562,13 +1568,18 @@ export function apiRouter() {
     if (sigRefusal) return res.status(403).json({ error: sigRefusal });
     const menuRefusal = guardMenuLayout(String(req.params.c), String(body.id), body, me(req));
     if (menuRefusal) return res.status(menuRefusal.status).json({ error: menuRefusal.error });
+    if (String(req.params.c) === ACCOUNTS) {
+      const refused = await refuseAccountWrite(String(body.id), body);
+      if (refused) return res.status(refused.status).json({ error: refused.error });
+    }
     const guarded = await guardAny(String(req.params.c), body, me(req));
     if ('status' in guarded) return res.status(guarded.status).json({ error: guarded.error });
     const doc = { ...guarded.doc, id: body.id } as db.Doc;
     try {
       await db.insertDoc(String(req.params.c), doc);
     } catch (e) {
-      if ((e as { code?: string }).code === '23505') return res.status(409).json({ error: 'duplicate id' });
+      const conflict = e as { code?: string; constraint?: string };
+      if (conflict.code === '23505') return res.status(409).json({ error: conflict.constraint === db.BC_NUMBER_INDEX ? numberTaken() : 'duplicate id' });
       throw e;
     }
     broadcast(String(req.params.c));
@@ -1595,6 +1606,17 @@ export function apiRouter() {
       if ('status' in guarded) return res.status(guarded.status).json({ error: guarded.error });
       toApply = guarded.doc;
     }
+    if (String(req.params.c) === ACCOUNTS) {
+      const existing = await db.getDoc<Account>(ACCOUNTS, String(req.params.id));
+      if (!existing) return res.status(404).json({ error: 'not_found' });
+      const refused = await refuseAccountWrite(existing.id, patch, existing);
+      if (refused) return res.status(refused.status).json({ error: refused.error });
+    }
+    if (String(req.params.c) === 'est.estimates' && 'clientId' in patch) {
+      // The estimator picked another client: the link confirmed in the account review no longer describes it.
+      const existing = await db.getDoc<db.Doc & { clientId?: string; accountLink?: unknown }>('est.estimates', String(req.params.id));
+      if (existing?.accountLink && (existing.clientId ?? null) !== (patch.clientId ?? null)) toApply = { ...patch, accountLink: null };
+    }
     const doc = await db.updateDoc(String(req.params.c), String(req.params.id), toApply);
     if (!doc) return res.status(404).json({ error: 'not_found' });
     broadcast(String(req.params.c));
@@ -1605,6 +1627,8 @@ export function apiRouter() {
     const rl = rule(req, res);
     if (!rl) return;
     if (!rl.write(me(req))) return forbid(res);
+    // Requests, estimates and production files point to it for good.
+    if (String(req.params.c) === ACCOUNTS) return res.status(409).json({ error: 'Un compte s’archive, il ne se supprime pas. / An account is archived, never deleted.' });
     const sigDeleteRefusal = await sigWriteRefusal(me(req), String(req.params.c), null, await db.getDoc(String(req.params.c), String(req.params.id)));
     if (sigDeleteRefusal) return res.status(403).json({ error: sigDeleteRefusal });
     const menuRefusal = guardMenuLayout(String(req.params.c), String(req.params.id), null, me(req));
@@ -1649,6 +1673,8 @@ export function apiRouter() {
     if (!me(req).can('*') || !Array.isArray(req.body)) return forbid(res);
     // Align data is validated document by document; its bulk path is the KPI import (/align/import-kpi).
     if (isAlignCollection(String(req.params.c))) return forbid(res);
+    // Accounts and quotes already sent to customers are never replaced as a whole, not even by an administrator.
+    if ([ACCOUNTS, 'sales.quotes'].includes(String(req.params.c))) return forbid(res);
     await db.replaceAll(String(req.params.c), req.body as db.Doc[]);
     broadcast(String(req.params.c));
     res.status(204).end();

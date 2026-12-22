@@ -51,7 +51,7 @@ export async function importBcClient(row: Pick<CustomerRow, 'number' | 'name'> &
   } catch {
     card = null;
   }
-  const existing = clients.find((c) => c.dynamicsNo === row.number) ?? clients.find((c) => !c.dynamicsNo && c.name.trim().toLowerCase() === row.name.trim().toLowerCase());
+  const existing = clients.find((c) => c.dynamicsNo === row.number) ?? clients.find((c) => !c.dynamicsNo && !c.archived && c.name.trim().toLowerCase() === row.name.trim().toLowerCase());
   const next = mergeBcClient(existing, row, card);
   if (existing) await estClients.update(next.id, next);
   else await estClients.insert(next);

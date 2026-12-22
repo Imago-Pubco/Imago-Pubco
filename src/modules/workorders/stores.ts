@@ -32,6 +32,8 @@ export interface NewWorkOrder {
   representativeId?: string;
   /** The item built (one name). */
   item?: string;
+  /** The customer's account, when picked from the list. */
+  accountId?: string;
 }
 
 /**
@@ -49,6 +51,7 @@ export async function createWorkOrder(body: NewWorkOrder, by: string): Promise<W
     requestId: '',
     quoteId: '',
     estimateId: '',
+    ...(body.accountId ? { accountId: body.accountId } : {}),
     customer: body.customer.trim(),
     contact: (body.contact ?? '').trim(),
     project: body.project.trim(),

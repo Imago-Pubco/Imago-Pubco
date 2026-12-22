@@ -3,7 +3,7 @@
  * Shared by the browser (src/modules/sales), the server (server/sales.ts) and the public pages.
  * Pure types and constants only: no browser or Node APIs.
  */
-import type { PackagingSpec } from '../estimating/types';
+import type { AccountLink, PackagingSpec } from '../estimating/types';
 
 /** The circuit a request travels. Order matters (the dashboard draws it left to right). */
 export const SALES_STAGES = ['received', 'estimating', 'review', 'quote_ready', 'with_client', 'accepted', 'production'] as const;
@@ -122,6 +122,9 @@ export interface SalesRequest {
   estimateId?: string;
   quoteId?: string;
   workOrderId?: string;
+  /** Server-owned: the customer's permanent account (est.clients id). The typed name above stays as it was given. */
+  accountId?: string | null;
+  accountLink?: AccountLink | null;
   blocker?: Blocker;
   notes: SalesNote[];
   createdAt: string;

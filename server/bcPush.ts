@@ -13,6 +13,7 @@ import type { Invoice } from '../src/modules/accounting/types.ts';
 import type { PoRecord } from '../src/modules/accounting/orders.ts';
 import type { EstClient, Material, ProductDef } from '../src/modules/estimating/types.ts';
 import { bcCompany, bcGet, bcLit, findSalesOrderByCustomerPo, getPurchaseOrder, assertBc } from './bc.ts';
+import { accountByNumber } from './accounts.ts';
 import { config } from './config.ts';
 import * as db from './db.ts';
 import { broadcast } from './events.ts';
@@ -240,7 +241,7 @@ export async function candidates(kind: PushKind): Promise<PushCandidate[]> {
       return rows.filter((p) => !p.bcNo || p.description !== p.bc?.description || p.unitCost !== p.bc?.unitCost).map((p) => ({ id: p.id, label: `${p.code} ${p.description}`.trim(), detail: p.bcNo ? 'Imago-override' : 'Imago only' }));
     }
     case 'customers':
-      return (await db.listDocs<EstClient>('est.clients')).map((c) => ({ id: c.id, label: c.name, detail: c.dynamicsNo ? `BC ${c.dynamicsNo}` : 'not in BC yet' }));
+      return (await db.listDocs<EstClient>('est.clients')).filter((c) => !c.archived).map((c) => ({ id: c.id, label: c.name, detail: c.dynamicsNo ? `BC ${c.dynamicsNo}` : 'not in BC yet' }));
     case 'purchaseInvoices':
       return (await db.listDocs<Invoice>('acc.invoices')).filter((i) => i.stage === 'validated').map((i) => ({ id: i.id, label: `${i.vendorName} #${i.invoiceNo}`, detail: `${i.total} ${i.currency}` }));
     case 'salesInvoices':
@@ -278,6 +279,8 @@ async function planOne(kind: PushKind, id: string): Promise<Planned> {
         const changes = Object.entries(wish).filter(([, v]) => v).map(([k, v]) => ({ field: CUSTOMER_LABELS[k as keyof typeof CUSTOMER_LABELS] ?? k, from: '—', to: String(v) }));
         return { id, label: c.name, action: 'create', changes, wish };
       }
+      const holder = await accountByNumber(String(cur.number));
+      if (holder && holder.id !== c.id) return { id, label: c.name, action: 'blocked', changes: [], note: `BC customer ${String(cur.number)} already has an account in Imago (${holder.name}): merge the two in Sales → Customers → Matches.` };
       const changes = diffFields(cur, Object.fromEntries(Object.entries(wish).filter(([, v]) => v)), CUSTOMER_LABELS);
       return { id, label: c.name, action: changes.length ? 'update' : 'none', changes, wish, bcId: String(cur.id), bcNo: String(cur.number), note: c.dynamicsNo ? undefined : 'A customer with this name already exists in BC: it will be linked and updated, not duplicated.' };
     }

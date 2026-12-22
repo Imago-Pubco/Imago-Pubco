@@ -196,6 +196,8 @@ export interface CreateRequestBody {
   text: string;
   fileIds: string[];
   source: 'manual' | 'email';
+  /** The customer's account, when chosen. */
+  accountId?: string;
 }
 
 /** Server error codes, in words a salesperson can act on. */

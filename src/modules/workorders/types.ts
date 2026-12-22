@@ -4,6 +4,7 @@
  * Collection `wo.orders` (the server creates rows; the browser edits them).
  */
 import type { L } from '@/i18n';
+import type { AccountLink } from '../estimating/types';
 import type { Docket } from './docket';
 
 export type WorkOrderStatus = 'new' | 'planned' | 'in_progress' | 'hold' | 'done' | 'shipped' | 'cancelled';
@@ -132,6 +133,9 @@ export interface WorkOrder {
   requestId: string;
   quoteId: string;
   estimateId: string;
+  /** Server-owned: the customer's permanent account (est.clients id). */
+  accountId?: string | null;
+  accountLink?: AccountLink | null;
   customer: string;
   contact: string;
   project: string;

@@ -13,6 +13,7 @@ import { WO_STATUSES_ALL, WO_STATUS_LABEL, type WorkOrder, type WorkOrderStatus 
 
 interface NewForm {
   customer: string;
+  accountId?: string;
   project: string;
   contact: string;
   dueDate: string;
@@ -260,6 +261,7 @@ export function ProductionFiles() {
       const wo = await createWorkOrder(
         {
           customer: form.customer,
+          accountId: form.accountId,
           project: form.project,
           contact: form.contact,
           dueDate: form.dueDate,
@@ -657,8 +659,9 @@ export function ProductionFiles() {
               autoFocus
               placeholder={t('Chercher un client (Imago ou Business Central)', 'Search a client (Imago or Business Central)')}
               ariaLabel={t('Client', 'Client')}
-              onText={(v) => setForm({ ...form, customer: v })}
-              onPick={(c) => setForm((f) => ({ ...f, customer: c.name, contact: c.contacts[0]?.name ?? f.contact }))}
+              selectedId={form.accountId}
+              onText={(v) => setForm({ ...form, customer: v, accountId: undefined })}
+              onPick={(c) => setForm((f) => ({ ...f, customer: c.name, accountId: c.id, contact: c.contacts[0]?.name ?? f.contact }))}
             />
           </label>
           <label>

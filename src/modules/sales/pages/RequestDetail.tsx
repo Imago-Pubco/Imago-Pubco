@@ -7,6 +7,10 @@ import { useUserName } from '@/data/hooks';
 import { users } from '@/data/stores';
 import { useI18n, type L } from '@/i18n';
 import { Empty, Modal, useToast } from '@/components/ui';
+import { ClientPicker } from '@/modules/estimating/components/ClientPicker';
+import { estClients } from '@/modules/estimating/stores';
+import { resolveAccount } from '../accounts';
+import { linkRecords } from '../accountStore';
 import { Circuit, SalesStageBadge } from '../components/Circuit';
 import { DEFAULT_REQUEST_FORM, parseQuantities } from '../formFields';
 import {
@@ -728,6 +732,40 @@ function StudioCard({ r, studio, canStudio, onDone }: { r: SalesRequest; studio:
 
 /* ---------- Info ---------- */
 
+/** The customer's permanent account: a link to its page, or the search that ties one to the request. */
+function RequestAccount({ r, canEdit }: { r: SalesRequest; canEdit: boolean }) {
+  const { t } = useI18n();
+  const { user } = useAuth();
+  const toast = useToast();
+  const { rows } = useCollection(estClients);
+  const [picking, setPicking] = useState(false);
+  const [text, setText] = useState('');
+  const account = resolveAccount(new Map(rows.map((a) => [a.id, a])), r.accountId);
+  const link = async (id: string) => {
+    try {
+      const res = await linkRecords([{ collection: 'sales.requests', id: r.id, accountId: id, reason: 'manual' }], user?.id);
+      if (res.refused.length) throw new Error(t('Ce compte ne peut pas être lié.', 'This account cannot be linked.'));
+      setPicking(false);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : String(e), 'err');
+    }
+  };
+  if (picking) {
+    return (
+      <div className="row" style={{ gap: 6 }}>
+        <ClientPicker className="input input-sm" value={text} editable autoFocus placeholder={t('Chercher un client ou un prospect', 'Search a customer or prospect')} ariaLabel={t('Compte', 'Account')} onText={setText} onPick={(c) => void link(c.id)} />
+        <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPicking(false)}>{t('Annuler', 'Cancel')}</button>
+      </div>
+    );
+  }
+  return (
+    <>
+      {account ? <Link to={`/sales/accounts/${encodeURIComponent(account.id)}`}>{account.name}{account.dynamicsNo ? ` (${account.dynamicsNo})` : ''}</Link> : <span className="faint">{t('Non lié', 'Not linked')}</span>}
+      {canEdit && <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setText(account ? '' : r.customer); setPicking(true); }}>{account ? t('Changer', 'Change') : t('Lier un compte', 'Link an account')}</button>}
+    </>
+  );
+}
+
 function InfoCard({ r, canEdit, onEdit, userName }: { r: SalesRequest; canEdit: boolean; onEdit: () => void; userName: (id?: string) => string }) {
   const { t, fmtDate, fmtNum } = useI18n();
   const { rows: all } = useCollection(users);
@@ -746,6 +784,8 @@ function InfoCard({ r, canEdit, onEdit, userName }: { r: SalesRequest; canEdit: 
       <dl className="sl-facts">
         <dt>{t('Client', 'Customer')}</dt>
         <dd>{r.customer || '—'}</dd>
+        <dt>{t('Compte', 'Account')}</dt>
+        <dd><RequestAccount r={r} canEdit={canEdit} /></dd>
         <dt>{t('Contact', 'Contact')}</dt>
         <dd>
           {r.contact || '—'}

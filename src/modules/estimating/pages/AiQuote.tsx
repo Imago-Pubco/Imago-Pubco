@@ -25,7 +25,8 @@ export function AiQuote() {
   const toast = useToast();
   const settings = useEstSettings();
   const { rows: mats } = useCollection(materials);
-  const { rows: clients } = useCollection(estClients);
+  const { rows: allClients } = useCollection(estClients);
+  const clients = allClients.filter((c) => !c.archived);
 
   const greeting = useMemo<ChatMsg>(
     () => ({

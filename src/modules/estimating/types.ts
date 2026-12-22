@@ -90,6 +90,19 @@ export interface EstClient {
   salesperson?: string;
   bcSyncedAt?: string;
   createdAt: string;
+  /* This record is the customer's or prospect's permanent account: its id never changes. Server-owned from here on. */
+  /** Out of the lists and searches; never deleted, so what points to it still opens. */
+  archived?: boolean;
+  archivedAt?: string;
+  /** The account kept when this one turned out to be a duplicate. */
+  mergedInto?: string;
+}
+
+/** Who tied a record to its account in the review, and why. */
+export interface AccountLink {
+  by: string;
+  at: string;
+  reason: string;
 }
 
 /** What an item of this project type needs: the first draft of its definition (refined later with the team). */
@@ -596,6 +609,8 @@ export interface Estimate {
   customer: string;
   /** Saved client this estimate is for (absent for a one-time client typed in by hand). */
   clientId?: string;
+  /** Server-owned: set when the client was confirmed in the account review (Ventes → Clients → Correspondances). */
+  accountLink?: AccountLink | null;
   contact: string;
   email: string;
   project: string;

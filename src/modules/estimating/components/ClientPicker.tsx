@@ -40,7 +40,8 @@ export function ClientPicker({
 }) {
   const { t } = useI18n();
   const toast = useToast();
-  const { rows: clients } = useCollection(estClients);
+  const { rows: all } = useCollection(estClients);
+  const clients = useMemo(() => all.filter((c) => !c.archived), [all]);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState('');
   const blurTimer = useRef<number | undefined>(undefined);

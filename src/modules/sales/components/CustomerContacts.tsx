@@ -44,7 +44,11 @@ const fromBc = (r: Rec, i: number): { key: string; fields: ContactFields } => {
   };
 };
 
-export function CustomerContacts({ no, customerName, std, bcContacts, bcReadable }: { no: string; customerName: string; std: Rec; bcContacts: Rec[]; bcReadable: boolean }) {
+/** What ties a contact to its customer: the permanent account, and the BC number when there is one. */
+const ownerOf = (no: string, accountId?: string) => ({ ...(no ? { customerNo: no } : {}), ...(accountId ? { accountId } : {}) });
+
+/** `no` is '' for a prospect, which has only its account. `baseLabel`: where `bcContacts` come from, when not Business Central. */
+export function CustomerContacts({ no, accountId, customerName, std, bcContacts, bcReadable, baseLabel = 'Business Central' }: { no: string; accountId?: string; customerName: string; std: Rec; bcContacts: Rec[]; bcReadable: boolean; baseLabel?: string }) {
   const { t } = useI18n();
   const { can } = useAuth();
   const toast = useToast();
@@ -54,7 +58,7 @@ export function CustomerContacts({ no, customerName, std, bcContacts, bcReadable
   const [editing, setEditing] = useState<Row | 'new' | null>(null);
   const canAdd = can('sales.customers.contacts');
 
-  const mine = useMemo(() => kept.filter((c) => c.customerNo === no), [kept, no]);
+  const mine = useMemo(() => kept.filter((c) => (!!no && c.customerNo === no) || (!!accountId && c.accountId === accountId)), [kept, no, accountId]);
   /** BC contacts, each completed by its Imago card (same BC key or e-mail), then the Imago-only cards. */
   const rows: Row[] = useMemo(() => {
     const used = new Set<string>();
@@ -69,13 +73,13 @@ export function CustomerContacts({ no, customerName, std, bcContacts, bcReadable
   const current = viewing ? rows.find((r) => r.key === viewing) ?? null : null;
 
   const sourceLabel = (r: Pick<Row, 'source' | 'imago' | 'bc'>) =>
-    r.bc ? (r.imago ? t('Business Central + Imago', 'Business Central + Imago') : 'Business Central') : r.source === 'hubspot' ? 'HubSpot' : r.source === 'file' ? t('Fichier / courriels', 'File / e-mails') : t('Manuel', 'Manual');
+    r.bc ? (r.imago ? `${baseLabel} + Imago` : baseLabel) : r.source === 'hubspot' ? 'HubSpot' : r.source === 'file' ? t('Fichier / courriels', 'File / e-mails') : t('Manuel', 'Manual');
 
   const exportCsv = () => {
     const blob = new Blob([contactsCsv(rows.map((r) => ({ ...r.fields, source: sourceLabel(r) })))], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `contacts-${no}.csv`;
+    a.download = `contacts-${no || customerName.replace(/[^\p{L}\p{N}]+/gu, '-')}.csv`;
     a.click();
     URL.revokeObjectURL(a.href);
   };
@@ -83,7 +87,7 @@ export function CustomerContacts({ no, customerName, std, bcContacts, bcReadable
   const remove = async (r: Row) => {
     if (!r.imago) return;
     const msg = r.bc
-      ? t(`Effacer les détails ajoutés dans Imago pour ${r.fields.name} ? Le contact reste dans Business Central.`, `Clear the details added in Imago for ${r.fields.name}? The contact stays in Business Central.`)
+      ? t(`Effacer les détails ajoutés dans Imago pour ${r.fields.name} ? Le contact reste (${baseLabel}).`, `Clear the details added in Imago for ${r.fields.name}? The contact stays (${baseLabel}).`)
       : t(`Retirer ${r.fields.name} des contacts de ce client dans Imago ?`, `Remove ${r.fields.name} from this customer's contacts in Imago?`);
     if (!window.confirm(msg)) return;
     await contactsCol.remove(r.imago.id);
@@ -139,6 +143,7 @@ export function CustomerContacts({ no, customerName, std, bcContacts, bcReadable
       {editing && (
         <ContactEditor
           no={no}
+          accountId={accountId}
           customerName={customerName}
           row={editing === 'new' ? null : editing}
           rows={rows}
@@ -147,7 +152,7 @@ export function CustomerContacts({ no, customerName, std, bcContacts, bcReadable
         />
       )}
       {importing && (
-        <ImportContacts no={no} customerName={customerName} domain={guessDomain(std.email, std.website)} rows={rows} onClose={() => setImporting(false)} />
+        <ImportContacts no={no} accountId={accountId} customerName={customerName} domain={guessDomain(std.email, std.website)} rows={rows} onClose={() => setImporting(false)} />
       )}
     </section>
   );
@@ -209,7 +214,7 @@ function ContactView({ row, sourceLabel, canEdit, onEdit, onRemove, onClose }: {
 
 type Choice = 'overwrite' | 'complete' | 'both';
 
-function ContactEditor({ no, customerName, row, rows, onClose, onSaved }: { no: string; customerName: string; row: Row | null; rows: Row[]; onClose: () => void; onSaved: (key?: string) => void }) {
+function ContactEditor({ no, accountId, customerName, row, rows, onClose, onSaved }: { no: string; accountId?: string; customerName: string; row: Row | null; rows: Row[]; onClose: () => void; onSaved: (key?: string) => void }) {
   const { t, lang } = useI18n();
   const { user } = useAuth();
   const toast = useToast();
@@ -235,8 +240,8 @@ function ContactEditor({ no, customerName, row, rows, onClose, onSaved }: { no: 
     const at = new Date().toISOString();
     const body = { ...fields, updatedAt: at, updatedBy: user?.id ?? '' };
     if (target?.imago) { await contactsCol.update(target.imago.id, body); return target.key; }
-    if (target?.bc) { await contactsCol.insert({ ...body, customerNo: no, source: 'manual', bcKey: target.key, importedAt: at, importedBy: user?.id ?? '' }); return target.key; }
-    const c = await contactsCol.insert({ ...body, customerNo: no, source: 'manual', importedAt: at, importedBy: user?.id ?? '' });
+    if (target?.bc) { await contactsCol.insert({ ...body, ...ownerOf(no, accountId), source: 'manual', bcKey: target.key, importedAt: at, importedBy: user?.id ?? '' }); return target.key; }
+    const c = await contactsCol.insert({ ...body, ...ownerOf(no, accountId), source: 'manual', importedAt: at, importedBy: user?.id ?? '' });
     return c.id;
   };
 
@@ -387,7 +392,7 @@ function ContactEditor({ no, customerName, row, rows, onClose, onSaved }: { no: 
 
 type DupeMode = 'skip' | 'complete' | 'overwrite';
 
-function ImportContacts({ no, customerName, domain: initialDomain, rows, onClose }: { no: string; customerName: string; domain: string; rows: Row[]; onClose: () => void }) {
+function ImportContacts({ no, accountId, customerName, domain: initialDomain, rows, onClose }: { no: string; accountId?: string; customerName: string; domain: string; rows: Row[]; onClose: () => void }) {
   const { t } = useI18n();
   const { can, user } = useAuth();
   const toast = useToast();
@@ -414,7 +419,7 @@ function ImportContacts({ no, customerName, domain: initialDomain, rows, onClose
   const searchHubspot = async () => {
     setBusy(true); setNote(''); setCands(null);
     try {
-      const r = await hubspotContactsFor(no, domain, domain ? '' : customerName);
+      const r = await hubspotContactsFor(no || '-', domain, domain ? '' : customerName);
       if (!r.imported) { setNote(t('Aucun contact HubSpot dans Imago : lancez d’abord Ventes → Leads → « Importer de HubSpot ».', 'No HubSpot contacts in Imago yet: first run Sales → Leads → “Import from HubSpot”.')); return; }
       show(r.rows.map((l) => ({ name: l.name, email: (l.email || '').toLowerCase(), phone: l.phone || l.mobile, jobTitle: l.jobTitle, company: l.company, source: 'hubspot', hubspotUrl: l.hubspotUrl || undefined })).filter((c) => c.email));
     } catch (e) {
@@ -439,12 +444,12 @@ function ImportContacts({ no, customerName, domain: initialDomain, rows, onClose
       for (const c of (cands ?? []).filter((x) => picked.has(x.email))) {
         const d = dupeOf(c);
         const fields = toFields(c);
-        if (!d) { await contactsCol.insert({ ...c, ...fields, customerNo: no, importedAt: at, importedBy: user?.id ?? '' }); added++; continue; }
+        if (!d) { await contactsCol.insert({ ...c, ...fields, ...ownerOf(no, accountId), importedAt: at, importedBy: user?.id ?? '' }); added++; continue; }
         if (mode === 'skip') { skipped++; continue; }
         const target = d.other;
         const next = { ...mergeFields(target.fields, fields, mode), updatedAt: at, updatedBy: user?.id ?? '', ...(c.hubspotUrl ? { hubspotUrl: c.hubspotUrl } : {}) };
         if (target.imago) await contactsCol.update(target.imago.id, next);
-        else await contactsCol.insert({ ...next, customerNo: no, source: c.source, bcKey: target.key, importedAt: at, importedBy: user?.id ?? '' });
+        else await contactsCol.insert({ ...next, ...ownerOf(no, accountId), source: c.source, bcKey: target.key, importedAt: at, importedBy: user?.id ?? '' });
         merged++;
       }
       toast(t(`${added} ajouté(s), ${merged} ${mode === 'overwrite' ? 'écrasé(s)' : 'complété(s)'}, ${skipped} doublon(s) ignoré(s)`, `${added} added, ${merged} ${mode === 'overwrite' ? 'overwritten' : 'completed'}, ${skipped} duplicate(s) skipped`));
