@@ -12,6 +12,9 @@ import { estClients } from '@/modules/estimating/stores';
 import { resolveAccount } from '../accounts';
 import { linkRecords } from '../accountStore';
 import { Circuit, SalesStageBadge } from '../components/Circuit';
+import { CommercialBadge } from '../components/OpportunityBits';
+import { OpportunityPanel } from '../components/OpportunityPanel';
+import { useOpportunities } from '../opportunityStore';
 import { DEFAULT_REQUEST_FORM, parseQuantities } from '../formFields';
 import {
   addNote,
@@ -21,6 +24,7 @@ import {
   dwellByStage,
   followUpState,
   fileUrl,
+  hasWork,
   latestQuote,
   localDayKey,
   msInCurrentStage,
@@ -140,7 +144,9 @@ export function RequestDetail({ id }: { id: string }) {
   const dwell = dwellByStage(r, now);
 
   const actions: StageAction[] = [];
-  if (r.stage === 'declined') {
+  if (!hasWork(r)) {
+    // The work starts from the opportunity below.
+  } else if (r.stage === 'declined') {
     if (canEdit) actions.push({ key: 'reopen', label: { fr: 'Réouvrir', en: 'Reopen' }, perm: 'sales.edit', mode: 'go', to: reopenTo, primary: true });
   } else if (r.stage !== 'production') {
     for (const a of STAGE_ACTIONS[r.stage] ?? []) if (can(a.perm)) actions.push(a);
@@ -200,7 +206,8 @@ export function RequestDetail({ id }: { id: string }) {
           </p>
         </div>
         <div className="row row-wrap" style={{ alignItems: 'center' }}>
-          <SalesStageBadge stage={r.stage} />
+          {hasWork(r) && <SalesStageBadge stage={r.stage} />}
+          <CommercialBadge stage={r.commercialStage ?? null} />
           {r.revision > 1 && <span className="badge badge-warn">{t(`Révision ${r.revision}`, `Revision ${r.revision}`)}</span>}
           <span className="badge">{t(SOURCE_LABEL[r.source])}</span>
           {canEdit && !r.workOrderId && (
@@ -243,7 +250,9 @@ export function RequestDetail({ id }: { id: string }) {
         </div>
       )}
 
-      <section className="card sl-panel" aria-labelledby="sl-circuit-title">
+      <OpportunitySection r={r} />
+
+      {hasWork(r) && <section className="card sl-panel" aria-labelledby="sl-circuit-title">
         <div className="sl-panel-head">
           <h2 id="sl-circuit-title" style={{ fontSize: 16, margin: 0 }}>
             {t('Parcours de la demande', 'Request journey')}
@@ -271,7 +280,7 @@ export function RequestDetail({ id }: { id: string }) {
             <i style={{ borderColor: 'var(--warn)' }} /> {t('Changements demandés', 'Changes requested')}
           </span>
         </div>
-      </section>
+      </section>}
 
       {actions.length > 0 && (
         <section className="card sl-section" style={{ marginBottom: 16 }} aria-label={t('Actions', 'Actions')}>
@@ -374,6 +383,25 @@ export function RequestDetail({ id }: { id: string }) {
 }
 
 /* ---------- Small pieces ---------- */
+
+/** The sale: its own stage and amounts, beside the work followed by the circuit. */
+function OpportunitySection({ r }: { r: SalesRequest }) {
+  const { t } = useI18n();
+  const { can } = useAuth();
+  return can('sales.access') ? (
+    <section className="card sl-section" style={{ marginBottom: 16 }} aria-label={t('Opportunité', 'Opportunity')}>
+      <h2 style={{ fontSize: 16, margin: '0 0 12px' }}>{t('Opportunité', 'Opportunity')}</h2>
+      <OpportunityBody r={r} />
+    </section>
+  ) : null;
+}
+function OpportunityBody({ r }: { r: SalesRequest }) {
+  const { t } = useI18n();
+  const { view, err, reload } = useOpportunities();
+  const row = view?.rows.find((x) => x.id === r.id);
+  if (err) return <p role="alert">{err}</p>;
+  return view && row ? <OpportunityPanel row={row} view={view} history={r.commercialHistory} reload={reload} /> : <p className="muted">{t('Chargement…', 'Loading…')}</p>;
+}
 
 function msDays(ms: number) {
   const d = ms / DAY_MS;

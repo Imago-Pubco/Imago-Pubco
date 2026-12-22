@@ -18,6 +18,21 @@ export interface CustomerPrices {
   items?: QuoteItem[];
 }
 
+/** A line of the quote with what it costs; `cost` is null when a material is missing, never zero. */
+export interface CostedLine { quantity: number; revenue: number; cost: number | null }
+
+/** The customer prices with their costs: internal, never sent to the customer. */
+export function costedPrices(estimate: Estimate, materials: Material[], settings: EstimatingSettings): { lines: CostedLine[]; prices: { name: string; breaks: ItemPrice[] }[] } {
+  const { lines } = customerPrices(estimate, materials, settings);
+  if (!lines.length) return { lines: [], prices: [] };
+  const items = itemsOf(estimate);
+  const materialOf = (it: EstimateItem) => materials.find((m) => m.id === it.spec.materialId);
+  const known = items.every(materialOf);
+  const prices = items.map((it) => ({ name: it.name, breaks: itemPriceBreaks(it, materialOf(it), settings, [...new Set(chosenFirst(it))]) }));
+  const costAt = (i: number) => (prices.length === 1 ? prices[0].breaks[i].cost : prices.reduce((s, p) => s + p.breaks[0].cost, 0));
+  return { lines: lines.map((l, i) => ({ quantity: l.quantity, revenue: l.total, cost: known ? round(costAt(i), 2) : null })), prices };
+}
+
 /** Customer prices only: never costs or margins. No lines when an item has no quantity to price. */
 export function customerPrices(estimate: Estimate, materials: Material[], settings: EstimatingSettings): CustomerPrices {
   const priced = (it: EstimateItem) =>

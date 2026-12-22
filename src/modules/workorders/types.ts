@@ -5,6 +5,7 @@
  */
 import type { L } from '@/i18n';
 import type { AccountLink } from '../estimating/types';
+import type { BcOrderLink } from '../sales/opportunities';
 import type { Docket } from './docket';
 
 export type WorkOrderStatus = 'new' | 'planned' | 'in_progress' | 'hold' | 'done' | 'shipped' | 'cancelled';
@@ -136,6 +137,8 @@ export interface WorkOrder {
   /** Server-owned: the customer's permanent account (est.clients id). */
   accountId?: string | null;
   accountLink?: AccountLink | null;
+  /** Server-owned: the Business Central order confirmed for this file. */
+  bcOrder?: BcOrderLink | null;
   customer: string;
   contact: string;
   project: string;

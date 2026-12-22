@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Check, RefreshCw, Undo2 } from 'lucide-react';
 import { useAuth } from '@/auth/AuthContext';
@@ -23,12 +24,18 @@ const REASON: Record<MatchReason, L> = {
   several: { fr: 'plusieurs comptes possibles', en: 'several possible accounts' },
   '': { fr: 'aucun compte trouvé', en: 'no account found' },
 };
+const RIGHT: Record<Linkable, string> = { 'sales.requests': 'sales.access', 'est.estimates': 'estimating.access', 'wo.orders': 'workorders.access' };
+/** A link for those who can open the page, plain text for the others (Accounting may only confirm matches). */
+function To({ right, to, className, children }: { right: string; to: string; className?: string; children: ReactNode }) {
+  const { can } = useAuth();
+  return can(right) ? <Link to={to} className={className}>{children}</Link> : <span className={className}>{children}</span>;
+}
 const hrefOf = (c: Linkable, id: string) => (c === 'sales.requests' ? `/sales?r=${encodeURIComponent(id)}` : c === 'est.estimates' ? `/estimating/${encodeURIComponent(id)}` : `/workorders/dossier/${encodeURIComponent(id)}`);
 const label = (a: { name: string; dynamicsNo?: string }) => (a.dynamicsNo ? `${a.name} (${a.dynamicsNo})` : a.name);
 const PAGE = 100;
 
 /**
- * Ventes → Clients → Correspondances: the records made before accounts existed, each with the account proposed.
+ * Ventes → Correspondances: the records made before accounts existed, each with the account proposed.
  * A person confirms; only the link is written, the typed name stays, and every link can be undone.
  */
 export function MatchReview() {
@@ -105,8 +112,8 @@ export function MatchReview() {
               <tbody>
                 {data.duplicates.map((d) => (
                   <tr key={d.keep.id + d.other.id}>
-                    <td><Link to={`/sales/accounts/${encodeURIComponent(d.keep.id)}`}>{label(d.keep)}</Link></td>
-                    <td><Link to={`/sales/accounts/${encodeURIComponent(d.other.id)}`}>{label(d.other)}</Link></td>
+                    <td><To right="sales.access" to={`/sales/accounts/${encodeURIComponent(d.keep.id)}`}>{label(d.keep)}</To></td>
+                    <td><To right="sales.access" to={`/sales/accounts/${encodeURIComponent(d.other.id)}`}>{label(d.other)}</To></td>
                     <td className="num nowrap">
                       <button className="btn btn-sm" disabled={busy} onClick={() => void run(async () => { await mergeAccounts(d.other.id, d.keep.id); return t('Comptes fusionnés', 'Accounts merged'); })}>{t('Fusionner', 'Merge')}</button>{' '}
                       <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => void run(async () => { await markDistinct(d.keep.id, d.other.id); return t('Gardés séparés', 'Kept separate'); })}>{t('Pas un doublon', 'Not a duplicate')}</button>
@@ -138,7 +145,7 @@ export function MatchReview() {
                     return (
                       <tr key={r.collection + r.id}>
                         <td><input type="checkbox" checked={picked.has(r.id) && !!targetOf(r)} disabled={!targetOf(r)} onChange={() => toggle(r.id)} aria-label={t(`Confirmer ${r.no}`, `Confirm ${r.no}`)} /></td>
-                        <td><Link to={hrefOf(r.collection, r.id)} className="mono">{r.no}</Link><div className="small muted">{t(KIND[r.collection])} · {fmtDate(r.createdAt)}</div></td>
+                        <td><To right={RIGHT[r.collection]} to={hrefOf(r.collection, r.id)} className="mono">{r.no}</To><div className="small muted">{t(KIND[r.collection])} · {fmtDate(r.createdAt)}</div></td>
                         <td>{r.customer || '—'}<div className="small muted">{[r.email, r.project].filter(Boolean).join(' · ')}</div></td>
                         <td style={{ minWidth: 240 }}>
                           {own || !first ? (
@@ -171,7 +178,7 @@ export function MatchReview() {
               <tbody>
                 {data.linked.slice(0, 25).map((l) => (
                   <tr key={l.collection + l.id}>
-                    <td><Link to={hrefOf(l.collection, l.id)} className="mono">{l.no}</Link></td>
+                    <td><To right={RIGHT[l.collection]} to={hrefOf(l.collection, l.id)} className="mono">{l.no}</To></td>
                     <td>{l.customer || '—'}</td>
                     <td>→ {label(l.account)}</td>
                     <td className="small muted">{fmtDate(l.at)}</td>

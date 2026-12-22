@@ -11,28 +11,45 @@ Audit of commit `2e1eb98`, December 22, 2026, and roadmap, updated the same day 
 | **Tested** | Implemented, and checked by automated tests and an end-to-end run on made-up data |
 | **Deployed** | Available in production |
 
-**Nothing in this document is deployed.** Phases 0 and 1 are in the development environment only and are not committed.
+**Nothing in this document is deployed.** Phases 0, 1 and 2 are on the GitHub branch `feat/crm`, one commit each, and not on `main`:
+
+| Phase | Commit |
+|---|---|
+| 0 | `f5118cc` CRM Phase 0: full price on quotes, attachment access, check of past quotes |
+| 1 | `e56a18e` CRM Phase 1: permanent accounts, matching review, customer and prospect page |
+| 2 | The commit titled "CRM Phase 2", which contains this update |
+
+The checks to make before production are in [PROCEDURES.md](PROCEDURES.md).
 
 | Item | Status |
 |---|---|
 | Phase 0: full price on quotes | Tested |
 | Phase 0: access to attachments | Tested |
 | Phase 0: check of the quotes already sent | Tested on made-up data; not run on real quotes |
-| Phase 0: tested production backup | Planned: needs a backup file from production |
+| Phase 0: tested production backup | Restore script tested on a local backup; not run on a production backup |
 | Phase 1: permanent accounts, prospects, archiving, merging | Tested |
 | Phase 1: matching review with undo | Tested |
 | Phase 1: customer and prospect page | Tested with BC unavailable; not yet tested with BC connected |
 | Phase 1: creating the account of every BC customer | Implemented; cannot be tested here without a BC connection |
-| Phases 2 to 7 | Planned |
+| Phase 2: two independent statuses, board, classification | Tested |
+| Phase 2: amounts, costs, margins, weighted amounts, recurring revenue, dates | Tested |
+| Phase 2: CAD and USD | Tested; the USD rate is typed by a person |
+| Phase 2: each dollar counted once | Tested on made-up orders and invoices; not yet tested with BC connected |
+| Phase 2: link to the BC order, cost copy kept with each quote | Cost copy tested; choosing a real BC order cannot be tested here |
+| Phase 2: matching open to Accounting without access to the rest of Sales | Tested |
+| BC Sandbox check | Script ready; not run, no Sandbox settings here |
+| Phase 2: import of HubSpot deals | Planned |
+| Phases 3 to 8 | Planned |
 
-### Phase 0 results
+### Results of Phases 0 to 2
 
 | Check | Result |
 |---|---|
 | Type check and build | Pass |
-| Automated tests | 98 of 98 pass, 15 of them new in this update and 5 on quote prices |
+| Automated tests | 117 of 117 pass, 19 of them on Phase 2 |
 | End-to-end run, Phase 0 part | 12 of 12 pass |
 | End-to-end run, Phase 1 part | 41 of 41 pass |
+| End-to-end run, Phase 2 | 44 of 44 pass |
 
 **Quote pricing.** A made-up quote with two items and shipping is sent at $4,929.19, the full price: $2,639.82 + $2,289.37. The customer page, the acceptance and the production file carry the same total. The former calculation gives $1,925.53 for it.
 
@@ -234,14 +251,14 @@ The endpoint `GET /api/crm/accounts/:id/overview` gathers the IMAGO part in one 
 
 ### 4.3 Opportunities and pipeline
 
-**Status: planned (Phase 2).** `sales.requests` becomes the opportunity. Numbers (REQ-…), history and links are kept.
+**Status: tested (Phase 2).** Page **CRM › Pipeline**. `sales.requests` is the opportunity. Numbers (REQ-…), history and links are kept.
 
 **One record, two independent statuses.**
 
 | Field | Says | Values |
 |---|---|---|
-| `commercialStage` **NEW** | Where the sale stands | `qualification`, `proposal_prep`, `proposal_sent`, `negotiation`, `won`, `lost` |
-| `operationalStage` **NEW** name | Where the work stands | Today's stages, unchanged: `received` → `estimating` → `review` → `quote_ready` → `with_client` → `accepted` → `production`, or `declined`. Empty while no work has started |
+| `commercialStage` | Where the sale stands | `qualification`, `proposal_prep`, `proposal_sent`, `negotiation`, `won`, `lost` |
+| `operationalStage` | Where the work stands | Today's stages, unchanged: `received` → `estimating` → `review` → `quote_ready` → `with_client` → `accepted` → `production`, or `declined`. Empty while no work has started |
 
 Rules:
 
@@ -249,17 +266,19 @@ Rules:
 - **IMAGO suggests, a person decides.** When a quote is sent or signed, the opportunity shows "Move to Proposal sent?" or "Mark as won?". Nothing moves by itself.
 - **Today's operations are kept.** `stage` stays in place and always holds the same value as `operationalStage`, so the circuit, estimate, quote, production and existing reports work unchanged. It is removed only once nothing reads it.
 - **An opportunity can exist before any estimate.** The estimate is created when work starts (`received`), as today.
-- **Existing requests** receive a first commercial stage from their current stage, after a preview.
+- **Existing requests** receive a first commercial stage from their current stage, after a preview. Until then they are listed apart and not counted.
+- **A lost sale needs a reason; reopening a won or lost sale needs a note.**
 - The commercial board uses `commercialStage`; Suivi keeps using `operationalStage`.
 
-**Classification** (`opportunityType`, **NEW**, one value required): new customer, new product, repeat business, cross-selling, upselling, contract renewal, customer reactivation. IMAGO proposes a value from the customer's history; the salesperson confirms.
+**Classification** (`opportunityType`, one value, required for a new opportunity): new customer, new product, repeat business, cross-selling, upselling, contract renewal, customer reactivation. IMAGO proposes a value from the customer's history; the salesperson confirms.
 
 | Need | Reuse or extend |
 |---|---|
 | Model | `src/modules/sales/types.ts` (`SalesRequest`) |
 | Operational stage changes | `POST /api/sales/requests/:id/transition`, `moveRequest` in `server/sales.ts`: unchanged |
-| Creation | `ingestRequest` in `server/sales.ts`: add a "no estimate yet" option |
-| Board | `Tracker.tsx`, `Circuit.tsx`, plus a **NEW** column board with totals |
+| Creation without an estimate, stages, amounts | `server/opportunities.ts`, `createOpportunity` in `server/sales.ts` |
+| Rules and calculations | `src/modules/sales/opportunities.ts` |
+| Board and report | `src/modules/sales/pages/Pipeline.tsx`; Suivi and the circuit are unchanged |
 | Loss reasons | `src/modules/estimating/components/LostReasonModal.tsx`, `src/modules/estimating/lost.ts` |
 
 ### 4.4 Tasks and automated follow-ups
@@ -282,7 +301,7 @@ Rules:
 
 ### 4.5 Financial intelligence and forecast
 
-**Status: planned** (fields in Phase 2, forecast in Phase 5).
+**Status:** the fields and the single count are **tested** (Phase 2); targets, the three forecast views and the comparison with BC are planned (Phase 5).
 
 | Field | How it is obtained |
 |---|---|
@@ -290,7 +309,7 @@ Rules:
 | Estimated cost | Cost of the same estimate and quantity (`itemPriceBreaks`); typed before that |
 | Estimated gross profit | Revenue − cost |
 | Estimated gross margin | Gross profit ÷ revenue; empty when revenue is zero |
-| Probability | Per commercial stage, can be changed with a reason |
+| Probability | Per commercial stage, can be changed with a reason. Starting values, to confirm with Sales: 10, 25, 50 and 75% |
 | Weighted revenue | Revenue × probability |
 | Weighted gross profit | Gross profit × probability |
 | Annual recurring revenue | Recurring amount × periods per year |
@@ -301,9 +320,9 @@ Rules:
 | Transaction currency | The currency of the deal |
 | CAD value | Amount × exchange rate, with the rate and its date kept |
 
-**Currency.** Reports are in CAD. An open opportunity uses the current rate; the rate is frozen when it is won. The source of the rate must be confirmed: IMAGO reads no exchange rates today, and quotes are always sent in CAD.
+**Currency.** Reports are in CAD. An open opportunity uses the current rate; the rate is frozen when it is won. A person with the right types the USD rate and its date in Pipeline; the source to use (bank, Bank of Canada) must be confirmed. The report can be shown in CAD or in USD. Quotes are always sent in CAD.
 
-**Access.** Costs, margins and weighted amounts are hidden from people without the right, on the server, using the method already applied to salaries (`redact` in `server/api.ts`). Forecast by rep is for managers.
+**Access.** Amounts are kept apart from the request, in `crm.deals` and `crm.quoteCosts`, which the general data address never serves. The server sends each person only what their rights allow: nothing, the amounts of their own opportunities, costs and margins, or everything. Forecast by rep is for managers.
 
 **No double-counting.** One sale moves through four forms: opportunity → accepted quote → confirmed order → invoice. They are linked in a chain, and **each dollar is counted once, at the furthest step it has reached**:
 
@@ -317,7 +336,9 @@ Rules:
 Example: a $100,000 opportunity, quote accepted at $96,000, ordered at $96,000, $40,000 invoiced. The report shows $40,000 invoiced and $56,000 on order: $96,000, not $332,000.
 
 - Only one quote per opportunity counts; replaced versions and other quantities never do.
-- A credit memo reduces the invoiced amount.
+- A credit memo reduces the invoiced amount, when BC ties it to an invoice (to check on the Sandbox).
+- A BC order belongs to one opportunity only.
+- When BC cannot be read, the order counts at the amount confirmed when it was linked.
 - A BC order linked to no opportunity appears on its own line, and is never added to the pipeline.
 - Lost opportunities count for nothing.
 
@@ -325,7 +346,7 @@ Example: a $100,000 opportunity, quote accepted at $96,000, ordered at $96,000, 
 
 ### 4.6 Profitability: estimated versus actual
 
-**Status: planned** (links in Phase 2, report in Phase 8). The links are created early, because a link missing at the time of the sale is hard to rebuild later.
+**Status:** the links are **tested** (Phase 2), except choosing a real BC order; the report is planned (Phase 8). The links are created early, because a link missing at the time of the sale is hard to rebuild later.
 
 ```
 account ── opportunity ── estimate (frozen when quoted) ── quote ── production file ── BC order ── BC invoices
@@ -336,8 +357,8 @@ account ── opportunity ── estimate (frozen when quoted) ── quote ─
 | Link or cost | Today | To add |
 |---|---|---|
 | Opportunity → estimate, quote, production file | Exists | None |
-| Estimate as it was when quoted | Missing: the estimate can still change | Cost and price copy kept with each quote, hidden from the customer and from people without the right |
-| Production file → BC order | Missing | `bcOrderNo` on `wo.orders`, chosen from the customer's orders and confirmed |
+| Estimate as it was when quoted | Kept in `crm.quoteCosts` for each quote sent from Phase 2 on, by quantity and item, hidden from the customer and from people without the right | Older quotes have none: it cannot be rebuilt with certainty |
+| Production file → BC order | `bcOrder` on `wo.orders`, chosen from the customer's orders by a person | None |
 | BC order → invoices | In BC | Read, never copied |
 | Materials bought | `pur.requisitions` carry the production file | Actual price paid, by line |
 | Waste | Job card of each operation | None |
@@ -403,24 +424,26 @@ BC customer (master) ── number ──┐
 | `sales.customerContacts` | `hubspotId`, `lifecycle`, `ownerId`, `consent` | Planned |
 | `sales.requests`, `wo.orders` | `accountId`, `accountLink` (who confirmed, when, why) | Tested |
 | `est.estimates` | `accountLink`; the account is the existing `clientId` | Tested |
-| `sales.requests` | `commercialStage`, `operationalStage`, `opportunityType`, the fields of 4.5, `contactId`, `lost`, `hubspotDealId` | Planned |
-| `sales.quotes` | Copy of the estimate's costs (4.6) | Planned |
-| `wo.orders` | `bcOrderNo` | Planned |
+| `sales.requests` | `commercialStage`, `operationalStage`, `commercialHistory`, `opportunityType`, `lost` | Tested |
+| `crm.deals` | The amounts and dates of 4.5, one record per request | Tested |
+| `crm.quoteCosts` | Copy of the estimate's costs (4.6), one record per quote | Tested |
+| `wo.orders` | `bcOrder` | Tested, except with BC |
+| `sales.requests` | `contactId`, `hubspotDealId` | Planned |
 | `ship.labels`, `pm.clients`, `ship.addresses` | `accountId` | Planned |
 | `pm.tasks` | `projectId` optional, `accountId`, `requestId`, `remindAt`, `ruleKey` | Planned |
 | `sales.reps` | `userId`, `targets` | Planned |
 
 The BC number is stored on the account only, not copied on each record, so it cannot become out of date. A quote's account is that of its request: issued quotes are not modified.
 
-Typed names remain as they were at the time. `accountId` and `accountLink` are in `SERVER_OWNED`, so only the server changes them; the stages, `probability` and `lost` will be too.
+Typed names remain as they were at the time. `accountId` and `accountLink` are in `SERVER_OWNED`, so only the server changes them; so are both stages, the type, `lost` and `bcOrder`.
 
-**NEW collections, only two:** `crm.activities` and `crm.rules` (follow-up rules).
+**Collections added by the CRM:** `crm.deals` and `crm.quoteCosts` (amounts and costs, apart so that they can be protected). Planned: `crm.activities` and `crm.rules` (follow-up rules).
 
 **Indexes** on `docs` for `accountId`, `clientId`, `requestId`, `estimateId` and `dynamicsNo` (tested); activity date in Phase 3.
 
 ### 5.3 Linking existing records
 
-**Status: tested.** In **Clients › Correspondances**, right `sales.accounts.match`:
+**Status: tested.** In **CRM › Correspondances**, right `sales.accounts.match`:
 
 1. The server proposes an account: client chosen on the linked estimate, then same e-mail, same company domain, same name. Public mailboxes such as Gmail are ignored.
 2. Proposals are certain, probable or without a proposal. Only the certain ones are ticked in advance.
@@ -471,7 +494,8 @@ The module keeps its address (`/sales`), its name "CRM" and its rights. Existing
 | Menu | Content | Origin |
 |---|---|---|
 | **My day** | Tasks, follow-ups, recent answers | **NEW** page |
-| **Pipeline** | Board, circuit, list | Suivi and Demandes, combined |
+| **Pipeline** | Board and report by commercial stage | Built. Suivi and Demandes stay as they are, for the work |
+| **Correspondances** | Matching review | Built, a page of its own |
 | **Clients** | Customers and prospects | Existing, extended |
 | **Contacts** | All contacts, including leads | Leads, extended |
 | **Commandes** | BC orders | Unchanged |
@@ -479,10 +503,21 @@ The module keeps its address (`/sales`), its name "CRM" and its rights. Existing
 
 "Nouvelle demande" becomes a button on every page. "Formulaire public" moves with follow-up rules and stages to the module's settings.
 
-**New rights:** `crm.activities`, `crm.forecast`, `crm.forecast.all`, `crm.rules`. The merge right exists as `sales.accounts.match`. Two rules:
+**Rights of the CRM**, given in **Administration › Groupes d'accès**, to a group or to one person. No name is written in the code.
+
+| Right | Allows |
+|---|---|
+| `sales.opportunities.edit` | Create, classify and move opportunities |
+| `sales.amounts.view` | See the amounts of one's own opportunities |
+| `sales.forecast.all` | See the amounts of all reps |
+| `sales.costs.view` | See costs, profits and margins |
+| `sales.opportunities.settings` | USD rate, probabilities, first stage of existing requests |
+| `sales.accounts.match` | Confirm matches and merge accounts; works without any other Sales right |
+
+A group that already holds all of Sales (`sales.*`) receives these rights, including costs: review it before the release. Planned: `crm.activities`, `crm.rules`. Two rules:
 
 - Anyone with `sales.access` sees all accounts and requests (decision 3).
-- `sales.requests` is also readable by Estimating and Production. Amount and probability must be hidden from them (4.5).
+- `sales.requests` is also readable by Estimating and Production. Amounts and probability are not on that record, so they do not receive them (4.5).
 
 ---
 
@@ -492,9 +527,9 @@ Each phase is usable alone and can be released separately.
 
 | Phase | Content | Size | Status | Done when |
 |---|---|---|---|---|
-| **0. Foundations** | Problems A and B, check of the quotes sent, tested production backup | S | Tested, except the backup and the real report | The price sent equals the price on screen; past quotes are reviewed |
+| **0. Foundations** | Problems A and B, check of the quotes sent, tested production backup | S | Tested, except the production backup and the real report | The price sent equals the price on screen; past quotes are reviewed |
 | **1. Identity and 360°** | Permanent accounts, prospects, matching review, indexes, customer page | L | Tested in development; BC part to test | A customer's requests, quotes and production appear on its page |
-| **2. Opportunities** | Two statuses, classification, financial fields, single-count chain, BC order link, cost copy, loss reasons, board, HubSpot deals | L | Planned | The team can run its pipeline in IMAGO |
+| **2. Opportunities** | Two statuses, classification, financial fields, single-count chain, BC order link, cost copy, loss reasons, board, HubSpot deals | L | Tested in development; BC part to test; HubSpot deals planned | The team can run its pipeline in IMAGO |
 | **3. Activities** | Activity log, timeline, Outlook button, HubSpot history | L | Planned | A call or e-mail is found on the customer's page |
 | **4. Follow-ups** | Tasks, My day, rules, reminders | M | Planned | No sent quote goes without a follow-up |
 | **5. Forecast and customer intelligence** | Weighted revenue and profit, CAD reports, targets, comparison with BC, measures of 4.7 | L | Planned | The monthly forecast is read in IMAGO |
@@ -502,13 +537,15 @@ Each phase is usable alone and can be released separately.
 | **7. Clean-up** | Retire `pm.clients`, second customer screen, old follow-up notes | M | Planned | One place per subject |
 | **8. Profitability** | Estimated versus actual by production file, customer and product | L | Planned | The real margin of a finished job is known |
 
-### Before Phase 1 goes to production
+### Before Phases 0 to 2 go to production
 
-1. Take and test a backup.
-2. Give `sales.accounts.match` to one person in Sales and one in Accounting. Administrators already have it. The person in Accounting also needs access to Sales.
+1. Take and test a backup, run the BC Sandbox check and prepare the review of the quotes: [PROCEDURES.md](PROCEDURES.md).
+2. Give `sales.accounts.match` to one person in Sales and one in Accounting. Administrators already have it. The person in Accounting needs no other Sales right.
+   Give the Pipeline rights (section 7).
 3. Deploy, then run the price check and review the results.
 4. Open one BC customer to test the BC part, then create the missing accounts.
 5. Confirm the matches.
+6. In Pipeline, type the USD rate, confirm the probabilities, then review and apply the first stage of the existing requests.
 
 **In every phase:** new fields are optional, old data stays readable, migrations are tested on a copy with a preview, and a backup is taken before release. New features can be limited to a pilot group through access rights.
 
@@ -552,4 +589,4 @@ The recommendations below were confirmed on December 22, 2026.
 - Production was not opened. Real volumes and the number of unlinked records must be measured before the matches are confirmed.
 - Which HubSpot features the team uses beyond contacts and deals is unknown.
 - Problem A was reproduced with IMAGO's own price functions on made-up data, not on a real quote.
-- Phase 1 was tested without BC. Its BC part is limited to reading.
+- Phases 1 and 2 were tested without BC. Their BC part is limited to reading.

@@ -791,6 +791,34 @@ export const HELP_A: HelpTopic[] = [
     keywords: ['ventes', 'suivi', 'demandes', 'circuit', 'tracker', 'blocage', 'bloquée', 'sales', 'tracking', 'requests', 'blocked'],
   },
   {
+    id: 'sales.pipeline',
+    module: 'sales',
+    path: '/sales/pipeline',
+    permission: 'sales.access',
+    title: bi('Pipeline', 'Pipeline'),
+    summary: bi(
+      'Le pipeline montre où en est chaque vente, de la qualification à la vente gagnée ou perdue, avec ses montants. L’étape commerciale est indépendante du travail d’estimation et de production : déplacer une carte ne change rien à ce travail.',
+      'The pipeline shows where each sale stands, from qualification to won or lost, with its amounts. The commercial stage is independent of the estimating and production work: moving a card changes nothing in that work.',
+    ),
+    tips: [
+      bi('Glissez une carte dans une autre colonne, ou utilisez sa liste « Déplacer vers… ».', 'Drag a card to another column, or use its “Move to…” list.'),
+      bi('Quand une offre est envoyée ou acceptée, Imago propose l’étape suivante ; rien ne bouge sans votre clic.', 'When a quote is sent or accepted, Imago suggests the next stage; nothing moves without your click.'),
+      bi('Dans « Rapport », chaque dollar est compté une seule fois : facturé, commandé, accepté ou encore ouvert.', 'In “Report”, each dollar is counted once: invoiced, ordered, accepted or still open.'),
+      bi('Les montants, les coûts et les marges visibles dépendent de vos droits.', 'The amounts, costs and margins you see depend on your rights.'),
+    ],
+    howTo: [
+      {
+        q: bi('Comment créer une opportunité sans estimation ?', 'How do I create an opportunity without an estimate?'),
+        a: bi('Cliquez « Nouvelle opportunité », choisissez le client, le projet et le type. Commencez l’estimation plus tard avec « Commencer l’estimation ».', 'Click “New opportunity”, choose the customer, project and type. Start the estimate later with “Start the estimate”.'),
+      },
+      {
+        q: bi('Comment inscrire les montants et les dates ?', 'How do I enter amounts and dates?'),
+        a: bi('Ouvrez la carte, puis « Modifier les montants » : revenu, coût, récurrence, investissement, probabilité, fermeture et factures prévues.', 'Open the card, then “Edit amounts”: revenue, cost, recurrence, investment, probability, closing and expected invoices.'),
+      },
+    ],
+    keywords: ['pipeline', 'opportunité', 'opportunités', 'kanban', 'prévision', 'marge', 'pondéré', 'gagnée', 'perdue', 'opportunity', 'forecast', 'margin', 'weighted', 'won', 'lost'],
+  },
+  {
     id: 'sales.requests',
     module: 'sales',
     path: '/sales/requests',

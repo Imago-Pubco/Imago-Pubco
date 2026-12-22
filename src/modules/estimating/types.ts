@@ -609,7 +609,7 @@ export interface Estimate {
   customer: string;
   /** Saved client this estimate is for (absent for a one-time client typed in by hand). */
   clientId?: string;
-  /** Server-owned: set when the client was confirmed in the account review (Ventes → Clients → Correspondances). */
+  /** Server-owned: set when the client was confirmed in the account review (Ventes → Correspondances). */
   accountLink?: AccountLink | null;
   contact: string;
   email: string;

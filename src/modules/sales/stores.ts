@@ -37,6 +37,8 @@ const ORDER = SALES_STAGES as readonly string[];
 /** Position on the circuit (0 = received ... 6 = production), -1 for declined. */
 export const stageIndex = (s: SalesStage): number => ORDER.indexOf(s);
 
+/** False for an opportunity whose work has not started: it stays out of the operational screens. */
+export const hasWork = (r: SalesRequest) => r.operationalStage !== null;
 export const isClosed = (r: SalesRequest) => r.stage === 'declined' || r.stage === 'production';
 export const isWon = (r: SalesRequest) => r.stage === 'accepted' || r.stage === 'production';
 export const isBlocked = (r: SalesRequest) => !!r.blocker;
@@ -215,6 +217,22 @@ const ERROR_TEXT: Record<string, { fr: string; en: string }> = {
   unsupported_type: { fr: 'Type de fichier non pris en charge (images ou PDF).', en: 'Unsupported file type (images or PDF).' },
   too_many_requests: { fr: 'Trop de requêtes, réessayez plus tard.', en: 'Too many requests, try again later.' },
   not_found: { fr: 'Élément introuvable.', en: 'Not found.' },
+  forbidden: { fr: 'Vous n’avez pas le droit de faire cette action.', en: 'You do not have the right to do this.' },
+  changed_meanwhile: { fr: 'Une autre personne vient de modifier cette opportunité. Les données à jour sont affichées : recommencez.', en: 'Someone else just changed this opportunity. The current data is shown: try again.' },
+  lost_reason: { fr: 'Indiquez pourquoi l’opportunité est perdue.', en: 'Say why the opportunity was lost.' },
+  type_required: { fr: 'Choisissez un type d’opportunité.', en: 'Choose an opportunity type.' },
+  customer_and_project_required: { fr: 'Indiquez le client et le projet.', en: 'Enter the customer and the project.' },
+  invalid_amounts: { fr: 'Un montant, un pourcentage ou une date n’est pas valide.', en: 'An amount, a percentage or a date is not valid.' },
+  probability_reason: { fr: 'Donnez la raison de la probabilité modifiée.', en: 'Give the reason for the changed probability.' },
+  recurring_incomplete: { fr: 'Pour un revenu récurrent, indiquez le montant et le nombre de fois par année.', en: 'For recurring revenue, enter the amount and how many times a year.' },
+  one_time_too_high: { fr: 'Le revenu unique dépasse le revenu estimé.', en: 'The one-time revenue is higher than the estimated revenue.' },
+  schedule_total: { fr: 'Le total des factures prévues doit être égal au revenu estimé.', en: 'The expected invoices must add up to the estimated revenue.' },
+  work_started: { fr: 'Le travail est déjà commencé.', en: 'The work has already started.' },
+  work_not_started: { fr: 'Commencez d’abord l’estimation.', en: 'Start the estimate first.' },
+  bc_customer_first: { fr: 'Liez d’abord la demande à un compte qui a un numéro Business Central.', en: 'First link the request to an account that has a Business Central number.' },
+  order_not_found: { fr: 'Commande introuvable dans Business Central.', en: 'Order not found in Business Central.' },
+  order_other_customer: { fr: 'Cette commande appartient à un autre client.', en: 'This order belongs to another customer.' },
+  order_taken: { fr: 'Cette commande est déjà liée à une autre opportunité.', en: 'This order is already linked to another opportunity.' },
 };
 
 /** Turns a known server error code into a readable message; anything else is passed through unchanged. */

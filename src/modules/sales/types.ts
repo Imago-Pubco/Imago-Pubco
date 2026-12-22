@@ -4,6 +4,8 @@
  * Pure types and constants only: no browser or Node APIs.
  */
 import type { AccountLink, PackagingSpec } from '../estimating/types';
+import type { LostInfo } from '../estimating/lost';
+import type { CommercialEvent, CommercialStage, OpportunityType } from './opportunities';
 
 /** The circuit a request travels. Order matters (the dashboard draws it left to right). */
 export const SALES_STAGES = ['received', 'estimating', 'review', 'quote_ready', 'with_client', 'accepted', 'production'] as const;
@@ -92,6 +94,14 @@ export interface SalesRequest {
   source: RequestSource;
   /** Server-owned: change it through POST /api/sales/requests/:id/transition. */
   stage: SalesStage;
+  /** Server-owned, always the same as `stage`; null while the opportunity exists and no work has started. */
+  operationalStage?: SalesStage | null;
+  /** Server-owned: where the sale stands, independent of the work (see opportunities.ts). */
+  commercialStage?: CommercialStage | null;
+  commercialHistory?: CommercialEvent[];
+  opportunityType?: OpportunityType | null;
+  /** Why it was lost. */
+  lost?: LostInfo | null;
   /** Server-owned. Starts at 1; +1 each time the customer asks for changes. */
   revision: number;
   /** Server-owned. */

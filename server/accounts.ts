@@ -117,7 +117,7 @@ interface Helpers {
 }
 
 export function registerAccountRoutes(r: Router, { wrap, me, forbid, audit }: Helpers) {
-  const mayRead = (a: AuthInfo) => a.canAny('sales.access', 'sales.customers');
+  const mayRead = (a: AuthInfo) => a.canAny('sales.access', 'sales.customers', 'sales.accounts.match');
   const mayEdit = (a: AuthInfo) => a.can('sales.edit');
   const mayMatch = (a: AuthInfo) => a.can('sales.accounts.match');
 

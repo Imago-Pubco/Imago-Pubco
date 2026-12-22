@@ -8,7 +8,7 @@ import { useI18n } from '@/i18n';
 import { Page } from '@/components/Page';
 import { Empty, PageHeader, useToast } from '@/components/ui';
 import { SalesStageBadge } from '../components/Circuit';
-import { BLOCKER_SHORT, followUpState, isClosed, salesEstimates, salesRequests } from '../stores';
+import { BLOCKER_SHORT, followUpState, hasWork, isClosed, salesEstimates, salesRequests } from '../stores';
 import { BLOCKER_LABEL, SALES_STAGES, STAGE_LABEL, type SalesRequest, type SalesStage } from '../types';
 
 type SortKey = 'no' | 'customer' | 'stage' | 'dueDate' | 'ownerId' | 'updatedAt';
@@ -35,6 +35,7 @@ export function RequestList() {
   const filtered = useMemo(() => {
     const s = q.trim().toLowerCase();
     const list = rows.filter((r) => {
+      if (!hasWork(r)) return false;
       if (stage === 'open' && isClosed(r)) return false;
       if (stage !== 'all' && stage !== 'open' && r.stage !== stage) return false;
       if (blockedOnly && !r.blocker) return false;

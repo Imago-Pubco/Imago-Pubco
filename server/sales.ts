@@ -9,11 +9,12 @@ import { z } from 'zod';
 import { FINISHES, OPTIONS, PACKAGING_TYPES, STYLES } from '../src/modules/estimating/catalog.ts';
 import { DEFAULT_EST_SETTINGS } from '../src/modules/estimating/defaults.ts';
 import { itemsOf } from '../src/modules/estimating/extras.ts';
-import { customerPrices } from '../src/modules/estimating/quotePrice.ts';
+import { costedPrices, customerPrices } from '../src/modules/estimating/quotePrice.ts';
 import type { Estimate, EstimateStatus, EstimatingSettings, Material, PackagingSpec, PackagingType } from '../src/modules/estimating/types.ts';
 import type { User } from '../src/data/types.ts';
 import type { FormField, Quote, QuoteResponse, RequestAnalysis, RequestSource, SalesNote, SalesRequest, SalesStage, StageEvent, StudioStatus } from '../src/modules/sales/types.ts';
 import { DEFAULT_REQUEST_FORM, answersToRequestFields, parseQuantities } from '../src/modules/sales/formFields.ts';
+import type { OpportunityType, QuoteCosts } from '../src/modules/sales/opportunities.ts';
 import { buildEstimateDraft } from '../src/modules/sales/autoEstimate.ts';
 import { usableAccount } from './accounts.ts';
 import type { AuthInfo } from './auth.ts';
@@ -50,7 +51,7 @@ const CLEAR = null as unknown as undefined;
 
 /** Allocation of numbers and creation of documents run one at a time, so two requests never get the same number. */
 let chain: Promise<unknown> = Promise.resolve();
-function serial<T>(fn: () => Promise<T>): Promise<T> {
+export function serial<T>(fn: () => Promise<T>): Promise<T> {
   const run = chain.then(fn, fn);
   chain = run.catch(() => undefined);
   return run;
@@ -319,6 +320,9 @@ export async function ingestRequest(input: IngestInput): Promise<SalesRequest | 
       no,
       source: input.source,
       stage: 'received',
+      operationalStage: 'received',
+      commercialStage: 'qualification',
+      commercialHistory: [{ at, by: input.createdBy || 'system', from: null, to: 'qualification' }],
       revision: 1,
       history: [{ at, by: input.source === 'form' ? 'client' : input.createdBy || 'system', from: null, to: 'received' }],
       customer: merged.customer,
@@ -345,29 +349,87 @@ export async function ingestRequest(input: IngestInput): Promise<SalesRequest | 
     await db.insertDoc('sales.requests', request);
     broadcast('sales.requests');
 
-    try {
-      const settings = await estSettings();
-      const est = buildEstimateDraft({
-        request,
-        materials,
-        settings,
-        no: `S${await nextSeq('est.estimates')}`,
-        ownerId: input.ownerId,
-        now: at,
-        id: uid('e_'),
-      });
-      await db.insertDoc('est.estimates', est);
-      const to: SalesStage = est.status === 'review' ? 'review' : 'estimating';
-      const ev: StageEvent = { at, by: 'system', from: 'received', to };
-      const patch: Partial<SalesRequest> = { stage: to, estimateId: est.id, history: [...request.history, ev], updatedAt: at };
-      await db.updateDoc<SalesRequest>('sales.requests', id, patch);
-      broadcast('est.estimates');
-      broadcast('sales.requests');
-      return { ...request, ...patch } as SalesRequest;
-    } catch (e) {
-      console.error('[sales] estimate draft failed for', no, e);
-      return request;
-    }
+    return draftEstimate(request, materials);
+  });
+}
+
+/** The first estimate of a request, made from what is known; the request is kept as received if it fails. Runs inside `serial`. */
+async function draftEstimate(request: SalesRequest, materials: Material[]): Promise<SalesRequest> {
+  const at = now();
+  try {
+    const est = buildEstimateDraft({
+      request,
+      materials,
+      settings: await estSettings(),
+      no: `S${await nextSeq('est.estimates')}`,
+      ownerId: request.ownerId,
+      now: at,
+      id: uid('e_'),
+    });
+    await db.insertDoc('est.estimates', est);
+    const to: SalesStage = est.status === 'review' ? 'review' : 'estimating';
+    const ev: StageEvent = { at, by: 'system', from: 'received', to };
+    const patch: Partial<SalesRequest> = { stage: to, operationalStage: to, estimateId: est.id, history: [...request.history, ev], updatedAt: at };
+    await db.updateDoc<SalesRequest>('sales.requests', request.id, patch);
+    broadcast('est.estimates');
+    broadcast('sales.requests');
+    return { ...request, ...patch } as SalesRequest;
+  } catch (e) {
+    console.error('[sales] estimate draft failed for', request.no, e);
+    return request;
+  }
+}
+
+/** An opportunity with no work yet: a request without estimate, whose operational stage is empty until startWork. */
+export async function createOpportunity(input: { customer: string; project: string; contact: string; email: string; description: string; ownerId: string; accountId?: string; type: OpportunityType }): Promise<SalesRequest> {
+  return serial(async () => {
+    const at = now();
+    const request: SalesRequest = {
+      id: uid('r_'),
+      no: `REQ-${await nextSeq('sales.requests')}`,
+      source: 'manual',
+      stage: 'received',
+      operationalStage: null,
+      commercialStage: 'qualification',
+      commercialHistory: [{ at, by: input.ownerId, from: null, to: 'qualification' }],
+      opportunityType: input.type,
+      revision: 1,
+      history: [],
+      customer: input.customer,
+      contact: input.contact,
+      email: validEmail(input.email) ? input.email : '',
+      phone: '',
+      project: input.project,
+      dueDate: '',
+      ownerId: input.ownerId,
+      description: input.description,
+      spec: {},
+      quantities: [],
+      fileIds: [],
+      analysis: { status: 'none', summary: '', assumptions: [], questions: [], confidence: 'low' },
+      studio: { status: 'none', brief: '', fileIds: [] },
+      notes: [],
+      createdAt: at,
+      updatedAt: at,
+      createdBy: input.ownerId,
+      ...(input.accountId ? { accountId: input.accountId } : {}),
+    };
+    await db.insertDoc('sales.requests', request);
+    broadcast('sales.requests');
+    return request;
+  });
+}
+
+/** Starts the work of an opportunity: it is received, then its first estimate is drafted. */
+export async function startWork(id: string, by: string): Promise<SalesRequest | 'not_found' | 'already'> {
+  return serial(async () => {
+    const request = await getRequest(id);
+    if (!request) return 'not_found';
+    if (request.operationalStage !== null) return 'already';
+    const at = now();
+    const started = await db.updateDoc<SalesRequest>('sales.requests', id, { operationalStage: 'received', history: [{ at, by, from: null, to: 'received' }], updatedAt: at });
+    broadcast('sales.requests');
+    return draftEstimate(started ?? request, await db.listDocs<Material>('est.materials'));
   });
 }
 
@@ -409,7 +471,7 @@ async function moveRequest(
 ): Promise<SalesRequest> {
   const at = now();
   const ev: StageEvent = { at, by, from: request.stage, to, ...(note ? { note } : {}) };
-  const patch: Partial<SalesRequest> = { ...extra, stage: to, history: [...request.history, ev], updatedAt: at };
+  const patch: Partial<SalesRequest> = { ...extra, stage: to, operationalStage: to, history: [...request.history, ev], updatedAt: at };
   const updated = (await db.updateDoc<SalesRequest>('sales.requests', request.id, patch)) ?? ({ ...request, ...patch } as SalesRequest);
   broadcast('sales.requests');
   if (request.estimateId && est && (est.status || est.action || est.extra)) {
@@ -679,6 +741,7 @@ export function registerSalesRoutes(r: express.Router, h: SalesHelpers) {
     const a = me(req);
     const request = await getRequest(String(req.params.id));
     if (!request) return res.status(404).json({ error: 'not_found' });
+    if (request.operationalStage === null) return res.status(409).json({ error: 'work_not_started' });
     const to = String(req.body?.to ?? '') as SalesStage;
     const note = str(req.body?.note, 2000);
     const rule = moveRule(request.stage, to);
@@ -761,7 +824,8 @@ export function registerSalesRoutes(r: express.Router, h: SalesHelpers) {
     const message = str(req.body?.message, 4000);
     const materials = await db.listDocs<Material>('est.materials');
     // The same prices as the estimate screen: every item with its operations, packaging and shipping.
-    const { lines, items } = customerPrices(estimate, materials, await estSettings());
+    const settings = await estSettings();
+    const { lines, items } = customerPrices(estimate, materials, settings);
     if (!lines.length) return res.status(409).json({ error: 'no_quantities' });
 
     const at = now();
@@ -795,6 +859,9 @@ export function registerSalesRoutes(r: express.Router, h: SalesHelpers) {
         sentBy: a.user.id,
       };
       await db.insertDoc('sales.quotes', created);
+      // What it costs today, for the later comparison with the actual cost. Kept apart: the quote itself never holds a cost.
+      const costs: QuoteCosts = { id: created.id, requestId: request.id, estimateId: estimate.id, at, ...costedPrices(estimate, materials, settings), items: itemsOf(estimate), settings };
+      await db.insertDoc('crm.quoteCosts', costs);
       broadcast('sales.quotes');
       return created;
     });

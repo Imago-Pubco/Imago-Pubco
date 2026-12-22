@@ -157,10 +157,10 @@ export function Can({ permission, children, fallback = null }: { permission: str
   return <>{can(permission) ? children : fallback}</>;
 }
 
-export function RequirePermission({ permission, children }: { permission: string; children: ReactNode }) {
+export function RequirePermission({ permission, children }: { /** With a list, any one of them. */ permission: string | string[]; children: ReactNode }) {
   const { can } = useAuth();
   const { t } = useI18n();
-  if (can(permission)) return <>{children}</>;
+  if ([permission].flat().some(can)) return <>{children}</>;
   return (
     <div className="page">
       <div className="card empty">

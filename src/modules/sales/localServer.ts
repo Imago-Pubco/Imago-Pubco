@@ -13,10 +13,11 @@ import type { WorkOrder } from '@/modules/workorders/types';
 import { FINISHES, OPTIONS, PACKAGING_TYPES, STYLES } from '../estimating/catalog';
 import { DEFAULT_EST_SETTINGS } from '../estimating/defaults';
 import { itemsOf } from '../estimating/extras';
-import { customerPrices } from '../estimating/quotePrice';
+import { costedPrices, customerPrices } from '../estimating/quotePrice';
 import type { Estimate, EstimateStatus, EstimatingSettings, Material, PackagingSpec, PackagingType } from '../estimating/types';
 import type { FormField, Quote, QuoteResponse, RequestSource, SalesNote, SalesRequest, SalesStage, StageEvent, StudioStatus } from './types';
 import { DEFAULT_REQUEST_FORM, answersToRequestFields, parseQuantities } from './formFields';
+import type { OpportunityType, QuoteCosts } from './opportunities';
 import { buildEstimateDraft } from './autoEstimate';
 import type { CreateRequestBody } from './stores';
 
@@ -41,6 +42,7 @@ const estimates = collection<Estimate>('est.estimates');
 const materials = collection<Material>('est.materials');
 const estSettingsRows = collection<EstimatingSettings>('est.settings');
 const workOrders = collection<WorkOrder>('wo.orders');
+const quoteCosts = collection<QuoteCosts>('crm.quoteCosts');
 const appSettings = collection<{ id: string; value: unknown }>('app.settings');
 
 /** Uploaded image or PDF. `public` marks files sent through the public form (only those may be attached to a public request). */
@@ -202,6 +204,9 @@ async function ingest(input: IngestInput): Promise<SalesRequest> {
       no: `REQ-${nextSeq(await requests.list())}`,
       source: input.source,
       stage: 'received',
+      operationalStage: 'received',
+      commercialStage: 'qualification',
+      commercialHistory: [{ at, by: input.createdBy || 'system', from: null, to: 'qualification' }],
       revision: 1,
       history: [{ at, by: input.source === 'form' ? 'client' : input.createdBy || 'system', from: null, to: 'received' }],
       customer: str(f.customer, 300),
@@ -226,26 +231,61 @@ async function ingest(input: IngestInput): Promise<SalesRequest> {
     };
     await requests.insert(request);
 
-    try {
-      const est = buildEstimateDraft({
-        request,
-        materials: mats,
-        settings: await estSettings(),
-        no: `S${nextSeq(await estimates.list())}`,
-        ownerId: input.ownerId,
-        now: at,
-        id: uid('e_'),
-      });
-      await estimates.insert(est);
-      const to: SalesStage = est.status === 'review' ? 'review' : 'estimating';
-      const ev: StageEvent = { at, by: 'system', from: 'received', to };
-      const patch: Partial<SalesRequest> = { stage: to, estimateId: est.id, history: [...request.history, ev], updatedAt: at };
-      await requests.update(id, patch);
-      return { ...request, ...patch } as SalesRequest;
-    } catch (e) {
-      console.error('[sales] estimate draft failed for', request.no, e);
-      return request;
-    }
+    return draftEstimate(request, mats);
+  });
+}
+
+/** The first estimate of a request, made from what is known; the request is kept as received if it fails. Runs inside `serial`. */
+async function draftEstimate(request: SalesRequest, mats: Material[]): Promise<SalesRequest> {
+  const at = now();
+  try {
+    const est = buildEstimateDraft({
+      request,
+      materials: mats,
+      settings: await estSettings(),
+      no: `S${nextSeq(await estimates.list())}`,
+      ownerId: request.ownerId,
+      now: at,
+      id: uid('e_'),
+    });
+    await estimates.insert(est);
+    const to: SalesStage = est.status === 'review' ? 'review' : 'estimating';
+    const ev: StageEvent = { at, by: 'system', from: 'received', to };
+    const patch: Partial<SalesRequest> = { stage: to, operationalStage: to, estimateId: est.id, history: [...request.history, ev], updatedAt: at };
+    await requests.update(request.id, patch);
+    return { ...request, ...patch } as SalesRequest;
+  } catch (e) {
+    console.error('[sales] estimate draft failed for', request.no, e);
+    return request;
+  }
+}
+
+/** POST /crm/opportunities: an opportunity with no work yet. */
+export async function localCreateOpportunity(input: { customer: string; project: string; contact: string; email: string; description: string; accountId?: string; type: OpportunityType }, userId: string): Promise<SalesRequest> {
+  if (!input.customer.trim() || !input.project.trim()) return fail(400, 'customer_and_project_required');
+  return serial(async () => {
+    const at = now();
+    const request: SalesRequest = {
+      id: uid('r_'), no: `REQ-${nextSeq(await requests.list())}`, source: 'manual', stage: 'received', operationalStage: null,
+      commercialStage: 'qualification', commercialHistory: [{ at, by: userId, from: null, to: 'qualification' }], opportunityType: input.type,
+      revision: 1, history: [], customer: input.customer.trim(), contact: input.contact, email: input.email, phone: '', project: input.project.trim(), dueDate: '',
+      ownerId: userId, description: input.description, spec: {}, quantities: [], fileIds: [],
+      analysis: { status: 'none', summary: '', assumptions: [], questions: [], confidence: 'low' }, studio: { status: 'none', brief: '', fileIds: [] },
+      notes: [], createdAt: at, updatedAt: at, createdBy: userId, ...(input.accountId ? { accountId: input.accountId } : {}),
+    };
+    return requests.insert(request);
+  });
+}
+
+/** POST /crm/opportunities/:id/start. */
+export async function localStartWork(id: string, userId: string): Promise<SalesRequest> {
+  return serial(async () => {
+    const request = await requests.get(id);
+    if (!request) return fail(404, 'not_found');
+    if (request.operationalStage !== null) return fail(409, 'work_started');
+    const at = now();
+    const started = await requests.update(id, { operationalStage: 'received', history: [{ at, by: userId, from: null, to: 'received' }], updatedAt: at });
+    return draftEstimate(started, await materials.list());
   });
 }
 
@@ -286,7 +326,7 @@ async function moveRequest(
 ): Promise<SalesRequest> {
   const at = now();
   const ev: StageEvent = { at, by, from: request.stage, to, ...(note ? { note } : {}) };
-  const patch: Partial<SalesRequest> = { ...extra, stage: to, history: [...request.history, ev], updatedAt: at };
+  const patch: Partial<SalesRequest> = { ...extra, stage: to, operationalStage: to, history: [...request.history, ev], updatedAt: at };
   const updated = await requests.update(request.id, patch);
   if (request.estimateId && est && (est.status || est.action || est.extra)) {
     const e = await estimates.get(request.estimateId);
@@ -390,6 +430,7 @@ export async function localCreateRequest(body: CreateRequestBody, userId: string
 export async function localTransition(id: string, to: SalesStage, note: string | undefined, userId: string): Promise<SalesRequest> {
   const request = await requests.get(id);
   if (!request) return fail(404, 'not_found');
+  if (request.operationalStage === null) return fail(409, 'work_not_started');
   const text = str(note, 2000);
   const rule = moveRule(request.stage, to);
   if (!rule) return fail(400, 'invalid_move');
@@ -470,7 +511,8 @@ export async function localSendQuote(
   const notes = str(body.notes, 4000);
   const mats = await materials.list();
   // The same prices as the estimate screen: every item with its operations, packaging and shipping.
-  const { lines, items } = customerPrices(estimate, mats, await estSettings());
+  const settings = await estSettings();
+  const { lines, items } = customerPrices(estimate, mats, settings);
   if (!lines.length) return fail(409, 'no_quantities');
 
   const at = now();
@@ -502,6 +544,7 @@ export async function localSendQuote(
       sentBy: userId,
     };
     await quotes.insert(created);
+    await quoteCosts.insert({ id: created.id, requestId: request.id, estimateId: estimate.id, at, ...costedPrices(estimate, mats, settings), items: itemsOf(estimate), settings });
     return created;
   });
 

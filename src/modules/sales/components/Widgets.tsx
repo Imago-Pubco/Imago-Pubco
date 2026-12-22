@@ -5,13 +5,13 @@ import { useCollection } from '@/data/db';
 import { useI18n } from '@/i18n';
 import type { SalesRequest } from '../types';
 import { BLOCKER_LABEL } from '../types';
-import { BLOCKER_SHORT, isClosed, salesRequests, salesStats } from '../stores';
+import { BLOCKER_SHORT, hasWork, isClosed, salesRequests, salesStats } from '../stores';
 
 /** Headline numbers. Pass `rows` to reuse a list the page already loads. */
 export function SalesKpis({ rows: given }: { rows?: SalesRequest[] }) {
   const { t, fmtNum } = useI18n();
   const { rows: all } = useCollection(salesRequests);
-  const rows = given ?? all;
+  const rows = (given ?? all).filter(hasWork);
   const s = salesStats(rows);
   const followUps = s.due + s.overdue;
   return (
@@ -57,7 +57,7 @@ export function blockedRequests(rows: SalesRequest[]): SalesRequest[] {
 export function SalesBlockedWidget({ rows: given }: { rows?: SalesRequest[] }) {
   const { t, fmtDate } = useI18n();
   const { rows: all } = useCollection(salesRequests);
-  const list = blockedRequests(given ?? all).slice(0, 8);
+  const list = blockedRequests((given ?? all).filter(hasWork)).slice(0, 8);
   if (!list.length) return <div className="sl-widget-empty">{t('Aucune demande bloquée.', 'No blocked requests.')}</div>;
   const today = new Date().toISOString().slice(0, 10);
   return (

@@ -16,6 +16,7 @@
  */
 import { config } from './config.ts';
 import { HttpError, msFetch, type MsAuth } from './ms.ts';
+import type { OrderFact } from '../src/modules/sales/opportunities.ts';
 import type { InvoiceRef, OrderDetail, OrderLine, OrderRow, OrdersHistory, OrdersOverview, OverviewOrder } from '../src/modules/sales/orderTypes.ts';
 import { blockedValue, DOC_TYPES, INVOICE_MAX, INVOICE_YEARS, type CustomerCard, type CustomerRow, type DocDetail, type DocRow, type DocType, type InvoiceLite, type ProbeLine, type ProbeResult, type Rec, type Section, type SectionState } from '../src/modules/sales/customerTypes.ts';
 
@@ -634,6 +635,46 @@ export async function ordersHistory(years: number, fresh = false): Promise<Order
   }
   for (const o of byOrder.values()) { o.total = Math.round(o.total * 100) / 100; o.totalIncl = Math.round(o.totalIncl * 100) / 100; }
   return { years: y, since, orders: [...byOrder.values()], loadedAt: new Date(historyCache.at).toISOString(), environment: config.bc.environment, truncated: historyCache.truncated };
+}
+
+/** An order with what is really invoiced on it: posted invoices less credit memos, before tax. */
+export interface BookedOrder extends OrderFact { no: string; customerNo: string; customerName: string; customerPo: string; date: string }
+const BOOK_YEARS = 3;
+const bookKeeper = keeper<BookedOrder[]>(5 * 60_000, 60 * 60_000, 1);
+
+/** Open orders and the orders invoiced over 3 years, for the pipeline (Ventes → Pipeline). */
+export function orderBook(): Promise<BookedOrder[]> {
+  assertCustomers();
+  return bookKeeper.get('all', async () => {
+    const [now, past, memos] = await Promise.all([
+      ordersOverview(),
+      ordersHistory(BOOK_YEARS),
+      bcGetAll(`${apiRoot()}/salesCreditMemos?$select=invoiceNumber,creditMemoDate,totalAmountExcludingTax,status&$filter=${encodeURIComponent(`creditMemoDate ge ${yearsAgo(BOOK_YEARS)}`)}`, HISTORY_MAX),
+    ]);
+    return bookOf(now.orders, past.orders, memos.rows.map((m) => ({ invoice: t0(m.invoiceNumber), total: n0(m.totalAmountExcludingTax), status: t0(m.status) })));
+  });
+}
+
+const isPosted = (status: string) => !/draft|review/i.test(status);
+/** Pure: puts open orders, past invoices and credit memos together. A draft invoice or credit memo counts for nothing. */
+export function bookOf(open: OverviewOrder[], past: OverviewOrder[], memos: { invoice: string; total: number; status: string }[]): BookedOrder[] {
+  const credit = new Map<string, number>();
+  for (const m of memos) if (m.invoice && isPosted(m.status)) credit.set(m.invoice, (credit.get(m.invoice) ?? 0) + m.total);
+  const rows = new Map<string, { o: OverviewOrder; open: boolean; invoices: Map<string, InvoiceRef> }>();
+  for (const [list, isOpen] of [[open, true], [past, false]] as const) for (const o of list) {
+    const row = rows.get(o.number) ?? { o, open: isOpen, invoices: new Map() };
+    for (const i of o.invoices) if (isPosted(i.status)) row.invoices.set(i.number, i);
+    rows.set(o.number, row);
+  }
+  return [...rows.values()].map(({ o, open: isOpen, invoices }) => {
+    const gross = [...invoices.values()].reduce((s, i) => s + i.total, 0);
+    const net = gross - [...invoices.keys()].reduce((s, no) => s + (credit.get(no) ?? 0), 0);
+    return {
+      no: o.number, customerNo: o.customerNumber, customerName: o.customerName, customerPo: o.externalDocumentNumber,
+      date: o.orderDate || [...invoices.values()].map((i) => i.date).sort()[0] || '',
+      total: Math.round((isOpen ? o.total : gross) * 100) / 100, invoiced: Math.round(net * 100) / 100, currency: o.currency, open: isOpen,
+    };
+  }).sort((a, b) => b.date.localeCompare(a.date));
 }
 
 /** One order with its lines, shipments and invoices. Each related read may fail on its own without hiding the order. */

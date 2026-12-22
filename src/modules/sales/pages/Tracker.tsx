@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Plus, Search, X } from 'lucide-react';
 import { useAuth } from '@/auth/AuthContext';
+import { hasWork } from '../stores';
 import { useCollection } from '@/data/db';
 import { useI18n } from '@/i18n';
 import { Page } from '@/components/Page';
@@ -26,7 +27,8 @@ export function Tracker() {
   const { can, user } = useAuth();
   const [params, setParams] = useSearchParams();
   const focusId = params.get('r');
-  const { rows, loading } = useCollection(salesRequests);
+  const { rows: all, loading } = useCollection(salesRequests);
+  const rows = useMemo(() => all.filter(hasWork), [all]);
   const [scope, setScope] = useState<'all' | 'mine'>('all');
   const [blockedOnly, setBlockedOnly] = useState(false);
   const [q, setQ] = useState('');

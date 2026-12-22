@@ -42,8 +42,8 @@ export interface ModuleDef {
   icon: LucideIcon;
   /** Accent colour used across the module and its transition. */
   accent: string;
-  /** Permission needed to open the module. Omit for access by all signed-in users. */
-  entryPermission?: string;
+  /** Permission needed to open the module; with a list, any one of them (each page then checks its own). Omit for access by all signed-in users. */
+  entryPermission?: string | string[];
   permissions: PermissionDef[];
   nav: NavItem[];
   /**

@@ -60,6 +60,7 @@ import { updateRoutes } from './updates.ts';
 import { mayOpenFile } from './fileAccess.ts';
 import { registerSalesRoutes, salesPublicRouter } from './sales.ts';
 import { registerQuoteCheckRoutes } from './quoteCheck.ts';
+import { DEALS, registerOpportunityRoutes } from './opportunities.ts';
 import { ACCOUNTS, ACCOUNT_SERVER_FIELDS, numberTaken, refuseAccountWrite, registerAccountRoutes } from './accounts.ts';
 import { registerAiUsageRoutes, runAsUser } from './aiUsage.ts';
 import { registerAssistantRoutes } from './assistant.ts';
@@ -102,7 +103,7 @@ const RULES: Record<string, Rule> = {
 
   'est.estimates': { read: any('estimating.access'), write: any('estimating.edit', 'estimating.approve') },
   // The accounts: every customer and prospect. Archived, linked and merged only through accounts.ts; never deleted.
-  'est.clients': { read: any('estimating.access', 'sales.access', 'sales.customers'), write: any('estimating.edit', 'estimating.approve', 'sales.edit') },
+  'est.clients': { read: any('estimating.access', 'sales.access', 'sales.customers', 'sales.accounts.match'), write: any('estimating.edit', 'estimating.approve', 'sales.edit') },
   'est.items': { read: any('estimating.access'), write: any('estimating.edit', 'estimating.approve') },
   'est.operations': { read: any('estimating.access'), write: any('estimating.catalog', 'estimating.edit') },
   'est.products': { read: any('estimating.access'), write: any('estimating.catalog', 'estimating.edit') },
@@ -175,10 +176,10 @@ const MIN_PASSWORD = 12;
 
 /** Fields only the server may write, per collection (the generic API drops them from browser requests). */
 const SERVER_OWNED: Record<string, string[]> = {
-  'sales.requests': ['stage', 'revision', 'history', 'estimateId', 'quoteId', 'workOrderId', 'createdAt', 'createdBy', 'no', 'source', 'analysis', 'studio', 'accountId', 'accountLink'],
+  'sales.requests': ['stage', 'revision', 'history', 'estimateId', 'quoteId', 'workOrderId', 'createdAt', 'createdBy', 'no', 'source', 'analysis', 'studio', 'accountId', 'accountLink', 'operationalStage', 'commercialStage', 'commercialHistory', 'opportunityType', 'lost'],
   'est.estimates': ['accountLink'],
   'est.clients': ACCOUNT_SERVER_FIELDS,
-  'wo.orders': ['no', 'requestId', 'quoteId', 'estimateId', 'createdAt', 'accountId', 'accountLink'],
+  'wo.orders': ['no', 'requestId', 'quoteId', 'estimateId', 'createdAt', 'accountId', 'accountLink', 'bcOrder'],
   'acc.pos': ['mailId', 'attIndex', 'fileId', 'direction', 'stage', 'match', 'bcOrderId', 'bcOrderNo', 'bcInvoiceId', 'bcInvoiceNo', 'approvedBy', 'approvedAt', 'overrideNote', 'automated', 'history', 'partyNo', 'createdAt'],
   'acc.invoices': ['approvedBy', 'approvedAt', 'overrideNote', 'bcInvoiceNo', 'postedAt'],
 };
@@ -460,6 +461,7 @@ export function apiRouter() {
   registerSalesRoutes(r, { wrap, me, forbid, baseUrl });
   registerQuoteCheckRoutes(r, { wrap, me, forbid });
   registerAccountRoutes(r, { wrap, me, forbid, audit });
+  registerOpportunityRoutes(r, { wrap, me, forbid, audit });
   registerAiUsageRoutes(r, { wrap, me, forbid, audit });
   registerAssistantRoutes(r, { wrap, me, forbid, audit });
 
@@ -1662,6 +1664,7 @@ export function apiRouter() {
       }
     }
     await db.removeDoc(String(req.params.c), String(req.params.id));
+    if (String(req.params.c) === 'sales.requests') await db.removeDoc(DEALS, String(req.params.id)); // its amounts go with it
     broadcast(String(req.params.c));
     res.status(204).end();
   }));
