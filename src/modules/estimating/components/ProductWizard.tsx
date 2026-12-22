@@ -48,6 +48,8 @@ export function ProductWizard({ initial, onClose, onSaved }: { initial?: Product
   const [tab, setTab] = useState<'details' | 'history'>('details');
   const [p, setP] = useState<ProductDef>(() => initial ?? { id: uid('prod_'), code: '', category: '', description: '', unitCost: 0 });
   const [busy, setBusy] = useState(false);
+  /** The description is made from the category, caliper and format until someone types their own. */
+  const [manual, setManual] = useState(!!initial?.description);
   const [vendors, setVendors] = useState<{ no: string; name: string }[]>([]);
   const [bcStock, setBcStock] = useState<number | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -70,6 +72,12 @@ export function ProductWizard({ initial, onClose, onSaved }: { initial?: Product
   const base = PAPER_BASES.find((b) => b.key === p.paperBase);
   const weightM = base && p.weightMBase && p.purchaseWidthIn && p.purchaseHeightIn ? (p.weightMBase * p.purchaseWidthIn * p.purchaseHeightIn) / (base.w * base.h) : undefined;
   const uses = items.filter((it) => (it.components ?? []).some((c) => (c.packaging ?? []).some((k) => k.productId === p.id))).length;
+  const num = (n?: number) => (n === undefined ? '' : String(n).replace('.', ','));
+  const sizes = (a?: number, b?: number, c?: number) => [a, b, c].filter((x) => x !== undefined && x > 0).map(num).join(' × ');
+  const autoDesc = [p.category, p.caliperIn?.trim() && `${p.caliperIn.trim().replace(".", ",")} po`, sizes(p.purchaseWidthIn, p.purchaseHeightIn) && `${sizes(p.purchaseWidthIn, p.purchaseHeightIn)} po`, sizes(p.widthIn, p.lengthIn, p.heightIn) && `${sizes(p.widthIn, p.lengthIn, p.heightIn)} po`].filter(Boolean).join(' · ');
+  useEffect(() => {
+    if (!manual && step === 'form' && p.description !== autoDesc) setP((x) => ({ ...x, description: autoDesc }));
+  }, [manual, step, autoDesc, p.description]);
   const missing = [!p.description.trim() && t('Description', 'Description'), !p.category && t('Catégorie', 'Category')].filter(Boolean) as string[];
 
   const history = useMemo(() => {
@@ -185,7 +193,7 @@ export function ProductWizard({ initial, onClose, onSaved }: { initial?: Product
                   {(DESCRIPTIFS[p.category] ?? [t('Standard', 'Standard'), t('Sur mesure', 'Custom')]).map((d) => <option key={d}>{d}</option>)}
                 </select>
               </F>
-              <F label={t('Description / Marque / modèle', 'Description / Brand / model')} span={2}><input className="input" value={p.description} onChange={(e) => set({ description: e.target.value })} /></F>
+              <F label={t('Description / Marque / modèle', 'Description / Brand / model')} span={2}><span className="pw-desc"><input className="input" value={p.description} onChange={(e) => { set({ description: e.target.value }); setManual(e.target.value !== ''); }} />{manual && <button type="button" className="btn btn-sm" title={t('Refaire la description avec la catégorie, l’épaisseur et le format', 'Rebuild the description from the category, caliper and format')} onClick={() => setManual(false)}>{t('Auto', 'Auto')}</button>}</span></F>
               <F label={t('Fabricant', 'Manufacturer')}><input className="input" value={p.maker ?? ''} onChange={(e) => set({ maker: e.target.value })} /></F>
               <F label={t('Fini', 'Finish')}><select className="select" value={p.finish ?? ''} onChange={(e) => set({ finish: e.target.value })}><option value="" />{FINISHES.map((x) => <option key={x}>{x}</option>)}</select></F>
               <F label={t('Couleur', 'Colour')}><select className="select" value={p.colour ?? ''} onChange={(e) => set({ colour: e.target.value })}><option value="" />{COLOURS.map((x) => <option key={x}>{x}</option>)}</select></F>
