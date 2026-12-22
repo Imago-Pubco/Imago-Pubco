@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { BcVendorInput } from '@/components/BcCombo';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Plus, Pencil, Trash2, Layers, CloudDownload, RotateCcw } from 'lucide-react';
 import { useAuth } from '@/auth/AuthContext';
@@ -252,7 +253,7 @@ export function Materials() {
             </label>
             <label className="field">
               <span>{t('Fournisseur', 'Supplier')}</span>
-              <input className="input" value={edit.supplier ?? ''} onChange={(e) => setEdit({ ...edit, supplier: e.target.value || undefined })} />
+              <BcVendorInput value={edit.supplier ?? ''} onChange={(supplier) => setEdit({ ...edit, supplier: supplier || undefined })} />
             </label>
             <label className="field">
               <span>{t('Délai (jours)', 'Lead time (days)')}</span>

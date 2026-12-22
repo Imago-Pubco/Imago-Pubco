@@ -43,6 +43,27 @@ const DEMO_ITEMS: BcItemRow[] = [
   D({ number: '6010', name: 'Transport — livraison locale', type: 'Service', category: 'SERVICES', unit: 'UNITE', inventory: null, unitCost: 0, unitPrice: 0 }),
   D({ number: '1900', name: 'Carton SBS 16 pt (ancien format, discontinué)', type: 'Inventory', category: 'CARTON', unit: 'FEUILLE', inventory: 120, unitCost: 0.85, unitPrice: 1.3, blocked: true }),
 ];
+/** The item list columns, made up for the demo: reorder points, what is on orders, parent category. */
+const PARENT: Record<string, string> = { CARTON: 'MP', ONDULE: 'MP', ENCRE: 'MP', FILM: 'MP', PLASTIQUE: 'MP', ADHESIF: 'MP', EMBALLAGE: 'EMB', SERVICES: 'SRV' };
+const withDemoColumns = (rows: BcItemRow[]): BcItemRow[] =>
+  rows.map((r, i) => {
+    const stocked = r.type === 'Inventory';
+    const onSales = stocked && i % 3 === 0 ? Math.min(120 * ((i % 4) + 1), Math.floor((r.inventory ?? 0) / 2)) : 0;
+    return {
+      ...r,
+      itemReference: i % 5 === 0 ? `REF-${r.number}` : '',
+      reorderPoint: stocked ? (r.category === 'CARTON' || r.category === 'ONDULE' ? 2000 : 10) : 0,
+      availableInventory: r.inventory == null ? null : r.inventory - onSales,
+      parentCategory: PARENT[r.category] ?? '',
+      substitutesExist: r.number === '1000' || r.number === '3000',
+      assemblyBom: false,
+      productionBomNo: r.number === '1000' ? 'BO1000' : '',
+      qtyOnProdOrder: stocked && i % 4 === 1 ? 500 : 0,
+      qtyOnSalesOrder: onSales,
+      routingNo: r.number === '1000' ? 'ROUT-01' : '',
+    };
+  });
+
 const DEMO_CATEGORIES: BcItemCategory[] = [
   { code: 'ADHESIF', name: 'Adhésifs' },
   { code: 'CARTON', name: 'Cartons' },
@@ -56,7 +77,7 @@ const DEMO_CATEGORIES: BcItemCategory[] = [
 
 const demoFilter = (q: string, f: BcItemFilters) => {
   const s = q.trim().toLowerCase();
-  return DEMO_ITEMS.filter(
+  return withDemoColumns(DEMO_ITEMS).filter(
     (i) =>
       (!s || i.number.toLowerCase().startsWith(s) || i.name.toLowerCase().includes(s)) &&
       (!f.type || i.type === f.type) &&
@@ -82,7 +103,7 @@ export async function listBcItems(q: string, skip = 0, f: BcItemFilters = {}): P
   if (API_MODE) return api(`/bc/items?${qs(q, skip, f)}`);
   if (await devBcLive()) return devGet(`/items?${qs(q, skip, f)}`);
   const rows = demoFilter(q, f);
-  return { rows: rows.slice(skip, skip + PAGE), hasMore: rows.length > skip + PAGE };
+  return { rows: rows.slice(skip, skip + PAGE), hasMore: rows.length > skip + PAGE, listColumns: true };
 }
 
 export async function listBcItemCategories(): Promise<BcItemCategory[]> {

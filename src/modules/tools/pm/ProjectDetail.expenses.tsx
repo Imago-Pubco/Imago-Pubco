@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { BcVendorInput } from '@/components/BcCombo';
 import { Pencil, Plus, Receipt, Trash2 } from 'lucide-react';
 import { uid } from '@/data/db';
 import { useI18n } from '@/i18n';
@@ -181,7 +182,7 @@ function ExpenseModal({ projectId, expense, onClose }: { projectId: string; expe
         </label>
         <label className="field">
           <span>{t('Fournisseur', 'Vendor')}</span>
-          <input className="input" maxLength={120} value={d.vendor} onChange={(e) => setD({ ...d, vendor: e.target.value })} />
+          <BcVendorInput value={d.vendor} onChange={(vendor) => setD({ ...d, vendor: vendor.slice(0, 120) })} />
         </label>
         <div className="grid-2">
           <label className="field">

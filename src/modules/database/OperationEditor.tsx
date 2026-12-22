@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { BcVendorInput } from '@/components/BcCombo';
 import { ImagePlus, Plus, Trash2, X } from 'lucide-react';
 import { uid, useCollection } from '@/data/db';
 import { useI18n } from '@/i18n';
@@ -153,8 +154,7 @@ export function OperationEditor({
               </label>
               <div style={{ display: 'grid', gridTemplateColumns: 'minmax(220px, 1.6fr) repeat(3, minmax(120px, 1fr)) minmax(120px, 1fr)', gap: 12 }}>
                 <F label={t('Fournisseur par défaut', 'Default supplier')}>
-                  <input className="input" list="op-suppliers" value={v.supplier ?? ''} placeholder={t('Choisir ou écrire…', 'Pick or type…')} onChange={(e) => set({ supplier: e.target.value })} />
-                  <datalist id="op-suppliers">{suppliers.map((n) => <option key={n} value={n} />)}</datalist>
+                  <BcVendorInput value={v.supplier ?? ''} onChange={(supplier) => set({ supplier })} extra={suppliers} />
                 </F>
                 <F label={t('Coûtant minimum ($)', 'Minimum cost ($)')}><Num v={v.minCost} step={0.01} on={(n) => set({ minCost: n })} /></F>
                 <F label={t('Mise en train ($)', 'Set-up ($)')}><Num v={v.setup} step={0.01} on={(n) => set({ setup: n ?? 0 })} /></F>

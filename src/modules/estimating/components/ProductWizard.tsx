@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { BcVendorInput } from '@/components/BcCombo';
 import { AlertTriangle, Download, Info, Plus, Search, Star, X } from 'lucide-react';
 import { uid, useCollection } from '@/data/db';
 import { useI18n } from '@/i18n';
 import { Modal, useToast } from '@/components/ui';
 import { bcPurchaseOrders } from '@/modules/accounting/stores';
 import { listBcItems } from '@/modules/database/bcItems';
-import { listBcVendors } from '@/modules/purchasing/bcVendors';
 import { purchaseOrders } from '@/modules/purchasing/store';
 import { fileUrl } from '@/modules/sales/stores';
 import { uploadEstimateFile } from '../ai';
@@ -50,12 +50,8 @@ export function ProductWizard({ initial, onClose, onSaved }: { initial?: Product
   const [busy, setBusy] = useState(false);
   /** The description is made from the category, caliper and format until someone types their own. */
   const [manual, setManual] = useState(!!initial?.description);
-  const [vendors, setVendors] = useState<{ no: string; name: string }[]>([]);
   const [bcStock, setBcStock] = useState<number | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    listBcVendors().then(setVendors).catch(() => {});
-  }, []);
   useEffect(() => {
     if (!p.bcNo) return setBcStock(null);
     let live = true;
@@ -258,12 +254,11 @@ export function ProductWizard({ initial, onClose, onSaved }: { initial?: Product
                   <h4>{t('Fournisseurs', 'Suppliers')}</h4><span>{t('Unité d’achat', 'Purchase unit')}</span><span>{t('Coûtant', 'Cost')}</span>
                   <button type="button" className="pw-add" onClick={() => set({ suppliers: [...suppliers, { id: uid('s_'), name: '', unit: PURCHASE_UNITS[0], cost: 0 }] })}><Plus size={14} aria-hidden="true" /> {t('Ajouter', 'Add')}</button>
                 </div>
-                <datalist id="pw-vendors">{vendors.map((v) => <option key={v.no} value={v.name} />)}</datalist>
                 <div className="pw-sups">
                   {suppliers.map((s, i) => (
                     <div key={s.id} className="pw-sup">
                       <button type="button" className={`pw-star${i === 0 ? ' on' : ''}`} title={i === 0 ? t('Fournisseur préféré', 'Preferred supplier') : t('Choisir comme fournisseur préféré', 'Make preferred')} aria-label={t('Fournisseur préféré', 'Preferred supplier')} onClick={() => set({ suppliers: [s, ...suppliers.filter((x) => x.id !== s.id)] })}><Star size={14} aria-hidden="true" /></button>
-                      <input className="input" list="pw-vendors" value={s.name} placeholder={t('Fournisseur', 'Supplier')} onChange={(e) => setSup(s.id, { name: e.target.value })} />
+                      <BcVendorInput value={s.name} placeholder={t('Fournisseur', 'Supplier')} onChange={(name) => setSup(s.id, { name })} />
                       <select className="select" value={s.unit} onChange={(e) => setSup(s.id, { unit: e.target.value })}>{PURCHASE_UNITS.map((u) => <option key={u}>{u}</option>)}</select>
                       <input className="input num" inputMode="decimal" value={s.cost || ''} placeholder="0,00" onChange={(e) => setSup(s.id, { cost: numOf(e.target.value) ?? 0 })} />
                       <button type="button" className="btn btn-ghost btn-icon btn-sm" aria-label={t('Retirer', 'Remove')} onClick={() => set({ suppliers: suppliers.filter((x) => x.id !== s.id) })}><X size={14} /></button>

@@ -17,6 +17,7 @@ import { useEstSettings } from '../ui';
 import { Field } from './ClientForm';
 import { MaterialPicker } from './MaterialPicker';
 import { FilePreview } from './bits';
+import { BcVendorInput } from '@/components/BcCombo';
 import { DestinationPicker, OperationPicker, ProductPicker, UNIT_LABEL } from './pickers';
 import type { AttachedFile, EstimateItem, ItemComponent, ItemOperation, ItemPackaging, ItemShipment, OpKind, OperationDef, PrepressProof, ProductDef } from '../types';
 
@@ -372,8 +373,7 @@ function OperationModal({ op, qty: qtyProp, quantities, qtyOf, component, onSave
             {ext && (
               <div className="opx-ext-head">
                 <label><span>{t('Fournisseur', 'Supplier')}</span>
-                  <input className="input" list="opx-suppliers" value={d.supplier ?? ''} placeholder={t('Choisir ou écrire…', 'Pick or type…')} onChange={(e) => set({ supplier: e.target.value })} />
-                  <datalist id="opx-suppliers">{[...new Set(vendors.map((x) => x.name))].map((n) => <option key={n} value={n} />)}</datalist>
+                  <BcVendorInput value={d.supplier ?? ''} onChange={(supplier) => set({ supplier })} extra={vendors.map((x) => x.name)} />
                 </label>
                 <label><span>{t('Notes', 'Notes')}</span><input className="input" value={d.notes ?? ''} onChange={(e) => set({ notes: e.target.value })} /></label>
                 <label><span>{t('Sous-traitance #', 'Subcontract #')}</span><input className="input" value={d.subRef ?? ''} placeholder={t('Réf. ou bon d’achat', 'Ref. or purchase order')} onChange={(e) => set({ subRef: e.target.value })} /></label>
@@ -564,7 +564,7 @@ function OperationModal({ op, qty: qtyProp, quantities, qtyOf, component, onSave
               </select>
             </Field>
             <Field label={t('Fournisseur', 'Supplier')} span={2}>
-              <input className="input" disabled={d.kind !== 'external'} value={d.supplier ?? ''} onChange={(e) => set({ supplier: e.target.value })} placeholder={d.kind === 'external' ? t('Nom du sous-traitant', 'Subcontractor name') : '—'} />
+              <BcVendorInput disabled={d.kind !== 'external'} value={d.supplier ?? ''} onChange={(supplier) => set({ supplier })} extra={vendors.map((x) => x.name)} placeholder={d.kind === 'external' ? t('Sous-traitant (Business Central)…', 'Subcontractor (Business Central)…') : '—'} />
             </Field>
             <Field label={t('Facturée par', 'Charged per')}>
               <select className="select" value={d.unit} onChange={(e) => set({ unit: e.target.value as ItemOperation['unit'] })}>

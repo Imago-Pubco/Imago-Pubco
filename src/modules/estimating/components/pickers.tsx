@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { BcVendorInput } from '@/components/BcCombo';
 import { ArrowLeft, ChevronRight, MapPin, Plus, Search } from 'lucide-react';
 import { uid, useCollection } from '@/data/db';
 import { useI18n } from '@/i18n';
@@ -113,7 +114,7 @@ export function OperationPicker({ open, onClose, onPick, onlyKind }: { open: boo
             </Field>
             {kind === 'external' && (
               <Field label={t('Fournisseur', 'Supplier')} span={2}>
-                <input className="input" value={draft.supplier ?? ''} onChange={(e) => setDraft({ ...draft, supplier: e.target.value })} />
+                <BcVendorInput value={draft.supplier ?? ''} onChange={(supplier) => setDraft({ ...draft, supplier })} />
               </Field>
             )}
           </div>

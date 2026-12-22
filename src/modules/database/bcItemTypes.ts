@@ -19,11 +19,24 @@ export interface BcItemRow {
   genProdGroup: string;
   invPostingGroup: string;
   modified: string;
+  /* The columns of Business Central's own item list (page 31). They come from the Item List web service: empty without it. */
+  itemReference?: string;
+  reorderPoint?: number | null;
+  availableInventory?: number | null;
+  parentCategory?: string;
+  substitutesExist?: boolean;
+  assemblyBom?: boolean;
+  productionBomNo?: string;
+  qtyOnProdOrder?: number | null;
+  qtyOnSalesOrder?: number | null;
+  routingNo?: string;
 }
 
 export interface BcItemsPage {
   rows: BcItemRow[];
   hasMore: boolean;
+  /** Whether the extra columns of the item list were read (the web service is named in BC_ODATA_ITEM_LIST). */
+  listColumns?: boolean;
 }
 
 export interface BcItemFilters {

@@ -9,7 +9,8 @@
  */
 import { config } from './config.ts';
 import { HttpError, msFetch, type MsAuth } from './ms.ts';
-import { searchMerged } from './bcCustomers.ts';
+import { odataListAll, searchMerged } from './bcCustomers.ts';
+import { field } from './bc.ts';
 import type { BcItemCategory, BcItemFilters, BcItemRow, BcItemsPage } from '../src/modules/database/bcItemTypes.ts';
 
 const SCOPE = 'https://api.businesscentral.dynamics.com/.default';
@@ -72,6 +73,53 @@ const toRow = (i: RawItem): BcItemRow => ({
 
 const TYPES = new Set(['Inventory', 'Service', 'Non-Inventory']);
 
+type ListExtra = Pick<BcItemRow, 'itemReference' | 'reorderPoint' | 'availableInventory' | 'parentCategory' | 'substitutesExist' | 'assemblyBom' | 'productionBomNo' | 'qtyOnProdOrder' | 'qtyOnSalesOrder' | 'routingNo'>;
+const numOr = (v: unknown): number | null => (typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' && !Number.isNaN(Number(v)) ? Number(v) : null);
+const text = (v: unknown) => (v === undefined || v === null ? '' : String(v));
+const yes = (v: unknown) => v === true || /^(yes|oui|true)$/i.test(text(v));
+let listIndex: { at: number; map: Map<string, ListExtra> } | undefined;
+
+/** The columns of BC's item list (page 31), by item number, from the Item List web service. Kept five minutes. null = no web service named. */
+async function itemListIndex(): Promise<Map<string, ListExtra> | null> {
+  const service = config.bc.odataItemList;
+  if (!service) return null;
+  if (listIndex && Date.now() - listIndex.at < 5 * 60_000) return listIndex.map;
+  const rows = await odataListAll(service);
+  const map = new Map<string, ListExtra>();
+  for (const r of rows) {
+    const no = field(r, 'No', 'No_');
+    if (no === undefined) continue;
+    const inventory = numOr(field(r, 'Inventory'));
+    const onSales = numOr(field(r, 'Qty_on_Sales_Order', 'QtyOnSalesOrder'));
+    const available = numOr(field(r, 'Available_Inventory', 'AvailableInventory', 'Inventory_Available'));
+    map.set(String(no), {
+      itemReference: text(field(r, 'Item_Reference_No', 'ItemReferenceNo', 'Item_Reference', 'Reference_No')),
+      reorderPoint: numOr(field(r, 'Reorder_Point', 'ReorderPoint')),
+      availableInventory: available ?? (inventory === null ? null : inventory - (onSales ?? 0)),
+      parentCategory: text(field(r, 'Parent_Category', 'ParentCategory', 'Parent_Category_Code')),
+      substitutesExist: yes(field(r, 'Substitutes_Exist', 'SubstitutesExist')),
+      assemblyBom: yes(field(r, 'Assembly_BOM', 'AssemblyBOM')),
+      productionBomNo: text(field(r, 'Production_BOM_No', 'ProductionBOMNo')),
+      qtyOnProdOrder: numOr(field(r, 'Qty_on_Prod_Order', 'QtyOnProdOrder')),
+      qtyOnSalesOrder: onSales,
+      routingNo: text(field(r, 'Routing_No', 'RoutingNo')),
+    });
+  }
+  listIndex = { at: Date.now(), map };
+  return map;
+}
+
+/** Adds the item list columns to the rows. A failure of the web service leaves the rows as the API gives them. */
+async function withListColumns(rows: BcItemRow[]): Promise<{ rows: BcItemRow[]; listColumns: boolean }> {
+  try {
+    const idx = await itemListIndex();
+    if (!idx) return { rows, listColumns: false };
+    return { rows: rows.map((r) => ({ ...r, ...(idx.get(r.number) ?? {}) })), listColumns: true };
+  } catch {
+    return { rows, listColumns: false };
+  }
+}
+
 /**
  * Search by number (starts with) or description (contains), with optional filters. BC refuses "or" between two different
  * fields, and its filters match letter case exactly: searchMerged sends one request per field and letter case, then merges.
@@ -88,12 +136,14 @@ export async function listItems(q: string, skip: number, top: number, f: BcItemF
     `${apiRoot()}/items?$orderby=number&$top=${n}&$skip=${from}${filter.length ? `&$filter=${encodeURIComponent(filter.join(' and '))}` : ''}`;
   if (s) {
     const page = await searchMerged<RawItem>(s, 'displayName', 'number', skip, top, async (clause, n) => (await bcGet<{ value: RawItem[] }>(url([clause, ...parts], n, 0))).value, (i) => i.number);
-    return { rows: page.rows.map(toRow), hasMore: page.hasMore };
+    const withCols = await withListColumns(page.rows.map(toRow));
+    return { rows: withCols.rows, hasMore: page.hasMore, listColumns: withCols.listColumns };
   }
   const params = ['$orderby=number', `$top=${top + 1}`, `$skip=${skip}`];
   if (parts.length) params.push(`$filter=${encodeURIComponent(parts.join(' and '))}`);
   const r = await bcGet<{ value: RawItem[] }>(`${apiRoot()}/items?${params.join('&')}`);
-  return { rows: r.value.slice(0, top).map(toRow), hasMore: r.value.length > top };
+  const withCols = await withListColumns(r.value.slice(0, top).map(toRow));
+  return { rows: withCols.rows, hasMore: r.value.length > top, listColumns: withCols.listColumns };
 }
 
 /** Every field Business Central gives for one item, as is. */

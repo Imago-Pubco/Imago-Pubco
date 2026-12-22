@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Lock, Pencil, Search, Warehouse } from 'lucide-react';
+import { Columns3, Lock, Pencil, Search, Warehouse } from 'lucide-react';
 import { useAuth } from '@/auth/AuthContext';
 import { uid, useCollection } from '@/data/db';
 import { useI18n } from '@/i18n';
@@ -12,6 +12,37 @@ import { getBcItem, listBcItemCategories, listBcItems } from './bcItems';
 import type { BcItemCategory, BcItemFilters, BcItemRow } from './bcItemTypes';
 
 type TypeFilter = NonNullable<BcItemFilters['type']>;
+
+/** The columns of Business Central's own item list (and Imago's own: unit, cost, price), in BC's order. */
+const COLS = [
+  { key: 'number', fr: 'N°', en: 'No.' },
+  { key: 'itemReference', fr: 'Référence article', en: 'Item Reference' },
+  { key: 'name', fr: 'Description', en: 'Description' },
+  { key: 'reorderPoint', fr: 'Point de commande', en: 'Reorder Point', num: true },
+  { key: 'availableInventory', fr: 'Inventaire disponible', en: 'Available Inventory', num: true },
+  { key: 'parentCategory', fr: 'Catégorie parente', en: 'Parent Category' },
+  { key: 'type', fr: 'Type', en: 'Type' },
+  { key: 'inventory', fr: 'Inventaire', en: 'Inventory', num: true },
+  { key: 'substitutesExist', fr: 'Substituts', en: 'Substitutes Exist' },
+  { key: 'assemblyBom', fr: 'Nomenclature d’assemblage', en: 'Assembly BOM' },
+  { key: 'productionBomNo', fr: 'N° nomenclature de production', en: 'Production BOM No.' },
+  { key: 'qtyOnProdOrder', fr: 'Qté en production', en: 'Qty. on Prod. Order', num: true },
+  { key: 'qtyOnSalesOrder', fr: 'Qté sur commandes de vente', en: 'Qty. on Sales Order', num: true },
+  { key: 'routingNo', fr: 'N° de gamme', en: 'Routing No.' },
+  { key: 'unit', fr: 'Unité', en: 'Unit' },
+  { key: 'category', fr: 'Catégorie', en: 'Category' },
+  { key: 'unitCost', fr: 'Coût unitaire', en: 'Unit cost', num: true },
+  { key: 'unitPrice', fr: 'Prix unitaire', en: 'Unit price', num: true },
+] as const;
+type ColKey = (typeof COLS)[number]['key'];
+const COLS_KEY = 'imago:ui:bc-items-cols';
+const loadCols = (): ColKey[] => {
+  try {
+    const saved = JSON.parse(localStorage.getItem(COLS_KEY) ?? 'null') as string[] | null;
+    if (Array.isArray(saved)) return COLS.filter((c) => saved.includes(c.key)).map((c) => c.key);
+  } catch { /* use the default */ }
+  return COLS.map((c) => c.key);
+};
 
 /**
  * The Imago material that stands for a BC item: the one already linked to it, or a new one made from the item (not saved
@@ -47,6 +78,10 @@ export function BcItemsTab() {
   const [categories, setCategories] = useState<BcItemCategory[]>([]);
   const [rows, setRows] = useState<BcItemRow[]>([]);
   const [hasMore, setHasMore] = useState(false);
+  const [listColumns, setListColumns] = useState(true);
+  const [cols, setCols] = useState<ColKey[]>(loadCols);
+  const [colsOpen, setColsOpen] = useState(false);
+  const toggleCol = (k: ColKey) => setCols((c) => { const next = c.includes(k) ? c.filter((x) => x !== k) : COLS.map((x) => x.key).filter((x) => x === k || c.includes(x)); localStorage.setItem(COLS_KEY, JSON.stringify(next)); return next; });
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState('');
   const [open, setOpen] = useState<BcItemRow | null>(null);
@@ -61,6 +96,7 @@ export function BcItemsTab() {
       if (my !== seq.current) return; // a newer search replaced this one
       setRows((prev) => (skip ? [...prev, ...r.rows] : r.rows));
       setHasMore(r.hasMore);
+      setListColumns(r.listColumns !== false);
     } catch (e) {
       if (my !== seq.current) return;
       setErr(e instanceof Error ? e.message : String(e));
@@ -88,6 +124,37 @@ export function BcItemsTab() {
     return r.inventory > 0 ? fmtNum(r.inventory) : <span className="badge badge-warn">{t('En rupture', 'Out of stock')}</span>;
   };
   const money = (v: number | null) => (v == null || v === 0 ? '—' : fmtMoney(v));
+  const qtyCell = (v: number | null | undefined) => (v == null ? <span className="muted">—</span> : v === 0 ? <span className="muted">0</span> : fmtNum(v));
+  const yesNo = (v: boolean | undefined) => (v ? t('Oui', 'Yes') : t('Non', 'No'));
+  const cell = (r: BcItemRow, k: ColKey) => {
+    switch (k) {
+      case 'number': return <td key={k} className="mono">{r.number}</td>;
+      case 'itemReference': return <td key={k} className="mono">{r.itemReference || '—'}</td>;
+      case 'name': return (
+        <td key={k}>
+          {r.name}
+          {r.blocked && <span className="badge badge-warn" style={{ marginLeft: 8 }}>{t('Bloqué', 'Blocked')}</span>}
+          {linkedNos.has(r.number) && <span className="badge" style={{ marginLeft: 8 }} title={t('Cet article a un matériau dans Estimation › Matériaux et tarifs', 'This item has a material in Estimating › Materials and rates')}>{t('Matériau Imago', 'Imago material')}</span>}
+        </td>
+      );
+      case 'reorderPoint': return <td key={k} className="num">{qtyCell(r.reorderPoint)}</td>;
+      case 'availableInventory': return <td key={k} className="num">{qtyCell(r.availableInventory)}</td>;
+      case 'parentCategory': return <td key={k}>{r.parentCategory || '—'}</td>;
+      case 'type': return <td key={k}>{typeLabel(r.type)}</td>;
+      case 'inventory': return <td key={k} className="num">{stockCell(r)}</td>;
+      case 'substitutesExist': return <td key={k}>{yesNo(r.substitutesExist)}</td>;
+      case 'assemblyBom': return <td key={k}>{yesNo(r.assemblyBom)}</td>;
+      case 'productionBomNo': return <td key={k} className="mono">{r.productionBomNo || '—'}</td>;
+      case 'qtyOnProdOrder': return <td key={k} className="num">{qtyCell(r.qtyOnProdOrder)}</td>;
+      case 'qtyOnSalesOrder': return <td key={k} className="num">{qtyCell(r.qtyOnSalesOrder)}</td>;
+      case 'routingNo': return <td key={k} className="mono">{r.routingNo || '—'}</td>;
+      case 'unit': return <td key={k}>{r.unit || '—'}</td>;
+      case 'category': return <td key={k}>{r.category || '—'}</td>;
+      case 'unitCost': return <td key={k} className="num">{money(r.unitCost)}</td>;
+      case 'unitPrice': return <td key={k} className="num">{money(r.unitPrice)}</td>;
+    }
+  };
+  const shownCols = COLS.filter((c) => cols.includes(c.key));
 
   return (
     <>
@@ -132,8 +199,25 @@ export function BcItemsTab() {
         <label className="small row" style={{ gap: 6, alignItems: 'center' }}>
           <input type="checkbox" checked={hideBlocked} onChange={(e) => setHideBlocked(e.target.checked)} /> {t('Masquer les bloqués', 'Hide blocked')}
         </label>
+        <div style={{ position: 'relative' }}>
+          <button type="button" className="btn btn-sm" onClick={() => setColsOpen((o) => !o)} aria-expanded={colsOpen}><Columns3 size={14} aria-hidden="true" /> {t('Colonnes', 'Columns')}</button>
+          {colsOpen && (
+            <div className="card card-pad" role="menu" style={{ position: 'absolute', zIndex: 30, top: '100%', left: 0, marginTop: 6, minWidth: 260, maxHeight: 360, overflowY: 'auto' }}>
+              {COLS.map((c) => (
+                <label key={c.key} className="small row" style={{ gap: 8, padding: '3px 0', alignItems: 'center' }}>
+                  <input type="checkbox" checked={cols.includes(c.key)} disabled={c.key === 'number'} onChange={() => toggleCol(c.key)} /> {t(c.fr, c.en)}
+                </label>
+              ))}
+              <button type="button" className="btn btn-sm" style={{ marginTop: 8 }} onClick={() => { setCols(COLS.map((c) => c.key)); localStorage.removeItem(COLS_KEY); }}>{t('Tout afficher', 'Show all')}</button>
+            </div>
+          )}
+        </div>
         {!err && !loading && <span className="small muted">{t(`${rows.length} article(s) affiché(s)${hasMore ? ' — d’autres à charger' : ''}`, `${rows.length} item(s) shown${hasMore ? ' — more to load' : ''}`)}</span>}
       </div>
+
+      {!listColumns && !err && (
+        <p className="small muted" role="status" style={{ margin: '0 0 10px' }}>{t('Les colonnes Référence, Point de commande, Inventaire disponible, Substituts, Nomenclatures, Quantités et Gamme viennent du service web « Item List » de Business Central : il n’est pas encore branché sur le serveur (BC_ODATA_ITEM_LIST).', 'The Reference, Reorder Point, Available Inventory, Substitutes, BOMs, Quantities and Routing columns come from the Business Central “Item List” web service, which is not connected on the server yet (BC_ODATA_ITEM_LIST).')}</p>
+      )}
 
       <div className="card">
         {err ? (
@@ -143,35 +227,17 @@ export function BcItemsTab() {
           </div>
         ) : rows.length ? (
           <div className="table-wrap bc-scroll">
-            <table className="table sl-table">
+            <table className="table sl-table bci-table">
               <thead>
                 <tr>
-                  <th>{t('No', 'No.')}</th>
-                  <th>{t('Description', 'Description')}</th>
-                  <th>{t('Type', 'Type')}</th>
-                  <th>{t('Catégorie', 'Category')}</th>
-                  <th>{t('Unité', 'Unit')}</th>
-                  <th className="num">{t('En stock', 'In stock')}</th>
-                  <th className="num">{t('Coût unitaire', 'Unit cost')}</th>
-                  <th className="num">{t('Prix unitaire', 'Unit price')}</th>
+                  {shownCols.map((c) => <th key={c.key} className={'num' in c && c.num ? 'num' : undefined} title={c.en}>{t(c.fr, c.en)}</th>)}
                   {canEdit && <th aria-label={t('Actions', 'Actions')} />}
                 </tr>
               </thead>
               <tbody>
                 {rows.map((r) => (
                   <tr key={r.id} className="clickable" onClick={() => setOpen(r)} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && setOpen(r)}>
-                    <td className="mono">{r.number}</td>
-                    <td>
-                      {r.name}
-                      {r.blocked && <span className="badge badge-warn" style={{ marginLeft: 8 }}>{t('Bloqué', 'Blocked')}</span>}
-                      {linkedNos.has(r.number) && <span className="badge" style={{ marginLeft: 8 }} title={t('Cet article a un matériau dans Estimation › Matériaux et tarifs', 'This item has a material in Estimating › Materials & rates')}>{t('Matériau Imago', 'Imago material')}</span>}
-                    </td>
-                    <td>{typeLabel(r.type)}</td>
-                    <td>{r.category || '—'}</td>
-                    <td>{r.unit || '—'}</td>
-                    <td className="num">{stockCell(r)}</td>
-                    <td className="num">{money(r.unitCost)}</td>
-                    <td className="num">{money(r.unitPrice)}</td>
+                    {shownCols.map((c) => cell(r, c.key))}
                     {canEdit && (
                       <td className="num" onClick={(e) => e.stopPropagation()}>
                         <button className="btn btn-sm" onClick={() => editMaterial(r)} title={linkedNos.has(r.number) ? t('Modifier le matériau Imago lié à cet article', 'Edit the Imago material linked to this item') : t('Créer le matériau Imago de cet article et le modifier', 'Create the Imago material for this item and edit it')}>

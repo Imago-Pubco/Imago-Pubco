@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { CheckCircle2, ClipboardList, FileText, PackageCheck, Plus, Search, ShoppingCart, Trash2, XCircle } from 'lucide-react';
 import { useAuth } from '@/auth/AuthContext';
@@ -18,9 +18,7 @@ import {
 } from './store';
 import { PurchaseTracker } from './PurchaseTracker';
 import { PurchasingDashboard } from './PurchasingDashboard';
-import { listBcVendors, type BcVendorLite } from './bcVendors';
-import { listBcItems } from '@/modules/database/bcItems';
-import type { BcItemRow } from '@/modules/database/bcItemTypes';
+import { BcItemInput, BcVendorInput } from '@/components/BcCombo';
 
 const TONE_CLASS = { neutral: '', info: 'badge-info', ok: 'badge-ok', err: 'badge-err', accent: 'badge-accent' } as const;
 
@@ -64,19 +62,8 @@ function RequisitionEditor({ req, onClose }: { req: Requisition | null; onClose:
   useEffect(() => {
     void ensureEstimatingSeeded();
   }, []);
-  /** Business Central: the vendors for the supplier, the items for the item codes (found as the code is typed). */
-  const [vendors, setVendors] = useState<BcVendorLite[]>([]);
-  const [bcHits, setBcHits] = useState<BcItemRow[]>([]);
-  const seq = useRef(0);
-  const timer = useRef<number | undefined>(undefined);
-  useEffect(() => {
-    let live = true;
-    void listBcVendors().then((v) => live && setVendors(v));
-    return () => {
-      live = false;
-      window.clearTimeout(timer.current);
-    };
-  }, []);
+  /** Items kept in the app, offered with the Business Central items when picking an item code. */
+  const localItems = useMemo(() => mats.map((m) => ({ number: m.bcNo || m.code, name: m.name, unitCost: m.bcUnitCost ?? m.costPerM2 })).filter((m) => m.number), [mats]);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -90,25 +77,6 @@ function RequisitionEditor({ req, onClose }: { req: Requisition | null; onClose:
   const editable = f.status === 'draft' || f.status === 'rejected';
   const set = (patch: Partial<Requisition>) => setF({ ...f, ...patch });
   const setLine = (id: string, patch: Partial<PurLine>) => set({ lines: f.lines.map((l) => (l.id === id ? { ...l, ...patch } : l)) });
-  /** A code typed on a line: look it up in Business Central; an exact item number fills what is still empty (name, unit, cost). */
-  const lookup = (lineId: string, code: string) => {
-    window.clearTimeout(timer.current);
-    const q = code.trim();
-    if (q.length < 2) return;
-    const my = ++seq.current;
-    timer.current = window.setTimeout(() => {
-      listBcItems(q, 0, { hideBlocked: true })
-        .then((r) => {
-          if (my !== seq.current) return;
-          setBcHits(r.rows);
-          const hit = r.rows.find((i) => i.number.toLowerCase() === q.toLowerCase());
-          if (!hit) return;
-          const unit = /^unit[eé]?$/i.test(hit.unit) ? 'unité' : hit.unit.toLowerCase();
-          setF((p) => p && { ...p, lines: p.lines.map((l) => (l.id === lineId ? { ...l, description: l.description.trim() ? l.description : hit.name, unit: l.unit && l.unit !== 'unité' ? l.unit : unit || l.unit, unitPrice: l.unitPrice ? l.unitPrice : (hit.unitCost ?? 0) } : l)) });
-        })
-        .catch(() => undefined);
-    }, 250);
-  };
   const valid = f.title.trim() && f.lines.length > 0 && f.lines.every((l) => l.description.trim() && l.qty > 0);
 
   const save = async (status: ReqStatus, extra: Partial<Requisition> = {}, msg?: string) => {
@@ -190,8 +158,7 @@ function RequisitionEditor({ req, onClose }: { req: Requisition | null; onClose:
               {centres.filter((c) => c.active !== false).map((c) => <option key={c.id} value={c.name}>{c.name}</option>)}
             </select>
           </label>
-          <label className="field">{t('Fournisseur suggéré', 'Suggested supplier')}<input className="input" list="req-vendors" placeholder={t('Fournisseur de Business Central…', 'Business Central vendor…')} value={f.supplier} onChange={(e) => set({ supplier: e.target.value })} />
-            <datalist id="req-vendors">{vendors.map((v) => <option key={v.no} value={v.name}>{v.no}</option>)}</datalist>
+          <label className="field">{t('Fournisseur suggéré', 'Suggested supplier')}<BcVendorInput value={f.supplier} onChange={(supplier) => set({ supplier })} />
           </label>
           <label className="field">{t('Requis le', 'Needed by')}<input className="input" type="date" value={f.neededBy} onChange={(e) => set({ neededBy: e.target.value })} /></label>
           <label className="field">{t('Priorité', 'Priority')}
@@ -208,12 +175,16 @@ function RequisitionEditor({ req, onClose }: { req: Requisition | null; onClose:
             <tbody>
               {f.lines.map((l) => (
                 <tr key={l.id}>
-                  <td><input className="input mono" list="req-item-codes" aria-label={t('Code d’item', 'Item code')} placeholder={t('Code', 'Code')} value={l.code ?? ''} onChange={(e) => {
-                    const code = e.target.value;
-                    const m = mats.find((x) => x.code.toLowerCase() === code.trim().toLowerCase() || (x.bcNo && x.bcNo.toLowerCase() === code.trim().toLowerCase()));
-                    setLine(l.id, { code, ...(m && !l.description.trim() ? { description: m.name } : {}) });
-                    lookup(l.id, code);
-                  }} /></td>
+                  <td><BcItemInput label={t('Code d’item', 'Item code')} value={l.code ?? ''} local={localItems}
+                    onChange={(code) => {
+                      const m = mats.find((x) => x.code.toLowerCase() === code.trim().toLowerCase() || (x.bcNo && x.bcNo.toLowerCase() === code.trim().toLowerCase()));
+                      setLine(l.id, { code, ...(m && !l.description.trim() ? { description: m.name } : {}) });
+                    }}
+                    onPick={(i) => {
+                      const unit = i.unit ? (/^unit[eé]?$/i.test(i.unit) ? 'unité' : i.unit.toLowerCase()) : '';
+                      const cost = i.unitCost ?? 0;
+                      setF((p) => p && { ...p, lines: p.lines.map((x) => (x.id === l.id ? { ...x, description: x.description.trim() ? x.description : i.name, unit: x.unit && x.unit !== 'unité' ? x.unit : unit || x.unit, unitPrice: x.unitPrice ? x.unitPrice : cost } : x)) });
+                    }} /></td>
                   <td><input className="input" aria-label={t('Description', 'Description')} value={l.description} onChange={(e) => setLine(l.id, { description: e.target.value })} /></td>
                   <td><input className="input" type="number" min={0} aria-label={t('Quantité', 'Quantity')} value={l.qty} onChange={(e) => setLine(l.id, { qty: Number(e.target.value) })} /></td>
                   <td><select className="input" aria-label={t('Unité', 'Unit')} value={l.unit} onChange={(e) => setLine(l.id, { unit: e.target.value })}>{[...new Set([...UNITS, l.unit])].map((u) => <option key={u}>{u}</option>)}</select></td>
@@ -225,10 +196,6 @@ function RequisitionEditor({ req, onClose }: { req: Requisition | null; onClose:
             </tbody>
             <tfoot><tr><td colSpan={5} className="num"><strong>{t('Total estimé', 'Estimated total')}</strong></td><td className="num"><strong>{fmtMoney(total)}</strong></td><td /></tr></tfoot>
           </table>
-          <datalist id="req-item-codes">
-            {bcHits.map((i) => <option key={`bc${i.number}`} value={i.number}>{`${i.name} · BC`}</option>)}
-            {[...new Set(mats.flatMap((m) => [m.code, m.bcNo ?? '']).filter(Boolean))].filter((c) => !bcHits.some((i) => i.number === c)).sort().map((c) => <option key={c} value={c} />)}
-          </datalist>
         </div>
         {editable && <button className="btn btn-sm" style={{ marginTop: 8 }} onClick={() => set({ lines: [...f.lines, blankLine()] })}><Plus size={14} /> {t('Ajouter un article', 'Add an item')}</button>}
         <label className="field" style={{ marginTop: 14, display: 'block' }}>{t('Notes', 'Notes')}<textarea className="input" rows={2} value={f.notes} onChange={(e) => set({ notes: e.target.value })} /></label>
