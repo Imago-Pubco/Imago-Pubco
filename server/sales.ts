@@ -8,10 +8,11 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import { z } from 'zod';
 import { FINISHES, OPTIONS, PACKAGING_TYPES, STYLES } from '../src/modules/estimating/catalog.ts';
 import { DEFAULT_EST_SETTINGS } from '../src/modules/estimating/defaults.ts';
-import { priceBreaks } from '../src/modules/estimating/pricing.ts';
+import { itemsOf } from '../src/modules/estimating/extras.ts';
+import { customerPrices } from '../src/modules/estimating/quotePrice.ts';
 import type { Estimate, EstimateStatus, EstimatingSettings, Material, PackagingSpec, PackagingType } from '../src/modules/estimating/types.ts';
 import type { User } from '../src/data/types.ts';
-import type { FormField, Quote, QuoteLine, QuoteResponse, RequestAnalysis, RequestSource, SalesNote, SalesRequest, SalesStage, StageEvent, StudioStatus } from '../src/modules/sales/types.ts';
+import type { FormField, Quote, QuoteResponse, RequestAnalysis, RequestSource, SalesNote, SalesRequest, SalesStage, StageEvent, StudioStatus } from '../src/modules/sales/types.ts';
 import { DEFAULT_REQUEST_FORM, answersToRequestFields, parseQuantities } from '../src/modules/sales/formFields.ts';
 import { buildEstimateDraft } from '../src/modules/sales/autoEstimate.ts';
 import type { AuthInfo } from './auth.ts';
@@ -19,6 +20,7 @@ import { getBranding } from './branding.ts';
 import { config } from './config.ts';
 import * as db from './db.ts';
 import { broadcast } from './events.ts';
+import { noteUpload } from './fileAccess.ts';
 import { renderLayout, sendMail, type Rendered } from './mail.ts';
 import { HttpError, msFetch } from './ms.ts';
 import { AiQuotaError, assertAiQuota, recordAiUsage } from './aiUsage.ts';
@@ -34,7 +36,6 @@ const isoDate = (v: unknown) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.
 const EMAIL_RE = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]{2,}$/;
 const validEmail = (v: string) => v.length <= 254 && EMAIL_RE.test(v);
 const esc = (v: string) => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-const round = (n: number, d: number) => Math.round(n * 10 ** d) / 10 ** d;
 const money = (n: number) => n.toLocaleString('fr-CA', { style: 'currency', currency: 'CAD' });
 const TYPES = PACKAGING_TYPES.map((t) => t.key);
 const PRINT = ['offset', 'flexo', 'digital', 'none'];
@@ -484,23 +485,36 @@ function specSummary(spec: PackagingSpec, material: Material | undefined): strin
     .join(' · ');
 }
 
+/** What the quote is for: one paragraph per item. */
+function quoteSummary(estimate: Estimate, materials: Material[]): string {
+  const items = itemsOf(estimate);
+  const text = (spec: PackagingSpec) => specSummary(spec, materials.find((m) => m.id === spec.materialId));
+  if (items.length === 1) return text(items[0].spec);
+  return items.map((it, i) => `${it.name.trim() || `Article ${i + 1}`} : ${text(it.spec)}`).join('\n');
+}
+
 function quoteMail(q: Quote, url: string, message: string): Rendered {
   const date = (iso: string) => new Date(iso).toLocaleDateString('fr-CA', { year: 'numeric', month: 'long', day: 'numeric' });
   const cell = 'style="padding:6px 10px;border-bottom:1px solid #e5e5e5;font-size:14px;"';
   const table = `<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;margin:8px 0 16px 0;">
 <tr><th align="left" style="padding:6px 10px;font-size:13px;">Quantité · Quantity</th><th align="right" style="padding:6px 10px;font-size:13px;">Prix unitaire · Unit price</th><th align="right" style="padding:6px 10px;font-size:13px;">Total</th></tr>
-${q.lines.map((l) => `<tr><td ${cell}>${l.quantity.toLocaleString('fr-CA')}</td><td align="right" ${cell}>${money(l.unitPrice)}</td><td align="right" ${cell}>${money(l.total)}</td></tr>`).join('')}
+${(q.items ?? q.lines).map((l) => `<tr><td ${cell}>${'name' in l ? `${esc(String(l.name))} · ` : ''}${l.quantity.toLocaleString('fr-CA')}</td><td align="right" ${cell}>${money(l.unitPrice)}</td><td align="right" ${cell}>${money(l.total)}</td></tr>`).join('')}
+${q.items ? `<tr><td colspan="2" ${cell}><b>Total</b></td><td align="right" ${cell}><b>${money(q.lines[0].total)}</b></td></tr>` : ''}
 </table>`;
+  const summary = esc(q.specSummary).replace(/\n/g, '<br>');
   const msg = message ? `<p>${esc(message).replace(/\n/g, '<br>')}</p>` : '';
   const fr = `<p>Bonjour ${esc(q.contact || q.customer)},</p>
 <p>Veuillez trouver la soumission <b>${esc(q.no)}</b>${q.project ? ` pour le projet <b>${esc(q.project)}</b>` : ''}.</p>${msg}
-<p>${esc(q.specSummary)}</p>${table}
+<p>${summary}</p>${table}
 <p>Valide jusqu’au <b>${esc(date(q.validUntil))}</b>. Vous pouvez la consulter, la signer ou demander des modifications en ligne.</p>`;
   const en = `<p>Hello ${esc(q.contact || q.customer)},</p>
 <p>Please find quote <b>${esc(q.no)}</b>${q.project ? ` for the project <b>${esc(q.project)}</b>` : ''}.</p>
-<p>${esc(q.specSummary)}</p>${table}
+<p>${summary}</p>${table}
 <p>Valid until <b>${esc(new Date(q.validUntil).toLocaleDateString('en-CA', { year: 'numeric', month: 'long', day: 'numeric' }))}</b>. You can review it, sign it or ask for changes online.</p>`;
-  const lines = q.lines.map((l) => `${l.quantity} : ${money(l.unitPrice)} / u, ${money(l.total)}`).join('\n');
+  const lines = [
+    ...(q.items ?? q.lines).map((l) => `${'name' in l ? `${String(l.name)}, ` : ''}${l.quantity} : ${money(l.unitPrice)} / u, ${money(l.total)}`),
+    ...(q.items ? [`Total : ${money(q.lines[0].total)}`] : []),
+  ].join('\n');
   return {
     subject: `Soumission ${q.no} · Pubco`,
     html: renderLayout({
@@ -738,11 +752,8 @@ export function registerSalesRoutes(r: express.Router, h: SalesHelpers) {
     const notes = str(req.body?.notes, 4000);
     const message = str(req.body?.message, 4000);
     const materials = await db.listDocs<Material>('est.materials');
-    const material = materials.find((m) => m.id === estimate.spec.materialId);
-    const settings = await estSettings();
-    const prices = priceBreaks(estimate.spec, estimate.quantities, estimate.marginPct, material, settings);
-    // The customer sees prices only: never costs or margins.
-    const lines: QuoteLine[] = prices.map((p) => ({ quantity: p.quantity, unitPrice: round(p.unitPrice, 4), total: round(p.price, 2) }));
+    // The same prices as the estimate screen: every item with its operations, packaging and shipping.
+    const { lines, items } = customerPrices(estimate, materials, await estSettings());
     if (!lines.length) return res.status(409).json({ error: 'no_quantities' });
 
     const at = now();
@@ -765,8 +776,9 @@ export function registerSalesRoutes(r: express.Router, h: SalesHelpers) {
         contact: request.contact,
         email: request.email,
         project: request.project,
-        specSummary: specSummary(estimate.spec, material),
+        specSummary: quoteSummary(estimate, materials),
         lines,
+        ...(items ? { items } : {}),
         currency: 'CAD',
         terms,
         notes,
@@ -977,6 +989,7 @@ export function registerSalesRoutes(r: express.Router, h: SalesHelpers) {
     if (!me(req).canAny('sales.edit', 'sales.studio')) return forbid(res);
     const out = await storeUpload(req.body, 8 * MB);
     if ('error' in out) return res.status(out.status).json({ error: out.error });
+    noteUpload(out.id, me(req).user.id);
     res.json({ fileId: out.id });
   }));
 
@@ -1047,6 +1060,7 @@ function publicQuote(q: Quote, company: string) {
     project: q.project,
     specSummary: q.specSummary,
     lines: q.lines,
+    items: q.items,
     currency: q.currency,
     terms: q.terms,
     notes: q.notes,

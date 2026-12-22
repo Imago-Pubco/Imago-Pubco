@@ -33,7 +33,7 @@ import {
   DAY_MS,
   type SendQuoteResult,
 } from '../stores';
-import { BLOCKER_LABEL, STAGE_LABEL, type Blocker, type BlockerKind, type SalesNote, type SalesRequest, type SalesStage, type StudioInfo, type StudioStatus } from '../types';
+import { BLOCKER_LABEL, QUOTE_STATUS, STAGE_LABEL, type Blocker, type BlockerKind, type SalesNote, type SalesRequest, type SalesStage, type StudioInfo, type StudioStatus } from '../types';
 
 const EMPTY_STUDIO: StudioInfo = { status: 'none', brief: '', fileIds: [] };
 const SOURCE_LABEL: Record<SalesRequest['source'], L> = {
@@ -46,14 +46,6 @@ const STUDIO_STATUS: Record<StudioStatus, L> = {
   requested: { fr: 'Demandé', en: 'Requested' },
   in_progress: { fr: 'En cours', en: 'In progress' },
   done: { fr: 'Prêt', en: 'Done' },
-};
-const QUOTE_STATUS: Record<string, { label: L; cls: string }> = {
-  sent: { label: { fr: 'Envoyée', en: 'Sent' }, cls: 'badge-info' },
-  accepted: { label: { fr: 'Acceptée', en: 'Accepted' }, cls: 'badge-ok' },
-  declined: { label: { fr: 'Refusée', en: 'Declined' }, cls: 'badge-err' },
-  changes: { label: { fr: 'Changements demandés', en: 'Changes requested' }, cls: 'badge-warn' },
-  superseded: { label: { fr: 'Remplacée', en: 'Superseded' }, cls: '' },
-  expired: { label: { fr: 'Expirée', en: 'Expired' }, cls: '' },
 };
 const BLOCKER_KINDS = Object.keys(BLOCKER_LABEL) as BlockerKind[];
 
@@ -1066,24 +1058,32 @@ function QuoteCard({ quote }: { quote: ReturnType<typeof latestQuote> }) {
           {t('Envoyée le', 'Sent on')} {fmtDate(quote.sentAt, true)} · {t('Valide jusqu’au', 'Valid until')} {fmtDate(quote.validUntil)}
           {quote.viewedAt && <> · {t('Consultée le', 'Viewed on')} {fmtDate(quote.viewedAt, true)}</>}
         </div>
-        {quote.specSummary && <div>{quote.specSummary}</div>}
+        {quote.specSummary && <div style={{ whiteSpace: 'pre-line' }}>{quote.specSummary}</div>}
         {quote.lines?.length > 0 && (
           <table className="table" style={{ fontSize: 13 }}>
             <thead>
               <tr>
+                {quote.items && <th>{t('Article', 'Item')}</th>}
                 <th>{t('Quantité', 'Quantity')}</th>
                 <th className="num">{t('Prix unitaire', 'Unit price')}</th>
                 <th className="num">Total</th>
               </tr>
             </thead>
             <tbody>
-              {quote.lines.map((l, i) => (
+              {(quote.items ?? quote.lines).map((l, i) => (
                 <tr key={i}>
+                  {quote.items && <td>{quote.items[i].name}</td>}
                   <td>{fmtNum(l.quantity)}</td>
                   <td className="num">{fmtMoney(l.unitPrice, quote.currency)}</td>
                   <td className="num">{fmtMoney(l.total, quote.currency)}</td>
                 </tr>
               ))}
+              {quote.items && (
+                <tr>
+                  <td colSpan={3}><strong>Total</strong></td>
+                  <td className="num"><strong>{fmtMoney(quote.lines[0].total, quote.currency)}</strong></td>
+                </tr>
+              )}
             </tbody>
           </table>
         )}
@@ -1113,7 +1113,7 @@ function QuoteCard({ quote }: { quote: ReturnType<typeof latestQuote> }) {
             {resp.signedName && (
               <div className="small">
                 {t('Signé par', 'Signed by')} {resp.signedName}
-                {resp.quantity ? ` · ${fmtNum(resp.quantity)}` : ''}
+                {resp.quantity && !quote.items ? ` · ${fmtNum(resp.quantity)}` : ''}
               </div>
             )}
             {resp.signature && <img className="sl-signature" src={resp.signature} alt={t('Signature du client', 'Customer signature')} />}

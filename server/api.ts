@@ -56,6 +56,8 @@ import { addressesInScope, cleanDomains, docInScope, personInScope, scopeOf } fr
 import { getBranding, inspectSite, resetBranding, saveBranding } from './branding.ts';
 import { sandboxPreviewRoute, sandboxRoutes } from './sandbox.ts';
 import { updateRoutes } from './updates.ts';
+import { mayOpenFile } from './fileAccess.ts';
+import { registerQuoteCheckRoutes } from './quoteCheck.ts';
 import { registerSalesRoutes, salesPublicRouter } from './sales.ts';
 import { registerAiUsageRoutes, runAsUser } from './aiUsage.ts';
 import { registerAssistantRoutes } from './assistant.ts';
@@ -450,6 +452,7 @@ export function apiRouter() {
   const me = (req: Request) => req.auth!;
   // From here on, AI calls made while handling a request are charged to the signed-in user (monthly quotas).
   r.use((req, _res, next) => runAsUser(me(req).user.id, next));
+  registerQuoteCheckRoutes(r, { wrap, me, forbid });
   registerSalesRoutes(r, { wrap, me, forbid, baseUrl });
   registerAiUsageRoutes(r, { wrap, me, forbid, audit });
   registerAssistantRoutes(r, { wrap, me, forbid, audit });
@@ -1365,7 +1368,8 @@ export function apiRouter() {
   }));
 
   r.get('/files/:id', wrap(async (req, res) => {
-    if (!me(req).can('accounting.access')) return forbid(res);
+    const a = me(req);
+    if (!(await mayOpenFile(String(req.params.id), a.user.id, (c) => !!RULES[c]?.read(a)))) return forbid(res);
     const f = await db.getFile(String(req.params.id));
     if (!f) return res.status(404).end();
     res.setHeader('Content-Type', f.contentType);

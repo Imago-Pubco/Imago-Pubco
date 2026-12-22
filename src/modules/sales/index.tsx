@@ -1,5 +1,5 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
-import { Handshake, ClipboardList, Globe, PackageOpen, Plus, Route as RouteIcon, UserPlus, Users } from 'lucide-react';
+import { Handshake, ClipboardList, Globe, PackageOpen, Plus, Route as RouteIcon, ScanSearch, UserPlus, Users } from 'lucide-react';
 import { RequirePermission } from '@/components/ui';
 import type { ModuleDef } from '../types';
 import { Tracker } from './pages/Tracker';
@@ -9,6 +9,7 @@ import { NewRequest } from './pages/NewRequest';
 import { PublicForm } from './pages/PublicForm';
 import { Customers } from './pages/Customers';
 import { CustomerCard } from './pages/CustomerCard';
+import { QuoteCheck } from './pages/QuoteCheck';
 import { Leads } from './pages/Leads';
 import { Orders } from './pages/Orders';
 import { OrderCard } from './pages/OrderCard';
@@ -28,6 +29,7 @@ function SalesRoutes() {
         <Route path="orders/:no" element={<RequirePermission permission="sales.orders"><OrderCard /></RequirePermission>} />
         <Route path="leads" element={<RequirePermission permission="sales.leads"><Leads /></RequirePermission>} />
         <Route path="customers/:no" element={<RequirePermission permission="sales.customers"><CustomerCard /></RequirePermission>} />
+        <Route path="quote-check" element={<RequirePermission permission="sales.settings"><QuoteCheck /></RequirePermission>} />
         <Route path="form" element={<RequirePermission permission="sales.settings"><PublicForm /></RequirePermission>} />
         <Route path="*" element={<Navigate to="/sales" replace />} />
       </Routes>
@@ -64,6 +66,7 @@ export const salesModule: ModuleDef = {
     { path: 'orders', label: { fr: 'Commandes', en: 'Orders' }, icon: PackageOpen, permission: 'sales.orders' },
     { path: 'leads', label: { fr: 'Leads', en: 'Leads' }, icon: UserPlus, permission: 'sales.leads' },
     { path: 'requests/new', label: { fr: 'Nouvelle demande', en: 'New request' }, icon: Plus, permission: 'sales.edit' },
+    { path: 'quote-check', label: { fr: 'Vérification des prix', en: 'Price check' }, icon: ScanSearch, permission: 'sales.settings' },
     { path: 'form', label: { fr: 'Formulaire public', en: 'Public form' }, icon: Globe, permission: 'sales.settings' },
   ],
   component: SalesRoutes,

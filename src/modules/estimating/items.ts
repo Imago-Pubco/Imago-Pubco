@@ -38,15 +38,6 @@ export function newItem(opts: { type: PackagingType; materialId: string; marginP
   };
 }
 
-/** The items of an estimate; an estimate saved before items existed gets one built from its own spec. */
-export function itemsOf(e: Estimate): EstimateItem[] {
-  if (e.items?.length) return e.items;
-  return [{
-    id: `${e.id}_1`, name: e.project, spec: e.spec, quantity: e.quantities[0], quantities: e.quantities, marginPct: e.marginPct, photo: e.photo,
-    dielineFileIds: e.dielineFileIds, studioNotes: e.studioNotes,
-  }];
-}
-
 /** A one-item view of the estimate, to feed the pricing, the plan and the report (they all read an Estimate). */
 export function itemView(e: Estimate, it: EstimateItem): Estimate {
   return {
@@ -55,11 +46,8 @@ export function itemView(e: Estimate, it: EstimateItem): Estimate {
   };
 }
 
-export { chosenQty } from './extras';
-import { chosenQty } from './extras';
-
-/** Quantity breaks with the chosen one first (the legacy readers price the first break). */
-const chosenFirst = (it: EstimateItem): number[] => [chosenQty(it), ...it.quantities.filter((q) => q !== chosenQty(it))];
+export { chosenQty, itemsOf } from './extras';
+import { chosenFirst } from './extras';
 
 /** Items plus the legacy mirror of the first one, numbered `<estimate no>.<n>`. */
 export function withItems(e: Estimate, items: EstimateItem[]): Partial<Estimate> {

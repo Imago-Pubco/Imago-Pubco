@@ -1,14 +1,26 @@
-import { stampedComponents } from './ups';
+import { stampedComponents } from './ups.ts';
 /** Costs of everything around the base model: operations, packaging and shipping. Pure: no React. */
-import type { EstimateItem, EstimatingSettings, ItemComponent, ItemOperation, ItemPackaging, ItemShipping, Material, OperationDef } from './types';
-import { priceBreaks, type CostKey, type QuantityPrice } from './pricing';
-import { resolveSettings } from './defaults';
-import { itemPrepressCost } from './prepress';
+import type { Estimate, EstimateItem, EstimatingSettings, ItemComponent, ItemOperation, ItemPackaging, ItemShipping, Material, OperationDef } from './types';
+import { priceBreaks, type CostKey, type QuantityPrice } from './pricing.ts';
+import { resolveSettings } from './defaults.ts';
+import { itemPrepressCost } from './prepress.ts';
 
 const fin = (n: number) => (Number.isFinite(n) ? n : 0);
 
 /** The chosen quantity of an item (falls back to the first break for items saved before the choice existed). */
 export const chosenQty = (it: EstimateItem): number => it.quantity ?? it.quantities[0] ?? 0;
+
+/** Quantity breaks with the chosen one first (the legacy readers price the first break). */
+export const chosenFirst = (it: EstimateItem): number[] => [chosenQty(it), ...it.quantities.filter((q) => q !== chosenQty(it))];
+
+/** The items of an estimate; an estimate saved before items existed gets one built from its own spec. */
+export function itemsOf(e: Estimate): EstimateItem[] {
+  if (e.items?.length) return e.items;
+  return [{
+    id: `${e.id}_1`, name: e.project, spec: e.spec, quantity: e.quantities[0], quantities: e.quantities, marginPct: e.marginPct, photo: e.photo,
+    dielineFileIds: e.dielineFileIds, studioNotes: e.studioNotes,
+  }];
+}
 
 /** Cost of one operation for a quantity. */
 export function opCost(op: ItemOperation, qty: number): number {

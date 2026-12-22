@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent, type PointerE
 import { AlertCircle, CheckCircle2, Eraser, FileSignature, Pencil, XCircle } from 'lucide-react';
 import { Butterfly } from '@/components/Butterfly';
 import { useI18n } from '@/i18n';
-import type { QuoteDecision, QuoteLine, QuoteStatus } from '@/modules/sales/types';
+import type { QuoteDecision, QuoteItem, QuoteLine, QuoteStatus } from '@/modules/sales/types';
 import { PublicApiError, PublicShell, publicApi } from './publicShared';
 
 type T = ReturnType<typeof useI18n>['t'];
@@ -19,6 +19,8 @@ interface PublicQuote {
   project?: string;
   specSummary: string;
   lines: QuoteLine[];
+  /** Several items: the single line is their total. */
+  items?: QuoteItem[];
   currency: string;
   terms?: string;
   notes?: string;
@@ -215,19 +217,27 @@ export function QuotePage({ token }: { token: string }) {
             <caption className="pub-sr-only">{t('Prix par quantité', 'Price by quantity')}</caption>
             <thead>
               <tr>
+                {quote.items && <th scope="col">{t('Article', 'Item')}</th>}
                 <th scope="col">{t('Quantité', 'Quantity')}</th>
                 <th scope="col">{t('Prix unitaire', 'Unit price')}</th>
                 <th scope="col">{t('Total', 'Total')}</th>
               </tr>
             </thead>
             <tbody>
-              {quote.lines.map((l, i) => (
+              {(quote.items ?? quote.lines).map((l, i) => (
                 <tr key={`${l.quantity}-${i}`}>
+                  {quote.items && <td>{quote.items[i].name}</td>}
                   <td>{fmtNum(l.quantity)}</td>
                   <td>{fmtMoney(l.unitPrice, quote.currency)}</td>
                   <td>{fmtMoney(l.total, quote.currency)}</td>
                 </tr>
               ))}
+              {quote.items && (
+                <tr>
+                  <td colSpan={3}><strong>{t('Total', 'Total')}</strong></td>
+                  <td><strong>{fmtMoney(quote.lines[0].total, quote.currency)}</strong></td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
@@ -250,7 +260,7 @@ export function QuotePage({ token }: { token: string }) {
       )}
 
       {decision ? (
-        <AnsweredCard decision={decision} response={quote.response} />
+        <AnsweredCard decision={decision} response={quote.response && { ...quote.response, quantity: quote.items ? undefined : quote.response.quantity }} />
       ) : quote.status === 'expired' ? (
         <div className="pub-notice" role="status">
           <AlertCircle size={18} aria-hidden="true" />
@@ -461,10 +471,11 @@ function AcceptForm({ quote, onSubmit }: { quote: PublicQuote; onSubmit: (b: Res
               <input type="radio" name="pub-qty" value={l.quantity} checked={qty === l.quantity} onChange={() => setQty(l.quantity)} />
               <span className="pub-qty-text">
                 <strong>
-                  {fmtNum(l.quantity)} {t('unités', 'units')}
+                  {quote.items ? t('Tous les articles', 'All items') : `${fmtNum(l.quantity)} ${t('unités', 'units')}`}
                 </strong>
                 <span className="pub-qty-price">
-                  {fmtMoney(l.total, quote.currency)} ({fmtMoney(l.unitPrice, quote.currency)} / {t('unité', 'unit')})
+                  {fmtMoney(l.total, quote.currency)}
+                  {!quote.items && ` (${fmtMoney(l.unitPrice, quote.currency)} / ${t('unité', 'unit')})`}
                 </span>
               </span>
             </label>

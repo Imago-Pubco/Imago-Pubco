@@ -12,9 +12,10 @@ import { BrandingSchema } from '@/branding/brandingSchema';
 import type { WorkOrder } from '@/modules/workorders/types';
 import { FINISHES, OPTIONS, PACKAGING_TYPES, STYLES } from '../estimating/catalog';
 import { DEFAULT_EST_SETTINGS } from '../estimating/defaults';
-import { priceBreaks } from '../estimating/pricing';
+import { itemsOf } from '../estimating/extras';
+import { customerPrices } from '../estimating/quotePrice';
 import type { Estimate, EstimateStatus, EstimatingSettings, Material, PackagingSpec, PackagingType } from '../estimating/types';
-import type { FormField, Quote, QuoteLine, QuoteResponse, RequestSource, SalesNote, SalesRequest, SalesStage, StageEvent, StudioStatus } from './types';
+import type { FormField, Quote, QuoteResponse, RequestSource, SalesNote, SalesRequest, SalesStage, StageEvent, StudioStatus } from './types';
 import { DEFAULT_REQUEST_FORM, answersToRequestFields, parseQuantities } from './formFields';
 import { buildEstimateDraft } from './autoEstimate';
 import type { CreateRequestBody } from './stores';
@@ -61,7 +62,6 @@ const str = (v: unknown, max = 4000) => (typeof v === 'string' ? v.trim().slice(
 const isoDate = (v: unknown) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) ? v : '');
 const EMAIL_RE = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]{2,}$/;
 const validEmail = (v: string) => v.length <= 254 && EMAIL_RE.test(v);
-const round = (n: number, d: number) => Math.round(n * 10 ** d) / 10 ** d;
 const numOrUndef = (x: unknown) => (x === null || x === undefined || x === '' ? NaN : Number(x));
 
 /** Allocation of numbers and creation of documents run one at a time, so two requests never get the same number. */
@@ -442,6 +442,14 @@ export async function localStudio(
   return requests.update(request.id, { studio, updatedAt: at, ...(clearBlocker ? { blocker: CLEAR } : {}) });
 }
 
+/** What the quote is for: one paragraph per item. */
+function quoteSummary(estimate: Estimate, mats: Material[]): string {
+  const items = itemsOf(estimate);
+  const text = (spec: PackagingSpec) => specSummary(spec, mats.find((m) => m.id === spec.materialId));
+  if (items.length === 1) return text(items[0].spec);
+  return items.map((it, i) => `${it.name.trim() || `Article ${i + 1}`} : ${text(it.spec)}`).join('\n');
+}
+
 /** POST /sales/requests/:id/send-quote. No e-mail in dev mode: the link is shown to the user instead. */
 export async function localSendQuote(
   id: string,
@@ -457,10 +465,9 @@ export async function localSendQuote(
   const validDays = Math.min(180, Math.max(1, Math.round(Number(body.validDays ?? 30)) || 30));
   const terms = str(body.terms, 4000);
   const notes = str(body.notes, 4000);
-  const material = (await materials.list()).find((m) => m.id === estimate.spec.materialId);
-  const prices = priceBreaks(estimate.spec, estimate.quantities, estimate.marginPct, material, await estSettings());
-  // The customer sees prices only: never costs or margins.
-  const lines: QuoteLine[] = prices.map((p) => ({ quantity: p.quantity, unitPrice: round(p.unitPrice, 4), total: round(p.price, 2) }));
+  const mats = await materials.list();
+  // The same prices as the estimate screen: every item with its operations, packaging and shipping.
+  const { lines, items } = customerPrices(estimate, mats, await estSettings());
   if (!lines.length) return fail(409, 'no_quantities');
 
   const at = now();
@@ -481,8 +488,9 @@ export async function localSendQuote(
       contact: request.contact,
       email: request.email,
       project: request.project,
-      specSummary: specSummary(estimate.spec, material),
+      specSummary: quoteSummary(estimate, mats),
       lines,
+      ...(items ? { items } : {}),
       currency: 'CAD',
       terms,
       notes,
@@ -673,6 +681,7 @@ function publicQuote(q: Quote, company: string) {
     project: q.project,
     specSummary: q.specSummary,
     lines: q.lines,
+    items: q.items,
     currency: q.currency,
     terms: q.terms,
     notes: q.notes,

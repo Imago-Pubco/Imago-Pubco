@@ -136,7 +136,20 @@ export interface QuoteLine {
   total: number;
 }
 
+/** One item of a quote that has several, at its chosen quantity. */
+export interface QuoteItem extends QuoteLine {
+  name: string;
+}
+
 export type QuoteStatus = 'sent' | 'accepted' | 'declined' | 'changes' | 'superseded' | 'expired';
+export const QUOTE_STATUS: Record<QuoteStatus, { label: { fr: string; en: string }; cls: string }> = {
+  sent: { label: { fr: 'Envoyée', en: 'Sent' }, cls: 'badge-info' },
+  accepted: { label: { fr: 'Acceptée', en: 'Accepted' }, cls: 'badge-ok' },
+  declined: { label: { fr: 'Refusée', en: 'Declined' }, cls: 'badge-err' },
+  changes: { label: { fr: 'Changements demandés', en: 'Changes requested' }, cls: 'badge-warn' },
+  superseded: { label: { fr: 'Remplacée', en: 'Superseded' }, cls: '' },
+  expired: { label: { fr: 'Expirée', en: 'Expired' }, cls: '' },
+};
 export type QuoteDecision = 'accept' | 'decline' | 'changes';
 
 export interface QuoteResponse {
@@ -170,7 +183,10 @@ export interface Quote {
   project: string;
   /** Plain-language summary of what is quoted. */
   specSummary: string;
+  /** One line per quantity offered; a single one (the whole) when the quote has several items. */
   lines: QuoteLine[];
+  /** Several items: what the single line is made of. */
+  items?: QuoteItem[];
   currency: string;
   terms: string;
   notes: string;
