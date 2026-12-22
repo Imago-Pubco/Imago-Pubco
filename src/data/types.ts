@@ -7,6 +7,8 @@ export interface UserPrefs {
   sidebarCollapsed?: boolean;
   /** Personal dashboard layout. Absent = use the organisation default. */
   dashboard?: DashboardItem[];
+  /** Dashboard banner: the month (1–12) this person chose; absent = automatic, the current month. */
+  bannerMonth?: number;
   /** Personal order of sidebar modules (module ids). */
   menuOrder?: string[];
   /** Personal notes widget. */

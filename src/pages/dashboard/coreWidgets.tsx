@@ -1,5 +1,6 @@
 /** General (non-module) widgets available on everyone's dashboard. */
 import { useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Link } from 'react-router-dom';
 import { ArrowUpRight, History } from 'lucide-react';
 import { useAuth } from '@/auth/AuthContext';
@@ -10,6 +11,10 @@ import { menuModules, pinnedBottomModules, resolveSections, useMenuLayout } from
 import type { WidgetDef } from '@/modules/types';
 import { canAccessModule } from '@/modules/registry';
 import { HeroAtmosphere, HeroButterfly } from './HeroButterfly';
+import { BannerScene } from './banner/BannerScene';
+import { BannerParticles } from './banner/BannerParticles';
+import { bannerMonth, photoOf, themeOfMonth, themeVars } from './banner/themes';
+import './banner/banner.css';
 
 /** Set once the dashboard hero's intro has played in this browser session. */
 const HERO_INTRO_KEY = 'imago:hero:intro';
@@ -22,6 +27,10 @@ function Welcome() {
     const tm = setInterval(() => setNow(new Date()), 30_000);
     return () => clearInterval(tm);
   }, []);
+  // The month's edition of the banner (banner/themes.ts), or the one this person picked under Personnaliser.
+  const theme = themeOfMonth(bannerMonth(user?.prefs?.bannerMonth, now));
+  const still = useReducedMotion();
+  const fade = { initial: { opacity: 0 }, animate: { opacity: 1 }, exit: { opacity: 0 }, transition: { duration: still ? 0 : 1.4 } };
   const h = now.getHours();
   const greet = h < 12 ? t('Bonjour', 'Good morning') : h < 18 ? t('Bon après-midi', 'Good afternoon') : t('Bonsoir', 'Good evening');
   const locale = lang === 'fr' ? 'fr-CA' : 'en-CA';
@@ -41,11 +50,22 @@ function Welcome() {
     }
   }, []);
   return (
-    <div className={`hero ${intro ? 'intro' : ''}`}>
-      <HeroAtmosphere intro={intro} />
+    <div className={`hero ${intro ? 'intro' : ''} ${photoOf(theme.month) ? 'photo' : ''}`} style={themeVars(theme)}>
+      <AnimatePresence initial={false}>
+        <motion.div key={theme.month} className="b-stage" aria-hidden="true" {...fade}>
+          <BannerScene theme={theme} />
+        </motion.div>
+      </AnimatePresence>
+      <HeroAtmosphere />
       <div className="hero-wings">
         <HeroButterfly intro={intro} />
       </div>
+      <AnimatePresence initial={false}>
+        <motion.div key={theme.month} className="b-stage" aria-hidden="true" {...fade}>
+          <BannerParticles theme={theme} />
+        </motion.div>
+      </AnimatePresence>
+      <div className="b-veil" />
       <div className="hero-text">
         <div className="eyebrow hero-date">
           {now.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}

@@ -10,6 +10,7 @@ import type { DashboardItem } from '@/data/types';
 import type { ModuleDef, WidgetDef } from '@/modules/types';
 import { coreWidgets } from './dashboard/coreWidgets';
 import { saveDefaultLayout, useDefaultLayout } from './dashboard/layout';
+import { BannerPicker } from './dashboard/banner/BannerPicker';
 import './home.css';
 
 type Widget = WidgetDef & { accent: string };
@@ -108,6 +109,7 @@ export function Home() {
                   </button>
                 )}
               </div>
+              <BannerPicker />
             </div>
           </motion.div>
         )}

@@ -1,4 +1,4 @@
-/* ---------- Dashboard hero: 3D Pubco butterfly and its night atmosphere (HeroButterfly.tsx) ---------- */
+/* ---------- Dashboard hero: 3D Pubco butterfly and its light (HeroButterfly.tsx) ---------- */
 
 /* ===== Atmosphere (whole banner) ===== */
 .hero-atmos {
@@ -14,7 +14,7 @@
   right: 0;
   bottom: 0;
   height: 22%;
-  background: linear-gradient(to top, rgba(22, 36, 52, 0.55), rgba(10, 18, 28, 0.2) 60%, transparent);
+  background: linear-gradient(to top, color-mix(in srgb, var(--b-glow2) 26%, rgba(0, 0, 0, 0.3)), rgba(0, 0, 0, 0.14) 60%, transparent);
 }
 /* A wide, soft beam of light slowly crossing the banner. */
 .hero-beam {
@@ -23,7 +23,7 @@
   bottom: -20%;
   left: 0;
   width: 38%;
-  background: linear-gradient(100deg, transparent 0%, rgba(140, 190, 255, 0.07) 45%, rgba(200, 225, 255, 0.11) 50%, rgba(140, 190, 255, 0.07) 55%, transparent 100%);
+  background: linear-gradient(100deg, transparent 0%, color-mix(in srgb, var(--b-light) 6%, transparent) 45%, color-mix(in srgb, var(--b-light) 10%, transparent) 50%, color-mix(in srgb, var(--b-light) 6%, transparent) 55%, transparent 100%);
   transform: translateX(-120%) skewX(-14deg);
   animation: hero-beam 16s cubic-bezier(0.45, 0, 0.3, 1) 1s infinite;
 }
@@ -36,65 +36,6 @@
     transform: translateX(320%) skewX(-14deg);
   }
 }
-/* Specks of light: twinkling and drifting slowly. */
-.hero-specks {
-  position: absolute;
-  inset: 0;
-}
-.hero-speck {
-  position: absolute;
-  left: var(--x);
-  top: var(--y);
-  width: var(--s);
-  height: var(--s);
-  border-radius: 50%;
-  background: #e4f3ff;
-  box-shadow:
-    0 0 4px 1px rgba(160, 215, 255, 0.9),
-    0 0 10px 2px rgba(80, 160, 255, 0.35);
-  opacity: 0;
-  /* Drifting (transform) and swaying (translate) are separate so they combine into a gentle wandering path. */
-  animation:
-    hero-twinkle var(--tw) ease-in-out var(--delay) infinite,
-    hero-drift var(--dr) ease-in-out var(--delay) infinite alternate,
-    hero-sway var(--sw) ease-in-out var(--delay) infinite alternate;
-}
-.hero-speck.warm {
-  background: #ffd9a6;
-  box-shadow:
-    0 0 4px 1px rgba(255, 190, 110, 0.85),
-    0 0 10px 2px rgba(255, 140, 50, 0.3);
-}
-.hero-speck.bokeh {
-  filter: blur(1.5px);
-  box-shadow: none;
-}
-@keyframes hero-twinkle {
-  0%,
-  100% {
-    opacity: calc(var(--peak) * 0.35);
-  }
-  50% {
-    opacity: var(--peak);
-  }
-}
-@keyframes hero-drift {
-  from {
-    transform: translate(0, 0);
-  }
-  to {
-    transform: translate(var(--dx), var(--dy));
-  }
-}
-@keyframes hero-sway {
-  from {
-    translate: -9px 0;
-  }
-  to {
-    translate: 9px 0;
-  }
-}
-
 /* ===== The butterfly ===== */
 .hero-mark-wrap {
   --hm-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
@@ -122,32 +63,32 @@
     transform: translateY(-5px);
   }
 }
-/* Midnight-blue light behind the mark. */
+/* The month's light behind the mark. */
 .hero-mark-glow {
   position: absolute;
   inset: -45% -30% -25%;
-  background: radial-gradient(50% 50% at 50% 46%, rgba(60, 120, 200, 0.24), rgba(30, 60, 110, 0.1) 45%, transparent 72%);
+  background: radial-gradient(50% 50% at 50% 46%, color-mix(in srgb, var(--b-glow1) 34%, transparent), color-mix(in srgb, var(--b-glow1) 13%, transparent) 45%, transparent 72%);
 }
 
 /* The sides of the metal pieces (their thickness). */
 .hm-sides polygon {
-  fill: #07090c;
-  stroke: #1f262d;
+  fill: color-mix(in srgb, var(--b-lo) 24%, #040506);
+  stroke: color-mix(in srgb, var(--b-mid) 38%, #0a0c0e);
   stroke-width: 1.2;
   stroke-linejoin: round;
 }
 /* Fine edges, light on the faces. */
 .hm-outline polygon {
   fill: none;
-  stroke: #c3ccd5;
+  stroke: var(--b-hi);
   stroke-opacity: 0.4;
   stroke-width: 1.6;
   stroke-linejoin: miter;
 }
 
-/* Blue neons: on, with a slow, gentle breath. */
+/* Neons: on, with a slow, gentle breath. */
 .hm-neons {
-  filter: drop-shadow(0 0 6px rgba(80, 170, 255, 0.9));
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--b-neon) 90%, transparent));
   animation: hm-neon-breathe 4.5s ease-in-out infinite;
 }
 @keyframes hm-neon-breathe {
@@ -175,18 +116,18 @@
   }
 }
 
-/* The intro's blue light ribbon (hidden otherwise). */
+/* The intro's light ribbon (hidden otherwise). */
 .hm-ribbon {
   fill: none;
-  stroke: #7cc7ff;
+  stroke: color-mix(in srgb, var(--b-neon) 75%, #fff);
   stroke-width: 3;
   stroke-linecap: round;
   opacity: 0;
-  filter: drop-shadow(0 0 8px rgba(80, 170, 255, 0.9));
+  filter: drop-shadow(0 0 8px color-mix(in srgb, var(--b-neon) 90%, transparent));
 }
 
 /* ===== Intro (first dashboard visit of the session) ===== */
-/* 1. A blue ribbon of light circles the butterfly once. */
+/* 1. A ribbon of light circles the butterfly once. */
 .hero-mark-wrap.intro .hm-ribbon {
   stroke-dasharray: 0.32 1;
   animation: hm-ribbon 2.2s cubic-bezier(0.45, 0, 0.3, 1) 0.1s both;
@@ -207,7 +148,7 @@
     opacity: 0;
   }
 }
-/* 2. The edges draw in neon blue, then settle. */
+/* 2. The edges draw in the neon's colour, then settle. */
 .hero-mark-wrap.intro .hm-outline polygon {
   stroke-dasharray: 1;
   animation:
@@ -217,22 +158,22 @@
 @keyframes hm-draw {
   from {
     stroke-dashoffset: 1;
-    stroke: #8fd0ff;
+    stroke: color-mix(in srgb, var(--b-neon) 70%, #fff);
     stroke-opacity: 1;
   }
   to {
     stroke-dashoffset: 0;
-    stroke: #8fd0ff;
+    stroke: color-mix(in srgb, var(--b-neon) 70%, #fff);
     stroke-opacity: 1;
   }
 }
 @keyframes hm-edge-cool {
   from {
-    stroke: #8fd0ff;
+    stroke: color-mix(in srgb, var(--b-neon) 70%, #fff);
     stroke-opacity: 1;
   }
   to {
-    stroke: #c3ccd5;
+    stroke: var(--b-hi);
     stroke-opacity: 0.4;
   }
 }
@@ -275,8 +216,7 @@
 .hero-mark-wrap.intro .hm-sweep {
   animation-delay: 2.6s;
 }
-.hero-mark-wrap.intro .hero-mark-glow,
-.hero-atmos.intro .hero-specks {
+.hero-mark-wrap.intro .hero-mark-glow {
   animation: hm-fade-in 2s ease 1.2s both;
 }
 @keyframes hm-fade-in {
@@ -317,16 +257,13 @@
   }
 }
 
-/* Motion off in the system settings: the finished, still image (neons on, specks still). */
+/* Motion off in the system settings: the finished, still image (neons on). */
 @media (prefers-reduced-motion: reduce) {
   .hero-atmos *,
   .hero-mark-wrap *,
   .hero-mark,
   .hero.intro .hero-text > * {
     animation: none !important;
-  }
-  .hero-speck {
-    opacity: calc(var(--peak) * 0.7);
   }
   .hm-outline polygon {
     stroke-dasharray: none;

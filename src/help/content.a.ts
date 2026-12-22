@@ -25,6 +25,7 @@ export const HELP_A: HelpTopic[] = [
     tips: [
       bi('Cliquez une carte de « Mes modules » pour ouvrir le module.', 'Click a card in “My modules” to open that module.'),
       bi('« Personnaliser » permet de réordonner les widgets, d’en changer la largeur ou de les masquer. Ces changements ne s’appliquent qu’à vous.', '“Customize” lets you reorder widgets, change their width or hide them. These changes only apply to you.'),
+      bi('La bannière change de thème le 1er de chaque mois (heure de Toronto). Sous « Personnaliser », vous pouvez garder le thème d’un mois de votre choix ou revenir à « Automatique ».', 'The banner changes theme on the 1st of each month (Toronto time). Under “Customize”, you can keep the theme of any month you like, or go back to “Automatic”.'),
       bi('Le widget « Notes » enregistre automatiquement votre texte.', 'The “Notes” widget saves your text automatically.'),
       bi('« Mon activité » affiche vos six dernières actions enregistrées.', '“My activity” shows your six most recent logged actions.'),
       bi('Un widget n’apparaît que si votre accès le permet.', 'A widget only appears if your access allows it.'),

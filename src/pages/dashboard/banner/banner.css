@@ -1,0 +1,229 @@
+/* ---------- Dashboard banner: the monthly editions (themes.ts, BannerScene.tsx, BannerParticles.tsx) ---------- */
+
+/* Registered as colours, so the browser fades them from one theme to the next. */
+@property --b-sky1 { syntax: '<color>'; inherits: true; initial-value: #0a1220; }
+@property --b-sky2 { syntax: '<color>'; inherits: true; initial-value: #050a12; }
+@property --b-sky3 { syntax: '<color>'; inherits: true; initial-value: #020407; }
+@property --b-glow1 { syntax: '<color>'; inherits: true; initial-value: #244878; }
+@property --b-glow2 { syntax: '<color>'; inherits: true; initial-value: #0e1e36; }
+@property --b-hi { syntax: '<color>'; inherits: true; initial-value: #7a838c; }
+@property --b-mid { syntax: '<color>'; inherits: true; initial-value: #41484f; }
+@property --b-lo { syntax: '<color>'; inherits: true; initial-value: #16191c; }
+@property --b-light { syntax: '<color>'; inherits: true; initial-value: #dceaff; }
+@property --b-neon { syntax: '<color>'; inherits: true; initial-value: #3fa9ff; }
+@property --b-accent { syntax: '<color>'; inherits: true; initial-value: #6cc4ff; }
+
+.hero {
+  background:
+    radial-gradient(60% 125% at 80% 34%, color-mix(in srgb, var(--b-glow1) 52%, transparent), transparent 70%),
+    radial-gradient(60% 90% at 10% 112%, color-mix(in srgb, var(--b-glow2) 70%, transparent), transparent 70%),
+    linear-gradient(160deg, var(--b-sky1) 0%, var(--b-sky2) 52%, var(--b-sky3) 100%);
+  transition:
+    --b-sky1 1.4s ease, --b-sky2 1.4s ease, --b-sky3 1.4s ease, --b-glow1 1.4s ease, --b-glow2 1.4s ease,
+    --b-hi 1.4s ease, --b-mid 1.4s ease, --b-lo 1.4s ease, --b-light 1.4s ease, --b-neon 1.4s ease, --b-accent 1.4s ease;
+}
+.hero .hero-date {
+  color: var(--b-accent);
+  text-shadow: 0 0 14px color-mix(in srgb, var(--b-accent) 40%, transparent);
+}
+
+/* A backdrop or its particles; two overlap while one theme fades into the next. */
+.b-stage {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.b-layer,
+.b-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  /* Moving layers are drawn past their own edges. */
+  overflow: visible;
+}
+/* A month's photograph: wider than any banner, so its right side (the scene) always shows whole. */
+.b-photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 100% 100%;
+}
+/* Its lights, dimming in and out in turn. */
+.b-light {
+  animation: b-dim 6s ease-in-out infinite alternate;
+}
+@keyframes b-dim {
+  0%, 12% { opacity: 1; }
+  100% { opacity: 0.22; }
+}
+/* A month with a photograph: the banner takes the picture's shape, so it shows whole. */
+.hero.photo {
+  aspect-ratio: 3 / 1;
+}
+/* The picture brings its own light, ground and dark left side. */
+.hero.photo .hero-atmos,
+.hero.photo .b-veil {
+  display: none;
+}
+@media (min-width: 761px) {
+  /* The butterfly, on the spot the pictures reserve for it: x 1293–1897, y 122–510 of 2000 × 667. */
+  .hero.photo .hero-wings {
+    left: 63.74%;
+    right: auto;
+    top: 15.36%;
+    width: 32.06%;
+    transform: none;
+  }
+  /* The greeting stays on the dark side. */
+  .hero.photo .hero-text {
+    max-width: 46%;
+  }
+}
+/* A smaller banner: the text shrinks with it. */
+@media (min-width: 761px) and (max-width: 1160px) {
+  .hero.photo { padding-block: 16px; }
+  .hero.photo h1 { font-size: clamp(22px, 2.9vw, 34px); }
+  .hero.photo .hero-text p { margin-top: 6px; font-size: 14px; }
+  .hero.photo .hero-clock { margin-top: 10px; font-size: 24px; }
+}
+/* Flat brushed metal with a fine bright rim, as in the pictures. */
+.hero.photo .hero-mark { -webkit-box-reflect: unset; }
+.hero.photo .hm-sides { display: none; }
+.hero.photo .hm-fill { filter: drop-shadow(0 4px 9px rgba(0, 0, 0, 0.7)); }
+.hero.photo .hero-mark-wrap:not(.intro) .hm-outline polygon {
+  stroke: var(--b-light);
+  stroke-opacity: 0.95;
+  stroke-width: 2.4;
+}
+/* Behind the greeting only: keeps it easy to read over every backdrop. */
+.b-veil {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(90deg, rgba(0, 0, 0, 0.5) 0%, rgba(0, 0, 0, 0.36) 34%, transparent 64%);
+}
+
+/* ===== Movements: a whole layer at a time ===== */
+.b-slide,
+.b-sway,
+.b-breathe,
+.b-ooze,
+.b-waver {
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  animation-direction: alternate;
+}
+.b-slide.back,
+.b-sway.back,
+.b-breathe.back,
+.b-waver.back {
+  animation-direction: alternate-reverse;
+}
+.b-slide { animation-name: b-slide; }
+.b-sway { animation-name: b-sway; }
+.b-breathe { animation-name: b-breathe; }
+.b-waver { animation-name: b-waver; }
+.b-ooze { animation-name: b-ooze; }
+@keyframes b-slide {
+  from { transform: translateX(-3.5%); }
+  to { transform: translateX(3.5%); }
+}
+@keyframes b-sway {
+  from { transform: rotate(-0.55deg); }
+  to { transform: rotate(0.55deg); }
+}
+@keyframes b-breathe {
+  from { opacity: 0.55; }
+  to { opacity: 1; }
+}
+@keyframes b-ooze {
+  from { transform: scaleY(0.9); }
+  to { transform: scaleY(1.14); }
+}
+@keyframes b-waver {
+  from { transform: scaleX(0.86); }
+  to { transform: scaleX(1.12); }
+}
+
+/* June's sun: centred behind the butterfly, its rays turning very slowly. */
+.b-sun {
+  position: absolute;
+  right: 0;
+  top: 38%;
+  width: 42%;
+  height: 0;
+}
+.b-sun::before,
+.b-rays {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 0;
+  border-radius: 50%;
+}
+.b-sun::before {
+  width: 460px;
+  height: 460px;
+  margin: -230px 0 0 -230px;
+  background: radial-gradient(circle, rgba(255, 246, 214, 0.95) 0%, rgba(255, 216, 122, 0.62) 16%, rgba(255, 190, 84, 0.2) 42%, transparent 68%);
+}
+.b-rays {
+  width: 900px;
+  height: 900px;
+  margin: -450px 0 0 -450px;
+  background: repeating-conic-gradient(rgba(255, 232, 176, 0.17) 0deg 5deg, transparent 11deg 17deg, rgba(255, 232, 176, 0.09) 22deg 25deg, transparent 31deg 36deg);
+  mask-image: radial-gradient(circle, #000 12%, transparent 66%);
+  animation: b-turn 240s linear infinite;
+}
+@keyframes b-turn {
+  to { transform: rotate(360deg); }
+}
+
+/* Narrow banner: the greeting covers it all, so the backdrop steps back like the butterfly does. */
+@media (max-width: 760px) {
+  .b-stage { opacity: 0.6; }
+  .b-veil { background: rgba(0, 0, 0, 0.34); }
+  /* Too narrow for the whole picture: its dark left side and the start of the scene. */
+  .hero.photo { aspect-ratio: auto; }
+  .hero.photo .b-stage { opacity: 0.85; }
+  .b-photo { object-position: 24% 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero { transition: none; }
+  .b-layer,
+  .b-light,
+  .b-rays { animation: none; }
+}
+
+/* ===== Theme choice (under Personnaliser) ===== */
+.b-preview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.b-preview-label {
+  margin-right: 6px;
+}
+.b-swatch {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.b-swatch[aria-pressed='true'] {
+  border-color: var(--red);
+  box-shadow: 0 0 0 1px var(--red);
+}
+.b-swatch i {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1px solid rgba(127, 127, 127, 0.45);
+}
