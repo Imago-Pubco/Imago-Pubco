@@ -2,7 +2,7 @@
  * HubSpot contacts → Imago leads, STRICTLY READ-ONLY on the HubSpot side.
  *
  * Every call to HubSpot goes through `hsGet()` below, which can only send a GET with the private app token from
- * HUBSPOT_TOKEN. Nothing in this file creates, changes or deletes anything in HubSpot. The import copies all contacts
+ * HUBSPOT_TOKEN or saved in Administration › Système (encrypted, see secretBox.ts). Nothing in this file creates, changes or deletes anything in HubSpot. The import copies all contacts
  * (with their company, owner and lead details) into Imago's own database, replacing the previous copy.
  *
  * The private app needs these read scopes: crm.objects.contacts.read, crm.objects.companies.read and, for the owner
@@ -12,11 +12,13 @@ import { config } from './config.ts';
 import * as db from './db.ts';
 import { broadcast } from './events.ts';
 import { HttpError } from './ms.ts';
-import type { Lead, LeadsImportResult, LeadsStatus } from '../src/modules/sales/leadTypes.ts';
+import { canSeal, seal, unseal, type SealedSecret } from './secretBox.ts';
+import type { HubspotKeyStatus, Lead, LeadsImportResult, LeadsStatus } from '../src/modules/sales/leadTypes.ts';
 
 const API = 'https://api.hubapi.com';
 export const COLLECTION = 'hubspotLeads';
 const META_LAST = 'hubspot.lastImport';
+const META_KEY = 'hubspot.key';
 
 /** The contact properties copied into Imago. */
 const CONTACT_PROPS = [
@@ -45,8 +47,8 @@ const CONTACT_PROPS = [
 const COMPANY_PROPS = ['name', 'domain', 'industry', 'city', 'state', 'country', 'phone'];
 
 /** The only way this file talks to HubSpot. GET only: there is no function here that can write. */
-async function hsGet<T>(path: string): Promise<T> {
-  const res = await fetch(`${API}${path}`, { method: 'GET', headers: { Authorization: `Bearer ${config.hubspot.token}`, Accept: 'application/json' } });
+async function hsGet<T>(path: string, token = config.hubspot.token): Promise<T> {
+  const res = await fetch(`${API}${path}`, { method: 'GET', headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' } });
   if (!res.ok) {
     const body = await res.text().catch(() => '');
     let msg = body;
@@ -55,7 +57,7 @@ async function hsGet<T>(path: string): Promise<T> {
     } catch {
       /* not JSON */
     }
-    const hint = res.status === 401 ? ' (check HUBSPOT_TOKEN)' : res.status === 403 ? ' (the private app is missing a read scope)' : '';
+    const hint = res.status === 401 ? ' (check the HubSpot key)' : res.status === 403 ? ' (the private app is missing a read scope)' : '';
     throw new HttpError(res.status === 401 || res.status === 403 ? 502 : res.status, `HubSpot ${res.status}${hint}: ${msg.slice(0, 300)}`);
   }
   return res.json() as Promise<T>;
@@ -85,7 +87,68 @@ async function all<T>(path: (after: string) => string): Promise<T[]> {
 }
 
 export function assertHubspot() {
-  if (!config.hubspot.enabled) throw new HttpError(503, 'HubSpot is not configured on the server (HUBSPOT_TOKEN in .env).');
+  if (!config.hubspot.enabled) throw new HttpError(503, 'HubSpot is not configured (Administration › Système, or HUBSPOT_TOKEN in .env).');
+}
+
+/* ---------- The key saved in Administration › Système: encrypted in the database, never sent back to a browser ---------- */
+
+interface SavedKey {
+  box: SealedSecret;
+  at: string;
+  by: string;
+}
+const envToken = config.hubspot.token;
+let saved: Omit<SavedKey, 'box'> | null = null;
+let unreadable = false;
+
+/** At startup: the key saved in Imago wins over the one in .env. */
+export async function loadHubspotKey(): Promise<void> {
+  const row = await db.getMeta<SavedKey | null>(META_KEY);
+  if (!row) return;
+  try {
+    config.hubspot.token = unseal(META_KEY, row.box);
+    saved = { at: row.at, by: row.by };
+  } catch {
+    unreadable = true;
+    console.error('[hubspot] the saved key cannot be read (the server secret changed): type it again in Administration › Système');
+  }
+}
+
+export function keyStatus(): HubspotKeyStatus {
+  return { source: saved ? 'imago' : envToken ? 'env' : null, savedAt: saved?.at ?? null, savedBy: saved?.by ?? '', unreadable, canSave: canSeal() };
+}
+
+/** Checks the key with HubSpot (two small reads), then saves it encrypted and uses it at once. */
+export async function saveKey(input: unknown, by: string): Promise<HubspotKeyStatus> {
+  const token = typeof input === 'string' ? input.trim() : '';
+  if (!/^[\w-]{20,200}$/.test(token)) throw new HttpError(400, 'invalid_key');
+  if (!canSeal()) throw new HttpError(503, 'no_server_secret');
+  for (const kind of ['contacts', 'companies']) {
+    try {
+      await hsGet(`/crm/v3/objects/${kind}?limit=1`, token);
+    } catch (e) {
+      const m = e instanceof Error ? e.message : '';
+      if (m.startsWith('HubSpot 401')) throw new HttpError(400, 'key_refused');
+      if (m.startsWith('HubSpot 403')) throw new HttpError(400, `missing_scope:crm.objects.${kind}.read`);
+      throw new HttpError(502, 'hubspot_unreachable');
+    }
+  }
+  const at = new Date().toISOString();
+  await db.setMeta(META_KEY, { box: seal(META_KEY, token), at, by } satisfies SavedKey);
+  config.hubspot.token = token;
+  saved = { at, by };
+  unreadable = false;
+  if (config.hubspot.syncHours > 0) void backgroundImport('key saved');
+  return keyStatus();
+}
+
+/** Forgets the saved key; the one in .env, if any, is used again. The imported contacts stay. */
+export async function removeKey(): Promise<HubspotKeyStatus> {
+  await db.setMeta(META_KEY, null);
+  config.hubspot.token = envToken;
+  saved = null;
+  unreadable = false;
+  return keyStatus();
 }
 
 export async function status(): Promise<LeadsStatus> {
@@ -108,17 +171,20 @@ export function importAll(): Promise<LeadsImportResult> {
   return running;
 }
 
+const backgroundImport = (why: string) =>
+  importAll()
+    .then((r) => { console.log(`[hubspot] ${why}: ${r.count} contacts, ${r.companies} companies in ${r.seconds}s`); broadcast(COLLECTION); })
+    .catch((e: Error) => console.error(`[hubspot] ${why} failed:`, e.message));
+
 /**
  * The automatic sync (HUBSPOT_SYNC_HOURS, 6 by default; 0 turns it off): a first copy two minutes after the server starts
  * when there has never been one or the last one is older than the interval, then every N hours.
+ * It also covers a key typed later in Administration › Système: without a key, a run does nothing.
  */
 export function startHubspotTimer() {
-  if (!config.hubspot.enabled || config.hubspot.syncHours <= 0) return;
+  if (config.hubspot.syncHours <= 0) return;
   const every = config.hubspot.syncHours * 3600_000;
-  const run = (why: string) =>
-    importAll()
-      .then((r) => { console.log(`[hubspot] ${why}: ${r.count} contacts, ${r.companies} companies in ${r.seconds}s`); broadcast(COLLECTION); })
-      .catch((e: Error) => console.error(`[hubspot] ${why} failed:`, e.message));
+  const run = (why: string) => (config.hubspot.enabled ? backgroundImport(why) : undefined);
   setTimeout(async () => {
     const last = await db.getMeta<LeadsStatus['lastImport']>(META_LAST).catch(() => null);
     if (!last || Date.now() - new Date(last.at).getTime() > every) void run('first sync');

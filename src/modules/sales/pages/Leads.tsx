@@ -119,7 +119,7 @@ export function Leads() {
         {LEADS_DEMO ? (
           <span className="small muted" role="status">{t('Données de démonstration : HubSpot n’est pas branché dans cette version.', 'Demo data: HubSpot is not connected in this version.')}</span>
         ) : status && !status.enabled ? (
-          <span className="badge badge-warn" role="status">{t('HubSpot n’est pas configuré sur le serveur (HUBSPOT_TOKEN).', 'HubSpot is not configured on the server (HUBSPOT_TOKEN).')}</span>
+          <span className="badge badge-warn" role="status">{t('HubSpot n’est pas configuré. Un administrateur peut ajouter la clé dans Administration › Système.', 'HubSpot is not configured. An administrator can add the key in Administration › System.')}</span>
         ) : status?.lastImport ? (
           <span className="small muted" role="status">
             {t('Dernière importation', 'Last import')} : {fmtDate(status.lastImport.at, true)} · {status.lastImport.count} {t('contacts', 'contacts')}

@@ -133,9 +133,12 @@ export const config = {
    * HUBSPOT_PORTAL_ID (optional) adds an "Open in HubSpot" link to each lead.
    */
   hubspot: {
+    /** From .env; replaced at run time by the key saved in Administration › Système, when there is one (server/hubspot.ts). */
     token: str('HUBSPOT_TOKEN'),
     portalId: str('HUBSPOT_PORTAL_ID'),
-    enabled: !!str('HUBSPOT_TOKEN'),
+    get enabled() {
+      return !!this.token;
+    },
     /** Automatic copy of the HubSpot contacts into Imago every N hours (0 = only by the button). */
     syncHours: Number.isFinite(Number(str('HUBSPOT_SYNC_HOURS', '6'))) ? Math.max(0, Number(str('HUBSPOT_SYNC_HOURS', '6'))) : 6,
   },

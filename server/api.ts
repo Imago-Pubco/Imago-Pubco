@@ -1268,6 +1268,25 @@ export function apiRouter() {
     res.json(result);
   }));
 
+  // The HubSpot key (Administration › Système): it can be saved, replaced or removed, never read back.
+  r.get('/hubspot/key', wrap(async (req, res) => {
+    if (!me(req).can('admin.system')) return forbid(res);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(hubspot.keyStatus());
+  }));
+  r.put('/hubspot/key', wrap(async (req, res) => {
+    if (!me(req).can('admin.system')) return forbid(res);
+    const status = await hubspot.saveKey((req.body as { key?: unknown } | undefined)?.key, me(req).user.displayName);
+    await audit(me(req).user.id, 'hubspot.key.save', '', req.ip ?? '');
+    res.json(status);
+  }));
+  r.delete('/hubspot/key', wrap(async (req, res) => {
+    if (!me(req).can('admin.system')) return forbid(res);
+    const status = await hubspot.removeKey();
+    await audit(me(req).user.id, 'hubspot.key.remove', '', req.ip ?? '');
+    res.json(status);
+  }));
+
   /* ---------- Business Central items (Base de données → Inventaire BC): GET only, nothing here writes to BC ---------- */
 
   const itemsRead: Check = any('estimating.access', 'dev.bctest', 'purchasing.access');
@@ -1641,6 +1660,12 @@ export function apiRouter() {
       // Upstream 401/403 (Microsoft) must not look like an expired Imago session.
       const status = err.status === 401 || err.status === 403 || err.status < 400 || err.status >= 600 ? 502 : err.status;
       return res.status(status).json({ error: err.message });
+    }
+    // An unreadable or oversized request body: never log it, it may hold a password or a key.
+    const parse = err as { type?: unknown; status?: unknown } | null;
+    if (typeof parse?.type === 'string' && typeof parse.status === 'number' && parse.status >= 400 && parse.status < 500) {
+      console.warn(`[api] ${parse.status} ${parse.type}`);
+      return res.status(parse.status).json({ error: 'invalid request' });
     }
     console.error('[api]', err);
     res.status(500).json({ error: 'server error' });

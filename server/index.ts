@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { apiRouter } from './api.ts';
 import { startSalesMailboxTimer } from './sales.ts';
-import { startHubspotTimer } from './hubspot.ts';
+import { loadHubspotKey, startHubspotTimer } from './hubspot.ts';
 import { loadSession, purgeExpiredSessions } from './auth.ts';
 import { syncBc } from './pipeline.ts';
 import { runAutomation } from './automation.ts';
@@ -154,6 +154,7 @@ async function start() {
   }
 
   startSalesMailboxTimer();
+  await loadHubspotKey();
   startHubspotTimer();
   startPunch();
 

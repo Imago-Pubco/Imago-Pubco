@@ -32,6 +32,18 @@ export interface Lead {
   hubspotUrl: string;
 }
 
+/** The HubSpot key, as Administration › Système may see it: never the key itself. */
+export interface HubspotKeyStatus {
+  /** Where the key in use comes from: saved in Imago, the server's .env, or nowhere. */
+  source: 'imago' | 'env' | null;
+  savedAt: string | null;
+  savedBy: string;
+  /** A key was saved but the server's secret changed: it must be typed again. */
+  unreadable: boolean;
+  /** False when the server has no secret to encrypt with (SETTINGS_KEY or PGPASSWORD). */
+  canSave: boolean;
+}
+
 export interface LeadsStatus {
   enabled: boolean;
   /** Automatic sync every N hours on the server (0 = by the button only). */

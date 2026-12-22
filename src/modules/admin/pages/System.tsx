@@ -4,6 +4,7 @@ import { API_MODE, api, resetBrowserData } from '@/data/db';
 import { useI18n } from '@/i18n';
 import { Page } from '@/components/Page';
 import { Modal, PageHeader } from '@/components/ui';
+import { HubspotCard } from './HubspotCard';
 import { UpdateCard } from './UpdateCard';
 
 interface ServerConfig {
@@ -17,7 +18,7 @@ interface ServerConfig {
 
 type TestState = { status: 'idle' | 'busy' | 'ok' | 'err'; detail?: string };
 
-/** Production (API server): integration status and connection tests. Keys live in the server's .env. */
+/** Production (API server): integration status and connection tests. Keys live in the server's .env, except HubSpot's, which can be typed here. */
 function ServerSystem() {
   const { t } = useI18n();
   const [cfg, setCfg] = useState<ServerConfig | null>(null);
@@ -159,6 +160,8 @@ function ServerSystem() {
           </div>
           {i?.extraction && <div className="faint small">{i.extraction.model}</div>}
         </div>
+
+        <HubspotCard />
       </div>
     </Page>
   );

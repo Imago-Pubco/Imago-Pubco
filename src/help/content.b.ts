@@ -301,7 +301,7 @@ export const HELP_B: HelpTopic[] = [
       en: 'Status of integrations (Business Central, invoice mailbox, outgoing e-mail, AI PDF reading), data export and, in server mode, application updates.',
     },
     tips: [
-      { fr: 'Les clés des intégrations se règlent dans le fichier .env du serveur. La page n’affiche que « Configuré » ou « Non configuré ».', en: 'Integration keys are set in the server’s .env file. The page only shows “Configuré” or “Non configuré”.' },
+      { fr: 'Les clés des intégrations se règlent dans le fichier .env du serveur, sauf celle de HubSpot, qui se colle dans la carte HubSpot. La page n’affiche jamais une clé.', en: 'Integration keys are set in the server’s .env file, except the HubSpot key, which is pasted in the HubSpot card. The page never shows a key.' },
       { fr: '« Exporter (JSON) » télécharge une copie des données.', en: '“Exporter (JSON)” downloads a copy of the data.' },
       { fr: 'La mise à jour exige de taper METTRE À JOUR exactement. Elle sauvegarde la base, puis redémarre l’application (1 à 3 minutes d’indisponibilité pour tous) ; en cas d’échec, elle revient en arrière.', en: 'The update requires typing METTRE À JOUR exactly. It backs up the database, then restarts the app (1 to 3 minutes of downtime for everyone); on failure it rolls back.' },
       { fr: 'Hors serveur (démonstration dans le navigateur), « Réinitialiser les données de démo » efface toutes les données de ce navigateur et vous déconnecte.', en: 'Outside server mode (browser demo), “Réinitialiser les données de démo” erases all data in this browser and signs you out.' },
@@ -315,6 +315,13 @@ export const HELP_B: HelpTopic[] = [
         },
       },
       {
+        q: { fr: 'Comment connecter HubSpot ?', en: 'How do I connect HubSpot?' },
+        a: {
+          fr: 'Dans la carte HubSpot, collez la clé en lecture seule, puis « Vérifier et enregistrer ». Imago la teste, la chiffre et importe les contacts dans Ventes › Leads.',
+          en: 'In the HubSpot card, paste the read-only key, then “Vérifier et enregistrer”. Imago tests it, encrypts it and imports the contacts into Ventes › Leads.',
+        },
+      },
+      {
         q: { fr: 'Comment mettre à jour l’application ?', en: 'How do I update the application?' },
         a: {
           fr: 'Cliquez « Vérifier sur GitHub », puis « Mettre à jour maintenant » (désactivé s’il n’y a rien de nouveau). Tapez METTRE À JOUR et confirmez.',
@@ -322,7 +329,7 @@ export const HELP_B: HelpTopic[] = [
         },
       },
     ],
-    keywords: ['système', 'system', 'export', 'mise à jour', 'update', 'intégrations', 'business central', 'smtp', 'sauvegarde', 'backup'],
+    keywords: ['système', 'system', 'export', 'mise à jour', 'update', 'intégrations', 'hubspot', 'clé', 'business central', 'smtp', 'sauvegarde', 'backup'],
   },
   {
     id: 'admin.settings.tools',
