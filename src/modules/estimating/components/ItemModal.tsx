@@ -31,10 +31,9 @@ const MATERIAL_FOR: Record<PackagingType, Material['category'][]> = {
   copacking: ['carton', 'corrugated', 'plastic'],
 };
 
-type TabId = 'base' | 'config' | 'plan' | 'blueprint' | 'production' | 'proposal' | 'price';
+type TabId = 'base' | 'plan' | 'blueprint' | 'production' | 'proposal' | 'price';
 const TABS: { id: TabId; label: L; icon: LucideIcon }[] = [
   { id: 'base', label: { fr: 'Informations de base', en: 'Basic information' }, icon: Package },
-  { id: 'config', label: { fr: 'Configuration', en: 'Configuration' }, icon: Layers },
   { id: 'plan', label: { fr: 'Dieline', en: 'Dieline' }, icon: Ruler },
   { id: 'blueprint', label: { fr: 'Blueprint 3D', en: '3D blueprint' }, icon: Palette },
   { id: 'production', label: { fr: 'Composantes & opérations', en: 'Components & operations' }, icon: Factory },
@@ -842,9 +841,13 @@ export function ItemModal({ est, item, isNew, editable, seeCosts, onSave, onAuto
       </div>
       <div className="item-layout">
         <div className="stack item-main" role="tabpanel">
-          {tab === 'base' && baseTab}
+          {tab === 'base' && (
+            <div className="stack">
+              {baseTab}
+              {configTab}
+            </div>
+          )}
           {tab === 'production' && productionTab}
-          {tab === 'config' && configTab}
           {tab === 'plan' && planTab}
           {tab === 'blueprint' && blueprintTab}
           {tab === 'price' && (

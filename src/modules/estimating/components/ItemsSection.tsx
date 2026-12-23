@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { CalendarDays, Eye, Package, Plus, Search } from 'lucide-react';
+import { CalendarDays, Eye, Layers, Package, Plus, Search } from 'lucide-react';
 import { useAuth } from '@/auth/AuthContext';
 import { uid, useCollection } from '@/data/db';
 import { useI18n } from '@/i18n';
@@ -120,6 +120,27 @@ export function ItemsSection({ est, items, onItems, onChange, editable, seeCosts
       {/* ---- top: sold to, billed to, date / language / number / team ---- */}
       <ClientSection est={est} onChange={onChange} editable={editable} />
 
+      {/* ---- at a glance ---- */}
+      <div className="qs2-stats" role="group" aria-label={t('Résumé de la soumission', 'Quote summary')}>
+        <div className="qs2-stat">
+          <span className="qs2-stat-ico"><Layers size={16} /></span>
+          <span><b>{items.length}</b><small>{items.length === 1 ? t('item', 'item') : t('items', 'items')}</small></span>
+        </div>
+        <div className="qs2-stat">
+          <span className="qs2-stat-ico"><Package size={16} /></span>
+          <span><b>{fmtNum(items.reduce((n, it) => n + (it.quantities.length ? it.quantities[0] : chosenQty(it)), 0))}</b><small>{t('unités (1re quantité)', 'units (first quantity)')}</small></span>
+        </div>
+        <div className="qs2-stat">
+          <span className="qs2-stat-ico"><CalendarDays size={16} /></span>
+          <span><b>{est.dueDate || '—'}</b><small>{t('date requise', 'due date')}</small></span>
+        </div>
+        {seeCosts && (
+          <div className="qs2-stat qs2-stat-total">
+            <span><b>{fmtMoney(total)}</b><small>{t('total de la soumission', 'quote total')}</small></span>
+          </div>
+        )}
+      </div>
+
       <div className="qs2-grid">
         {/* ---- left: the project and the notes ---- */}
         <div className="qs2-left">
@@ -174,10 +195,19 @@ export function ItemsSection({ est, items, onItems, onChange, editable, seeCosts
                 onKeyDown={(e) => e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ') && setEditing({ item: it, isNew: false })}
               >
                 <span className="qs2-no mono">{it.no ?? '—'}</span>
-                <span className="qs2-name">{it.name || t('Sans nom', 'Unnamed')}</span>
-                <span className="qs2-qty">
-                  {t('Quantité(s)', 'Quantity')} : {it.quantities.length ? it.quantities.map((n) => fmtNum(n)).join(' · ') : fmtNum(chosenQty(it))}
+                <span className="qs2-main">
+                  <span className="qs2-name">{it.name || t('Sans nom', 'Unnamed')}</span>
+                  <span className="qs2-sub">
+                    {typeName(it)} · {it.spec.lengthMm}×{it.spec.widthMm}×{it.spec.heightMm} mm
+                    {mats.find((m) => m.id === it.spec.materialId)?.name ? ` · ${mats.find((m) => m.id === it.spec.materialId)?.name}` : ''}
+                  </span>
+                  <span className="qs2-qtys">
+                    {(it.quantities.length ? it.quantities : [chosenQty(it)]).map((n) => (
+                      <span key={n} className={`qs2-chip ${n === chosenQty(it) ? 'is-main' : ''}`}>{fmtNum(n)}</span>
+                    ))}
+                  </span>
                 </span>
+                {seeCosts && <span className="qs2-price">{priceOf(it)?.price ? fmtMoney(priceOf(it)?.price ?? 0) : <span className="faint">—</span>}<small>{t('prix retenu', 'chosen price')}</small></span>}
                 <span className="qs2-actions" onClick={(e) => e.stopPropagation()}>
                   <span
                     className="qs2-due"
@@ -202,9 +232,18 @@ export function ItemsSection({ est, items, onItems, onChange, editable, seeCosts
                 </span>
               </div>
             ))}
-            <div className="qs2-fill" aria-hidden={items.length > 0}>
-              {!items.length && <span className="faint small qs2-empty">{t('Aucun item — cliquez sur Ajouter.', 'No items — click Add.')}</span>}
-            </div>
+            {!items.length && (
+              <div className="qs2-emptybox">
+                <Package size={30} aria-hidden="true" />
+                <strong>{t('Aucun item pour l’instant', 'No item yet')}</strong>
+                <span className="faint small">{t('Ajoutez le premier produit de cette soumission : boîte, étiquette, présentoir…', 'Add the first product of this quote: box, label, display…')}</span>
+                {(editable || can('estimating.edit')) && (
+                  <button type="button" className="btn btn-primary btn-sm" disabled={!editable && !onReopen} onClick={addClicked}>
+                    <Plus size={14} /> {t('Ajouter un item', 'Add an item')}
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         </div>
       </div>

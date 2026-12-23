@@ -48,7 +48,12 @@ export function normalizeMenu(saved: MenuLayout | null | undefined): MenuLayout 
   const missing: string[] = [];
   for (const id of [...known].filter((k) => !seen.has(k))) {
     const home = DEFAULT_SECTIONS.find((d) => d.moduleIds.includes(id));
-    const target = home && sections.find((s) => s.id === home.id);
+    // The section it belongs to: by its id, else by its name, else the one holding its default neighbours (a saved menu can use other ids).
+    const target = home && (
+      sections.find((s) => s.id === home.id)
+      ?? sections.find((s) => s.label && home.label && s.label.fr === home.label.fr)
+      ?? sections.find((s) => home.moduleIds.some((m) => m !== id && s.moduleIds.includes(m)))
+    );
     if (!home || !target) {
       missing.push(id);
       continue;
