@@ -53,6 +53,7 @@ function opDetail(o: ItemOperation, q: number): OpDetail {
 
 export interface FileOp {
   key: string;
+  defId?: string;
   /** Component name, or "Globale" for the operations of the whole item. */
   group: string;
   label: string;
@@ -148,6 +149,8 @@ export function orderOps<T extends { key: string }>(ops: T[], order?: string[]):
 /** One step of a production file as the follow-up list shows it. */
 export interface FileStep {
   key: string;
+  /** Operation of the catalog the step comes from (tells its work centre). */
+  defId?: string;
   label: string;
   /** Planned hours, when known. */
   hours?: number;
@@ -169,7 +172,7 @@ export function stepsOf(wo: WorkOrder, file: EstimateFile | null | undefined): {
     const done = wo.fileState?.done ?? [];
     return {
       fromEstimate: true,
-      steps: orderOps(item.ops, wo.fileState?.opOrder).map((o) => ({ key: o.key, label: o.group && o.group !== 'Globale' ? `${o.label} - ${o.group}` : o.label, hours: o.hours, done: done.includes(o.key), group: o.group, external: o.external, supplier: o.supplier, detail: o.detail })),
+      steps: orderOps(item.ops, wo.fileState?.opOrder).map((o) => ({ key: o.key, defId: o.defId, label: o.group && o.group !== 'Globale' ? `${o.label} - ${o.group}` : o.label, hours: o.hours, done: done.includes(o.key), group: o.group, external: o.external, supplier: o.supplier, detail: o.detail })),
     };
   }
   return { fromEstimate: false, steps: wo.tasks.map((x) => ({ key: x.id, label: x.title, done: x.status === 'done' })) };
@@ -243,9 +246,9 @@ export function fileItem(item: EstimateItem, ctx: FileContext): FileItem {
   for (const c of comps) {
     if ((c.prepress?.graphicsHours ?? 0) > 0) ops.push({ key: `${c.id}:graphics`, group: c.name, label: 'Prépresse — infographie', external: false, hours: r2(c.prepress!.graphicsHours!) });
     if (c.prepress?.hours > 0) ops.push({ key: `${c.id}:prepress`, group: c.name, label: 'Prépresse — traitement des fichiers', external: false, hours: r2(c.prepress.hours) });
-    for (const o of c.operations) ops.push({ key: o.id, group: c.name, label: opLabel(o), external: o.kind === 'external', supplier: o.supplier, hours: opHoursOf(o, compQty(c, qty)), cost: r2(opCost(o, compQty(c, qty))), sell: r2(opSell(o, compQty(c, qty))), detail: opDetail(o, compQty(c, qty)) });
+    for (const o of c.operations) ops.push({ key: o.id, defId: o.defId, group: c.name, label: opLabel(o), external: o.kind === 'external', supplier: o.supplier, hours: opHoursOf(o, compQty(c, qty)), cost: r2(opCost(o, compQty(c, qty))), sell: r2(opSell(o, compQty(c, qty))), detail: opDetail(o, compQty(c, qty)) });
   }
-  for (const o of item.operations ?? []) ops.push({ key: o.id, group: 'Globale', label: opLabel(o), external: o.kind === 'external', supplier: o.supplier, hours: opHoursOf(o, qty), cost: r2(opCost(o, qty)), sell: r2(opSell(o, qty)), detail: opDetail(o, qty) });
+  for (const o of item.operations ?? []) ops.push({ key: o.id, defId: o.defId, group: 'Globale', label: opLabel(o), external: o.kind === 'external', supplier: o.supplier, hours: opHoursOf(o, qty), cost: r2(opCost(o, qty)), sell: r2(opSell(o, qty)), detail: opDetail(o, qty) });
   // The board of each component is the material its operations work on (shown on their job card).
   for (const c of comps) {
     const cm = ctx.materials.find((m) => m.id === c.materialId);

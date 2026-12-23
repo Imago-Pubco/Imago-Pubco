@@ -60,6 +60,8 @@ export interface WorkOrderTask {
   status: TaskStatus;
   /** Calendar day, YYYY-MM-DD. */
   dueAt?: string;
+  /** Planned hours (the planning adds them up per day and work centre). */
+  hours?: number;
   notes?: string;
 }
 
@@ -161,7 +163,7 @@ export interface WorkOrder {
   /** Production docket (v2): the editable production file of this order; absent until it is first opened. */
   docket?: Docket;
   /** What people tick on the production file: operations printed / done and purchases ordered (keys come from the estimate). */
-  fileState?: { printed: string[]; done: string[]; ordered: string[]; /** What the shop floor records on each operation's job card, by operation key. */ opWork?: Record<string, OpWork>; /** The order people gave the operations (keys); empty = the estimate's order. */ opOrder?: string[]; /** Requisitions made from this file's purchases. */ requisitionIds?: string[] };
+  fileState?: { printed: string[]; done: string[]; ordered: string[]; /** What the shop floor records on each operation's job card, by operation key. */ opWork?: Record<string, OpWork>; /** The order people gave the operations (keys); empty = the estimate's order. */ opOrder?: string[]; /** The day each operation of the estimate is planned (YYYY-MM-DD), by operation key: set from the planning calendar. */ opDates?: Record<string, string>; /** Requisitions made from this file's purchases. */ requisitionIds?: string[] };
   /** Basic information of the production file: what people type next to what the estimate gives. */
   sheet?: FileSheet;
   /** Purchasing form of the file (materials to buy, supplier, dates, purchase order, balance). */
