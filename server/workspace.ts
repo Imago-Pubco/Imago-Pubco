@@ -76,6 +76,7 @@ async function directory(a: AuthInfo): Promise<DirectoryPerson[]> {
 const id = z.string().min(1).max(200);
 const Link = z.strictObject({ employeeId: id.nullable().optional(), managerId: id.nullable().optional(), salesCode: z.string().trim().max(20).nullable().optional(), noMailbox: z.boolean().optional(), objectId: z.string().regex(GUID).nullable().optional(), reason: z.string().trim().max(300).optional() });
 const Shared = z.strictObject({ name: z.string().trim().min(1).max(100), address: z.string().trim().toLowerCase().email().max(200), memberIds: z.array(id).max(300), active: z.boolean() });
+const NewBox = z.strictObject({ address: z.string().trim().toLowerCase().email().max(200), name: z.string().trim().max(100) });
 
 export function registerWorkspaceRoutes(r: Router, { wrap, me, forbid, audit, mayManage }: Helpers) {
   /* ----- the signed-in person ----- */
@@ -89,6 +90,7 @@ export function registerWorkspaceRoutes(r: Router, { wrap, me, forbid, audit, ma
     const body: Workspace = {
       demo: m365.demo(), state, address: i?.microsoft?.mail || i?.microsoft?.upn || '', name: a.user.displayName, title: e?.jobRole ?? '', department: e?.department ?? '', manager: users[0]?.displayName ?? '', salesCode: i?.salesCode ?? '',
       shared: state === 'connected' ? (await m365.sharedFor(a.user.id)).map(({ id: k, name, address }) => ({ id: k, name, address })) : [],
+      canAdd: state === 'connected' && m365.mayAddBox(),
     };
     res.json(body);
   }));
@@ -102,15 +104,37 @@ export function registerWorkspaceRoutes(r: Router, { wrap, me, forbid, audit, ma
   r.get('/workspace/microsoft/callback', wrap(async (req, res) => {
     const a = me(req);
     if (a.impersonatorId || !a.can('tasks.mail')) return forbid(res);
-    let result = 'ok';
+    let result = 'ok', added = '';
     try {
-      await m365.finishConsent(a, String(req.query.state ?? ''), String(req.query.code ?? ''));
+      const box = await m365.finishConsent(a, String(req.query.state ?? ''), String(req.query.code ?? ''));
       await audit(a.user.id, 'microsoft.connected', '', req.ip ?? '');
+      if (box) {
+        added = await m365.joinBox(a, box);
+        result = 'box_ok';
+        await audit(a.user.id, 'mailbox.joined', box.address, req.ip ?? '');
+      }
     } catch (e) {
       result = e instanceof HttpError && /^[a-z_]{3,40}$/.test(e.message) ? e.message : 'microsoft_error';
       await audit(a.user.id, 'microsoft.refused', result, req.ip ?? '');
     }
-    res.redirect(`/tasks/courriels?connexion=${encodeURIComponent(result)}`);
+    res.redirect(`/tasks/courriels?connexion=${encodeURIComponent(result)}${added ? `&boite=${encodeURIComponent(added)}` : ''}`);
+  }));
+
+  /** A shared mailbox the person may already open in Outlook. Microsoft is asked, as them, before anything is added. */
+  r.post('/workspace/mailboxes', wrap(async (req, res) => {
+    const a = me(req), p = NewBox.safeParse(req.body);
+    if (a.impersonatorId || !a.can('tasks.mail')) return forbid(res);
+    if (!p.success) return res.status(400).json({ error: 'box_address' });
+    const out = await m365.addBox(a, p.data);
+    if ('id' in out) await audit(a.user.id, 'mailbox.joined', p.data.address, req.ip ?? '');
+    res.json(out);
+  }));
+
+  r.delete('/workspace/mailboxes/:id', wrap(async (req, res) => {
+    const a = me(req), key = String(req.params.id);
+    if (a.impersonatorId) return forbid(res);
+    if (await m365.leaveBox(a.user.id, key)) await audit(a.user.id, 'mailbox.left', key, req.ip ?? '');
+    res.json({ ok: true });
   }));
 
   r.delete('/workspace/microsoft', wrap(async (req, res) => {
@@ -204,6 +228,8 @@ export function registerWorkspaceRoutes(r: Router, { wrap, me, forbid, audit, ma
     const p = Shared.safeParse(req.body), key = String(req.params.id);
     if (!p.success || !/^[a-z0-9-]{1,60}$/.test(key) || key === 'me') return res.status(400).json({ error: 'invalid_mailbox' });
     if ((await db.getDocs<User>('users', p.data.memberIds)).length !== new Set(p.data.memberIds).size) return res.status(400).json({ error: 'assignee_unknown' });
+    // One entry for each address: members of the same mailbox must share the same marks.
+    if ((await db.listDocs<SharedMailbox & db.Doc>(m365.SHARED)).some((b) => b.id !== key && b.address.toLowerCase() === p.data.address)) return res.status(409).json({ error: 'box_exists' });
     const doc: SharedMailbox = { id: key, ...p.data };
     await db.pool.query('insert into docs (collection, id, data) values ($1, $2, $3) on conflict (collection, id) do update set data = excluded.data, updated_at = now()', [m365.SHARED, key, doc]);
     await audit(me(req).user.id, 'mailbox.shared', `${doc.address}: ${doc.memberIds.length}${doc.active ? '' : ' (off)'}`, req.ip ?? '');

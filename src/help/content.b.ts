@@ -1474,6 +1474,7 @@ export const HELP_B: HelpTopic[] = [
     ],
     howTo: [
       { q: { fr: 'Comment lier un courriel à un projet ?', en: 'How do I link an e-mail to a project?' }, a: { fr: 'Cliquez « En faire une tâche », puis « Lier », et choisissez le projet.', en: 'Click “Make it a task”, then “Link”, and choose the project.' } },
+      { q: { fr: 'Comment ajouter une boîte partagée ?', en: 'How do I add a shared mailbox?' }, a: { fr: 'Connectez d’abord votre boîte, puis cliquez « Ajouter une boîte » et écrivez son adresse. Imago l’ajoute seulement si Microsoft confirme que vous y avez accès.', en: 'Connect your own mailbox first, then click “Add a mailbox” and write its address. Imago adds it only if Microsoft confirms that you have access.' } },
       { q: { fr: 'Comment retirer l’accès d’Imago à ma boîte ?', en: 'How do I withdraw Imago’s access to my mailbox?' }, a: { fr: 'Cliquez « Déconnecter ». L’accès est effacé tout de suite et vos tâches restent.', en: 'Click “Disconnect”. The access is erased at once and your tasks stay.' } },
     ],
     keywords: ['courriel', 'outlook', 'boîte', 'microsoft', 'confidentialité', 'email', 'inbox', 'mailbox', 'privacy'],

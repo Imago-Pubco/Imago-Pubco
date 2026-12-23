@@ -5,7 +5,7 @@ import { ExternalLink, Mail } from 'lucide-react';
 import { api } from '@/data/db';
 import { useI18n, type L } from '@/i18n';
 import { useRun } from '@/modules/tasks/bits';
-import { closeTask } from '@/modules/tasks/store';
+import { boxError, closeTask } from '@/modules/tasks/store';
 import { useTasks } from '@/modules/tasks/TaskProvider';
 import type { MailState, Suggestion } from './model';
 import './workspace.css';
@@ -19,6 +19,8 @@ export const CONNECT_RESULT: Record<string, L> = {
   not_recognised: { fr: 'L’adresse de ce compte Microsoft n’est pas celle de votre profil Imago. Un administrateur doit d’abord les lier.', en: 'The address of this Microsoft account is not the one on your Imago profile. An administrator must link them first.' },
   already_linked: { fr: 'Ce compte Microsoft est déjà lié à un autre utilisateur d’Imago.', en: 'This Microsoft account is already linked to another Imago user.' },
   refused: { fr: 'La connexion a été annulée, ou Microsoft demande l’accord d’un administrateur.', en: 'The connection was cancelled, or Microsoft asks for an administrator’s approval.' },
+  box_ok: { fr: 'La boîte partagée est ajoutée.', en: 'The shared mailbox is added.' },
+  box_refused: boxError('box_refused'), box_personal: boxError('box_personal'), box_off: boxError('box_off'),
   expired_request: { fr: 'La demande a expiré. Recommencez.', en: 'The request expired. Start again.' },
 };
 

@@ -53,6 +53,7 @@ The existing Microsoft connections are reused where they fit and left untouched:
 |---|---|
 | A mailbox is private | Only its owner reads it. No manager or administrator can, not even through "view as" |
 | Microsoft decides | IMAGO reads as the person. A shared mailbox needs membership in IMAGO **and** the access in Microsoft 365 |
+| A person adds a shared mailbox themselves | **Tâches › Courriels › Ajouter une boîte** (`live` mode). IMAGO opens it once as the person: added only if Microsoft agrees. The address of an IMAGO user or employee is refused, even if that colleague shared their mailbox. An administrator can turn a mailbox off for everybody |
 | Little is stored | A task keeps the subject, sender, date, folder and link. Never the text. The message list stays in memory for one minute |
 | Colleagues see the task only | Subject, sender and link are hidden from everybody outside the mailbox, including in project screens and the export |
 | The person chooses the words | A customer activity contains the text typed, not the e-mail |
@@ -72,7 +73,7 @@ Create a **separate** app registration, for Pubco's tenant only. Do not add thes
 | `User.Read` | Delegated | Their own address |
 | `Mail.Read` | Delegated | Their own messages, read only |
 | `Calendars.Read` | Delegated | Their own calendar, read only |
-| `Mail.Read.Shared` | Delegated | Asked only of members of a shared mailbox |
+| `Mail.Read.Shared` | Delegated | Asked only when a person adds a shared mailbox, or belongs to one |
 
 No permission to write, send or read every mailbox is requested.
 

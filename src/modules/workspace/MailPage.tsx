@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { BookUser, CircleCheck, ListPlus, Lock, Unplug } from 'lucide-react';
+import { BookUser, CircleCheck, ListPlus, Lock, Mail, MailPlus, Unplug } from 'lucide-react';
 import { useAuth } from '@/auth/AuthContext';
 import { Page } from '@/components/Page';
 import { Modal, PageHeader } from '@/components/ui';
@@ -35,6 +35,35 @@ function FileDialog({ mail, box, onClose, done }: { mail: MailView; box: string;
         </div>
         <label className="field"><span>{t('Ce que l’équipe des ventes verra', 'What the sales team will see')}</span><textarea className="textarea" rows={3} maxLength={4000} value={text} onChange={(e) => setText(e.target.value)} /></label>
         <p className="small muted">{t('Le courriel reste dans Outlook. Seuls ce texte et sa date entrent dans l’historique.', 'The e-mail stays in Outlook. Only this text and its date enter the history.')}</p>
+      </div>
+    </Modal>
+  );
+}
+
+/** The mailboxes one sees here. A shared one is added only when Microsoft confirms the person may open it. */
+function BoxesDialog({ w, onClose, open, left }: { w: Workspace; onClose: () => void; open: (id: string) => void; left: (id: string) => void }) {
+  const { t } = useI18n();
+  const { run, busy } = useRun();
+  const [address, setAddress] = useState(''), [name, setName] = useState('');
+  const add = () => run(() => api<{ id?: string; url?: string }>('/workspace/mailboxes', { method: 'POST', body: { address: address.trim(), name: name.trim() } })).then((r) => {
+    if (r?.url) window.location.assign(r.url);
+    else if (r?.id) { open(r.id); onClose(); }
+  });
+  const drop = (id: string) => run(() => api(`/workspace/mailboxes/${encodeURIComponent(id)}`, { method: 'DELETE' }), t('Boîte retirée de votre liste', 'Mailbox taken off your list')).then((r) => { if (r) left(id); });
+  return (
+    <Modal open onClose={onClose} title={t('Mes boîtes courriel', 'My mailboxes')} footer={<button type="button" className="btn" onClick={onClose}>{t('Fermer', 'Close')}</button>}>
+      <div className="ws-form">
+        <ul className="ws-boxes">
+          <li><Mail size={15} className="faint" aria-hidden="true" /><span><strong>{t('Ma boîte', 'My mailbox')}</strong><span className="faint small">{w.address}</span></span></li>
+          {w.shared.map((b) => <li key={b.id}><Mail size={15} className="faint" aria-hidden="true" /><span><strong>{b.name}</strong><span className="faint small">{b.address}</span></span><button type="button" className="btn btn-ghost btn-sm" disabled={busy} aria-label={t(`Retirer ${b.name}`, `Remove ${b.name}`)} onClick={() => void drop(b.id)}>{t('Retirer', 'Remove')}</button></li>)}
+        </ul>
+        <form className="ws-form ws-addbox" onSubmit={(e) => { e.preventDefault(); void add(); }}>
+          <h3>{t('Ajouter une boîte partagée', 'Add a shared mailbox')}</h3>
+          <label className="field"><span>{t('Adresse', 'Address')}</span><input className="input" type="email" required maxLength={200} value={address} onChange={(e) => setAddress(e.target.value)} /></label>
+          <label className="field"><span>{t('Nom affiché (facultatif)', 'Display name (optional)')}</span><input className="input" maxLength={100} value={name} onChange={(e) => setName(e.target.value)} /></label>
+          <p className="small muted">{t('Microsoft vérifie que vous y avez déjà accès dans Outlook. Sinon, elle n’est pas ajoutée. La boîte personnelle d’un collègue ne peut pas l’être.', 'Microsoft checks that you already have access to it in Outlook. If not, it is not added. A colleague’s own mailbox cannot be.')}</p>
+          <div><button type="submit" className="btn btn-primary" disabled={busy || !address.trim()}>{t('Vérifier et ajouter', 'Check and add')}</button></div>
+        </form>
       </div>
     </Modal>
   );
@@ -76,13 +105,14 @@ export function MailPage() {
   const { data, failed: unread, reload } = useLive<{ rows: MailView[] }>(on ? `/workspace/mail?box=${encodeURIComponent(box)}&folder=${folder}` : null, MAIL_ON);
   const { data: found, reload: again } = useLive<{ unread: number; suggestions: Suggestion[] }>(on && box === 'me' ? '/workspace/suggestions' : null, MAIL_ON);
   const set = (k: string, v: string) => setQ((p) => { const n = new URLSearchParams(p); if (v) n.set(k, v); else n.delete(k); return n; }, { replace: true });
+  const [boxes, setBoxes] = useState(false);
   const result = q.get('connexion');
   const both = () => { void reload(); void again(); };
   const quit = () => { if (window.confirm(t('Déconnecter Outlook ? Vos tâches restent.', 'Disconnect Outlook? Your tasks stay.'))) void run(() => api('/workspace/microsoft', { method: 'DELETE' }), t('Outlook est déconnecté', 'Outlook is disconnected')); };
   return (
     <Page wide>
       <PageHeader title={t('Courriels', 'E-mail')} subtitle={on ? w.address : undefined} actions={on ? <button type="button" className="btn btn-ghost" disabled={busy} onClick={quit}><Unplug size={15} aria-hidden="true" /> {t('Déconnecter', 'Disconnect')}</button> : undefined} />
-      {result && <p role="status" className={`ws-result ${result === 'ok' ? 'ok' : ''}`}>{t(CONNECT_RESULT[result] ?? { fr: 'Microsoft n’a pas pu être joint. Réessayez.', en: 'Microsoft could not be reached. Try again.' })}</p>}
+      {result && <p role="status" className={`ws-result ${result === 'ok' || result === 'box_ok' ? 'ok' : ''}`}>{t(CONNECT_RESULT[result] ?? { fr: 'Microsoft n’a pas pu être joint. Réessayez.', en: 'Microsoft could not be reached. Try again.' })}</p>}
       {!w ? <p className="muted">{failed ? t('Votre profil n’a pas pu être lu.', 'Your profile could not be read.') : t('Chargement…', 'Loading…')}</p> : !on ? <ConnectCard state={w.state} demo={w.demo} address={w.address} /> : (
         <>
           {w.demo && <DemoNote />}
@@ -90,7 +120,9 @@ export function MailPage() {
           <div className="tk-bar">
             {w.shared.length > 0 && <select className="select tk-filter" value={box} onChange={(e) => set('boite', e.target.value === 'me' ? '' : e.target.value)} aria-label={t('Boîte', 'Mailbox')}><option value="me">{t('Ma boîte', 'My mailbox')}</option>{w.shared.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>}
             <div className="seg" role="group" aria-label={t('Dossier', 'Folder')}>{([['received', t('Reçus', 'Received')], ['sent', t('Envoyés', 'Sent')]] as const).map(([k, l]) => <button key={k} type="button" className={folder === k ? 'on' : ''} aria-pressed={folder === k} onClick={() => set('dossier', k === 'sent' ? 'envoyes' : '')}>{l}</button>)}</div>
+            {w.canAdd && <button type="button" className="btn btn-ghost" onClick={() => setBoxes(true)}><MailPlus size={15} aria-hidden="true" /> {t('Ajouter une boîte', 'Add a mailbox')}</button>}
           </div>
+          {boxes && <BoxesDialog w={w} onClose={() => setBoxes(false)} open={(id) => set('boite', id)} left={(id) => { if (id === box) set('boite', ''); }} />}
           {!data ? <p className="muted">{unread ? (box === 'me' ? t('Outlook n’a pas répondu. Réessayez dans un moment.', 'Outlook did not answer. Try again in a moment.') : t('Microsoft ne vous donne pas accès à cette boîte partagée. Demandez à votre administrateur Microsoft 365.', 'Microsoft does not give you access to this shared mailbox. Ask your Microsoft 365 administrator.')) : t('Chargement…', 'Loading…')}</p>
             : data.rows.length ? <ul className="ws-mails">{data.rows.map((m) => <MailLine key={m.id} m={m} box={box} reload={both} />)}</ul> : <div className="card empty"><p>{t('Aucun message.', 'No messages.')}</p></div>}
           <p className="small muted">{t('Les 50 derniers messages. Pour lire, répondre ou chercher, ouvrez Outlook.', 'The last 50 messages. To read, reply or search, open Outlook.')}</p>

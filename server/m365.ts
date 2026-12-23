@@ -39,12 +39,14 @@ const boxName = (userId: string) => `m365.refresh:${userId}`;
 /* ---------- consent ---------- */
 
 const SCOPES = 'openid profile offline_access User.Read Mail.Read Calendars.Read';
-interface Pending { userId: string; sessionId: string; verifier: string; nonce: string; at: number }
+/** A shared mailbox somebody asks to see in Imago. */
+export interface NewBox { address: string; name: string }
+interface Pending { userId: string; sessionId: string; verifier: string; nonce: string; at: number; box?: NewBox }
 const pending = new Map<string, Pending>();
 const redirectUri = () => `${config.appUrl}/api/workspace/microsoft/callback`;
 
-/** Where to send the person's browser; '' when the demonstration mailbox is connected at once. */
-export async function startConsent(a: AuthInfo): Promise<string> {
+/** Where to send the person's browser; '' when the demonstration mailbox is connected at once. `box`: the shared mailbox to add on the way back. */
+export async function startConsent(a: AuthInfo, box?: NewBox): Promise<string> {
   if (cfg().mode === 'off') throw new HttpError(503, 'microsoft_off');
   if (app()) return '';
   const i = await identityOf(a.user.id);
@@ -57,8 +59,8 @@ export async function startConsent(a: AuthInfo): Promise<string> {
   }
   for (const [k, p] of pending) if (Date.now() - p.at > 600_000 || p.userId === a.user.id) pending.delete(k);
   const state = randomBytes(24).toString('base64url'), verifier = randomBytes(48).toString('base64url'), nonce = randomBytes(24).toString('base64url');
-  pending.set(state, { userId: a.user.id, sessionId: a.sessionId, verifier, nonce, at: Date.now() });
-  const shared = (await sharedFor(a.user.id)).length > 0;
+  pending.set(state, { userId: a.user.id, sessionId: a.sessionId, verifier, nonce, at: Date.now(), box });
+  const shared = !!box || (await sharedFor(a.user.id)).length > 0;
   const q = new URLSearchParams({
     client_id: cfg().clientId, response_type: 'code', redirect_uri: redirectUri(), response_mode: 'query', state, nonce,
     scope: SCOPES + (shared ? ' Mail.Read.Shared' : ''), code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256',
@@ -90,8 +92,8 @@ export function readIdToken(token: string, want: { clientId: string; tenantId: s
   return { tenantId, objectId, upn: String(c.preferred_username ?? '') };
 }
 
-/** Microsoft sends the browser back here. The Microsoft account must be the one of the Imago user, or nothing is kept. */
-export async function finishConsent(a: AuthInfo, state: string, code: string): Promise<void> {
+/** Microsoft sends the browser back here. The Microsoft account must be the one of the Imago user, or nothing is kept. Returns the shared mailbox still to add. */
+export async function finishConsent(a: AuthInfo, state: string, code: string): Promise<NewBox | undefined> {
   const p = pending.get(state);
   pending.delete(state);
   if (cfg().mode !== 'live' || !p || p.userId !== a.user.id || p.sessionId !== a.sessionId || Date.now() - p.at > 600_000) throw new HttpError(400, 'expired_request');
@@ -111,6 +113,7 @@ export async function finishConsent(a: AuthInfo, state: string, code: string): P
   }
   await saveGrant({ id: a.user.id, refresh: seal(boxName(a.user.id), tok.refresh_token), scope: tok.scope ?? '', at: new Date().toISOString() });
   tokens.set(a.user.id, { token: tok.access_token, until: Date.now() + (tok.expires_in - 120) * 1000 });
+  return p.box;
 }
 
 /** The permanent link. A second user can never hold the same Microsoft account (unique index). */
@@ -235,6 +238,56 @@ export async function mailState(a: Pick<AuthInfo, 'user' | 'can' | 'impersonator
 }
 
 export const sharedFor = async (userId: string) => (await db.listDocs<SharedMailbox & db.Doc>(SHARED)).filter((b) => b.active && b.memberIds.includes(userId));
+
+/* ---------- shared mailboxes a person adds themselves ---------- */
+
+/** Only where Imago reads as the person: in `app` mode Microsoft would not say what they may open, so an administrator decides. */
+export const mayAddBox = () => demo() || cfg().mode === 'live';
+
+/** Somebody's own mailbox stays theirs, even when they let a colleague open it in Outlook. */
+async function refusePersonal(address: string) {
+  const [users, ids, staff] = await Promise.all([db.listDocs<User & db.Doc>('users'), db.listDocs<Identity & db.Doc>(IDENTITIES), listStaff()]);
+  const personal = [...users.map((u) => u.email), ...ids.flatMap((i) => [i.microsoft?.mail, i.microsoft?.upn]), ...staff.map((e) => e.email)];
+  if (personal.some((x) => x?.trim().toLowerCase() === address)) throw new HttpError(409, 'box_personal');
+}
+
+/** Adds a shared mailbox to a person's list, once Microsoft has opened it to them. Returns its id, or the address where they must agree first. */
+export async function addBox(a: AuthInfo, box: NewBox): Promise<{ id: string } | { url: string }> {
+  if (!mayAddBox()) throw new HttpError(409, 'box_by_admin');
+  const { state } = await mailState(a);
+  if (state !== 'connected') throw new HttpError(409, state);
+  await refusePersonal(box.address);
+  const g = await db.getDoc<Grant>(GRANTS, a.user.id);
+  // Asked only now: whoever adds no shared mailbox never grants this.
+  if (!demo() && !g?.scope.split(' ').some((s) => s.endsWith('Mail.Read.Shared'))) return { url: await startConsent(a, box) };
+  return { id: await joinBox(a, box) };
+}
+
+export async function joinBox(a: AuthInfo, box: NewBox): Promise<string> {
+  await refusePersonal(box.address);
+  try {
+    await read(a.user.id, `/users/${encodeURIComponent(box.address)}/mailFolders/inbox/messages?$select=id&$top=1`, 0);
+  } catch (e) {
+    if (!(e instanceof HttpError) || e.status === 409) throw e;
+    throw [400, 403, 404].includes(e.status) ? new HttpError(409, 'box_refused') : new HttpError(502, 'microsoft_error');
+  }
+  const same = (await db.listDocs<SharedMailbox & db.Doc>(SHARED)).filter((b) => b.address.toLowerCase() === box.address);
+  if (same.length && !same.some((b) => b.active)) throw new HttpError(409, 'box_off');
+  const id = same.find((b) => b.active)?.id ?? `b-${digest(box.address)}`;
+  const doc: SharedMailbox = { id, name: box.name || box.address.split('@')[0], address: box.address, memberIds: [], active: true };
+  await db.pool.query('insert into docs (collection, id, data) values ($1, $2, $3) on conflict (collection, id) do nothing', [SHARED, id, doc]);
+  await db.pool.query(`update docs set updated_at = now(), data = jsonb_set(data, '{memberIds}', (data->'memberIds') || to_jsonb($3::text)) where collection = $1 and id = $2 and not data->'memberIds' ? $3`, [SHARED, id, a.user.id]);
+  broadcast(IDENTITIES);
+  return id;
+}
+
+/** Takes a shared mailbox off this person's list only. */
+export async function leaveBox(userId: string, id: string): Promise<boolean> {
+  const r = await db.pool.query(`update docs set updated_at = now(), data = jsonb_set(data, '{memberIds}', (data->'memberIds') - $3::text) where collection = $1 and id = $2 and data->'memberIds' ? $3`, [SHARED, id, userId]);
+  forget(userId);
+  broadcast(IDENTITIES);
+  return !!r.rowCount;
+}
 
 /** A mailbox this person may open here: their own, or a shared one they are a member of. Microsoft then decides too. */
 export interface Box { userId: string; path: string; ownerId?: string; sharedId?: string }

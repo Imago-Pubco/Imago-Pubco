@@ -37,6 +37,8 @@ export interface Workspace {
   address: string;
   name: string; title: string; department: string; manager: string; salesCode: string;
   shared: { id: string; name: string; address: string }[];
+  /** This person may add shared mailboxes themselves (Microsoft confirms each one). */
+  canAdd: boolean;
 }
 /** Collection `m365.shared`: a departmental mailbox and who may open it in Imago (Microsoft must allow it too). */
 export interface SharedMailbox { id: string; name: string; address: string; memberIds: string[]; active: boolean }

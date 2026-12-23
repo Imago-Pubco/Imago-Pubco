@@ -56,8 +56,15 @@ const ERR: Record<string, L> = {
   account_unknown: { fr: 'Ce compte n’est plus dans l’annuaire Microsoft.', en: 'This account is no longer in the Microsoft directory.' },
   successor_required: { fr: 'Choisissez qui reprend les tâches et l’équipe.', en: 'Choose who takes over the tasks and the team.' },
   invalid_mailbox: { fr: 'Vérifiez le nom et l’adresse.', en: 'Check the name and address.' },
+  box_address: { fr: 'Écrivez l’adresse complète de la boîte.', en: 'Write the full address of the mailbox.' },
+  box_refused: { fr: 'Microsoft ne vous donne pas accès à cette boîte. Vérifiez l’adresse, ou demandez l’accès à votre administrateur Microsoft 365.', en: 'Microsoft does not give you access to this mailbox. Check the address, or ask your Microsoft 365 administrator for access.' },
+  box_personal: { fr: 'C’est la boîte personnelle d’une personne. Seules les boîtes partagées s’ajoutent ici.', en: 'This is somebody’s own mailbox. Only shared mailboxes can be added here.' },
+  box_off: { fr: 'Un administrateur a retiré cette boîte d’Imago.', en: 'An administrator has removed this mailbox from Imago.' },
+  box_by_admin: { fr: 'Un administrateur d’Imago doit ajouter cette boîte.', en: 'An Imago administrator must add this mailbox.' },
+  box_exists: { fr: 'Cette adresse est déjà dans la liste.', en: 'This address is already in the list.' },
   changed: { fr: 'Déjà traité dans une autre fenêtre.', en: 'Already handled in another window.' },
 };
+export const boxError = (k: 'box_refused' | 'box_personal' | 'box_off'): L => ERR[k];
 export const errorText = (e: unknown): L => (e instanceof ApiError && ERR[e.message]) || (e instanceof ApiError && e.status === 403 ? { fr: 'Vous n’avez pas ce droit.', en: 'You do not have this right.' } : { fr: 'Une erreur est survenue. Réessayez.', en: 'Something went wrong. Try again.' });
 
 /** Reads an address and reads it again when one of these collections changes. What is on screen stays until the answer comes. */
