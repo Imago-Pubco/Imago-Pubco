@@ -1,0 +1,26 @@
+.nc-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 14px 16px; border-bottom: 1px solid var(--border); }
+.nc-filters .select, .nc-filters .nc-date .input { width: auto; }
+.nc-views { display: flex; flex-wrap: wrap; gap: 6px; flex-basis: 100%; }
+.nc-search { position: relative; flex: 1 1 240px; }
+.nc-search svg { position: absolute; left: 11px; top: 12px; color: var(--text-3, var(--text-2)); pointer-events: none; }
+.nc-search .input { padding-left: 32px; }
+.nc-date { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-2); }
+
+/* Reports of a production file, above its operations. */
+.nc-strip { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 10px; }
+.nc-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 5px 10px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--bg-elev); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
+.nc-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nc-chip em { font-style: normal; font-weight: 600; }
+.nc-chip.is-draft { background: var(--err-bg); color: var(--err); border-color: currentColor; }
+.nc-chip.is-draft em { text-decoration: underline; }
+.nc-chip.is-open em { color: var(--warn); }
+.nc-chip.is-closed em { color: var(--ok); }
+/* A report opened from an operation's job card comes in front of it. */
+.oc-backdrop ~ .modal-backdrop { z-index: 130; }
+
+.nc-cost { margin: 0; padding: 10px 14px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); min-width: 0; }
+.nc-cost legend { padding: 0 6px; font-size: 14px; }
+.nc-cost-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 8px; align-items: end; }
+.nc-cost summary { cursor: pointer; }
+.nc-cost-line { display: flex; justify-content: space-between; max-width: 380px; padding: 2px 0 2px 14px; }
+.nc-cost p { margin: 6px 0 0; }

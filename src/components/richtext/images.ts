@@ -3,7 +3,7 @@ import { API_MODE } from '@/data/db';
 
 const MAX_SIDE = 1600;
 
-async function resize(file: File): Promise<Blob> {
+export async function resizeImage(file: File): Promise<Blob> {
   // Animated GIFs would lose their animation: keep them as they are (the server limit is 3 MB).
   if (file.type === 'image/gif') return file;
   const url = URL.createObjectURL(file);
@@ -37,7 +37,7 @@ const toDataUrl = (b: Blob) =>
 /** Uploads a picture and returns the URL to put in the text. */
 export async function uploadRichImage(file: File): Promise<string> {
   if (!/^image\/(jpeg|png|webp|gif)$/.test(file.type)) throw new Error('Format accepté : JPEG, PNG, WebP ou GIF / Accepted: JPEG, PNG, WebP or GIF');
-  const blob = await resize(file);
+  const blob = await resizeImage(file);
   if (blob.size > 3 * 1024 * 1024) throw new Error('Image trop lourde (3 Mo max) / Image too large (3 MB max)');
   if (!API_MODE) return toDataUrl(blob);
   const res = await fetch('/api/align/images', {

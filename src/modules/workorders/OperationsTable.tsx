@@ -2,6 +2,8 @@ import { Fragment, useState } from 'react';
 import { ChevronRight, GripVertical, HandCoins } from 'lucide-react';
 import { useI18n } from '@/i18n';
 import { hhmm, orderOps, type FileOp } from './fromEstimate';
+import { JobReports, useJobNc } from '@/modules/nonconformity/JobReports';
+import type { JobItem } from '@/modules/nonconformity/stores';
 import { OperationCard, NumField } from './OperationCard';
 import type { OpWork, WorkOrder } from './types';
 
@@ -30,7 +32,10 @@ export function applyOpWork(state: FileState, key: string, patch: Partial<OpWork
  * waste really made, speed, crew, planned and spent time, print and done ticks, the order; a click opens the operation's job card.
  * What people record is kept in the file, so every screen shows the same figures; figures over the plan are red.
  */
-export function OperationsTable({ ops, state, fileNo, client, project, canWork, flip, onOrder, onWork }: {
+export function OperationsTable({ workOrderId, item, ops, state, fileNo, client, project, canWork, flip, onOrder, onWork: saveWork }: {
+  workOrderId: string;
+  /** The item made: its quantity and what its operations cost. */
+  item: JobItem;
   ops: FileOp[];
   state: FileState;
   fileNo: string;
@@ -42,6 +47,13 @@ export function OperationsTable({ ops, state, fileNo, client, project, canWork, 
   onWork: (key: string, patch: Partial<OpWork>, done?: boolean) => void;
 }) {
   const { t, fmtNum } = useI18n();
+  const nc = useJobNc(workOrderId);
+  /** A waste past the 5% limit leads to its nonconformity, whichever screen it is typed on. */
+  const onWork = (key: string, patch: Partial<OpWork>, done?: boolean) => {
+    saveWork(key, patch, done);
+    const op = ops.find((o) => o.key === key);
+    if (op && 'rejects' in patch) void nc.check(op, { qty: item.qty, plans: orderOps(item.plans, state.opOrder) }, patch.rejects);
+  };
   const [openOp, setOpenOp] = useState<string | null>(null);
   const [dragOp, setDragOp] = useState<{ from: number; over: number } | null>(null);
   const moveOp = (keys: string[], from: number, to: number) => {
@@ -56,6 +68,8 @@ export function OperationsTable({ ops, state, fileNo, client, project, canWork, 
   const cols = 'minmax(190px, 1fr) 66px 58px 92px 78px 64px 68px 68px 58px 58px 26px';
   const dash = <span className="faint">—</span>;
   return (
+    <>
+    <JobReports reports={nc.reports} onOpen={nc.open} />
     <div className="fl-opscroll">
       <div className="fl-opinner" style={{ minWidth: 870 }}>
         <div className="fl-ophead" style={{ gridTemplateColumns: cols }}>
@@ -132,7 +146,7 @@ export function OperationsTable({ ops, state, fileNo, client, project, canWork, 
                       )}
                     </span>
                   </div>
-                  {openOp === o.key && <OperationCard op={o} fileNo={fileNo} client={client} project={project} work={work ?? {}} done={state.done.includes(o.key)} canWork={canWork} onWork={(patch, done) => onWork(o.key, patch, done)} onClose={() => setOpenOp(null)} />}
+                  {openOp === o.key && <OperationCard op={o} fileNo={fileNo} client={client} project={project} work={work ?? {}} done={state.done.includes(o.key)} canWork={canWork} onWork={(patch, done) => onWork(o.key, patch, done)} onClose={() => setOpenOp(null)} reports={nc.reports.filter((n) => n.opKey === o.key)} onReport={nc.open} />}
                 </Fragment>
               );
             })
@@ -142,5 +156,7 @@ export function OperationsTable({ ops, state, fileNo, client, project, canWork, 
         </div>
       </div>
     </div>
+    {nc.modal}
+    </>
   );
 }

@@ -5,6 +5,7 @@ import { useI18n } from '@/i18n';
 import { Page } from '@/components/Page';
 import { Can, PageHeader } from '@/components/ui';
 import { Kpi, KpiGrid } from '@/components/Kpi';
+import { nonconformities } from '@/modules/nonconformity/stores';
 import { audits, frameworks, policyDocs, requirements } from '../stores';
 import { CATEGORIES, ScoreRing, isOverdue, score } from '../ui';
 
@@ -13,17 +14,19 @@ export function useComplianceData() {
   const { rows: reqs } = useCollection(requirements);
   const { rows: aus } = useCollection(audits);
   const { rows: docs } = useCollection(policyDocs);
+  const { rows: reports } = useCollection(nonconformities);
+  const production = reports.filter((n) => n.status !== 'closed');
   const active = fws.filter((f) => f.active);
   const activeReqs = reqs.filter((r) => active.some((f) => f.id === r.frameworkId));
   const openFindings = aus.flatMap((a) => a.findings.filter((f) => !f.closed).map((f) => ({ ...f, audit: a })));
-  return { fws: active, reqs: activeReqs, aus, docs, openFindings };
+  return { fws: active, reqs: activeReqs, aus, docs, openFindings, production };
 }
 
 type Deadline = { key: string; date: string; label: string; kind: 'req' | 'audit' | 'doc' | 'finding'; to: string };
 
 export function useDeadlines(days = 45): Deadline[] {
   const { t } = useI18n();
-  const { fws, reqs, aus, docs, openFindings } = useComplianceData();
+  const { fws, reqs, aus, docs, openFindings, production } = useComplianceData();
   const limit = new Date(Date.now() + days * 864e5).toISOString().slice(0, 10);
   const code = (id: string) => fws.find((f) => f.id === id)?.code ?? '';
   const list: Deadline[] = [
@@ -39,6 +42,9 @@ export function useDeadlines(days = 45): Deadline[] {
     ...openFindings
       .filter((f) => f.dueDate)
       .map((f) => ({ key: f.id, date: f.dueDate!, label: `${t('NC', 'NC')} : ${f.title}`, kind: 'finding' as const, to: '/rh/conformite/audits' })),
+    ...production
+      .filter((n) => n.dueDate)
+      .map((n) => ({ key: n.id, date: n.dueDate!, label: `${n.no} : ${n.jobNo} ${n.step}`, kind: 'finding' as const, to: `/non-conformites?nc=${encodeURIComponent(n.id)}` })),
   ];
   return list.filter((d) => d.date <= limit).sort((a, b) => a.date.localeCompare(b.date));
 }
@@ -47,13 +53,13 @@ const KIND_ICON = { req: ListChecks, audit: ClipboardCheck, doc: FileText, findi
 
 export function ComplianceKpis() {
   const { t } = useI18n();
-  const { reqs, openFindings } = useComplianceData();
+  const { reqs, openFindings, production } = useComplianceData();
   const deadlines = useDeadlines(30);
   const highRisk = reqs.filter((r) => r.risk === 'high' && r.status !== 'verified' && r.status !== 'na').length;
   return (
     <KpiGrid>
       <Kpi to="/rh/conformite/frameworks" label={t('Score global', 'Overall score')} value={`${score(reqs)} %`} icon={<Gauge size={17} />} tone="accent" hint={t(`${reqs.length} exigences suivies`, `${reqs.length} tracked requirements`)} />
-      <Kpi to="/rh/conformite/audits" label={t('Non-conformités ouvertes', 'Open non-conformities')} value={openFindings.length} icon={<AlertOctagon size={17} />} tone={openFindings.length ? 'err' : undefined} />
+      <Kpi to="/rh/conformite/audits" label={t('Non-conformités ouvertes', 'Open non-conformities')} value={openFindings.length + production.length} icon={<AlertOctagon size={17} />} tone={openFindings.length + production.length ? 'err' : undefined} />
       <Kpi label={t('Risque élevé à traiter', 'High risk to address')} value={highRisk} icon={<Flame size={17} />} tone={highRisk ? 'warn' : undefined} />
       <Kpi label={t('Échéances (30 j)', 'Deadlines (30 d)')} value={deadlines.length} icon={<CalendarClock size={17} />} hint={deadlines.filter((d) => isOverdue(d.date)).length ? t(`${deadlines.filter((d) => isOverdue(d.date)).length} en retard`, `${deadlines.filter((d) => isOverdue(d.date)).length} overdue`) : undefined} />
     </KpiGrid>

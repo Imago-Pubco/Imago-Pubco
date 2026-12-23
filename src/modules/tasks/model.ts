@@ -209,7 +209,7 @@ export const postponedCount = (t: Pick<Task, 'history'>) => (t.history ?? []).fi
 
 /* ---------- notifications ---------- */
 
-export const NOTICE_KINDS = ['assigned', 'comment', 'completed', 'due', 'reminder', 'meeting', 'obsolete', 'recommendation'] as const;
+export const NOTICE_KINDS = ['assigned', 'comment', 'completed', 'due', 'reminder', 'meeting', 'obsolete', 'recommendation', 'quality'] as const;
 export type NoticeKind = (typeof NOTICE_KINDS)[number];
 export const NOTICE_LABEL: Record<NoticeKind, Bi> = {
   assigned: { fr: 'Une tâche m’est confiée', en: 'A task is given to me' },
@@ -220,9 +220,10 @@ export const NOTICE_LABEL: Record<NoticeKind, Bi> = {
   meeting: { fr: 'Une réunion Outlook commence bientôt', en: 'An Outlook meeting starts soon' },
   obsolete: { fr: 'Un suivi automatique n’est plus nécessaire', en: 'An automatic follow-up is no longer needed' },
   recommendation: { fr: 'Une nouvelle recommandation', en: 'A new recommendation' },
+  quality: { fr: 'Une non-conformité est requise, m’est confiée ou est en retard', en: 'A nonconformity is required, given to me or overdue' },
 };
 export type NoticePrefs = Record<NoticeKind, boolean>;
-export const DEFAULT_NOTICES: NoticePrefs = { assigned: true, comment: true, completed: true, due: true, reminder: true, meeting: true, obsolete: false, recommendation: true };
+export const DEFAULT_NOTICES: NoticePrefs = { assigned: true, comment: true, completed: true, due: true, reminder: true, meeting: true, obsolete: false, recommendation: true, quality: true };
 export interface Notice { id: string; userId: string; kind: NoticeKind; taskId?: string; url?: string; title: Bi; by: string; at: string; readAt?: string }
 
 /* ---------- my day ---------- */

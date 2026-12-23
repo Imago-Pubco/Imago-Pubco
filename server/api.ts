@@ -74,6 +74,7 @@ import { registerAiUsageRoutes, runAsUser } from './aiUsage.ts';
 import { registerAssistantRoutes } from './assistant.ts';
 import { registerTrackingRoutes } from './tracking.ts';
 import { registerScanRoutes } from './registreScan.ts';
+import { registerNcRoutes } from './nonconformity.ts';
 
 const uid = (prefix: string) => prefix + randomBytes(8).toString('hex');
 const now = () => new Date().toISOString();
@@ -149,8 +150,8 @@ const RULES: Record<string, Rule> = {
   // Development -> Registre Expéditions.
   'dev.shipRegister': { read: any('registre.access'), write: any('registre.edit') },
   'dev.shipRegisterSettings': { read: any('registre.access'), write: any('registre.edit') },
-  // Development -> Non-conformité.
-  'dev.nonconformities': { read: any('nc.access'), write: any('nc.edit') },
+  // Development -> Non-conformité: written by server/nonconformity.ts only (number, trace, link with the production file).
+  'dev.nonconformities': { read: any('nc.access'), write: () => false },
 
   'o365.tenants': { read: any('o365.access'), write: any('o365.tenants.manage') },
   // E-mail signatures: templates, assignment rules and settings (images go through the signature routes).
@@ -534,6 +535,7 @@ export function apiRouter() {
   });
 
   registerActivityRoutes(r, { wrap, me, forbid });
+  registerNcRoutes(r, { wrap, me, forbid, audit });
   registerWorkspaceRoutes(r, { wrap, me, forbid, audit, mayManage: async (a, u) => canGrant(a, await userPerms(u)) });
   registerTaskRuleRoutes(r, { wrap, me, forbid, audit });
   registerTaskRoutes(r, { wrap, me, forbid, reads: (a, c) => !!RULES[c]?.read(a) });
@@ -1722,7 +1724,7 @@ export function apiRouter() {
    * Collections that hold people's work (estimates, production files, purchases, sales, people). The app never replaces them in
    * bulk: a bulk replace of one of these needs the explicit header below, so a stray call cannot wipe them.
    */
-  const WORK_COLLECTIONS = new Set(['est.estimates', 'est.items', 'est.clients', 'wo.orders', 'pur.orders', 'pur.requisitions', 'pur.planning', 'pur.suppliers', 'pur.rfqs', 'pur.invoices', 'pur.prices', 'sales.quotes', 'sales.requests', 'sales.customerContacts', 'rh.employees', 'users', 'groups', 'audit']);
+  const WORK_COLLECTIONS = new Set(['est.estimates', 'est.items', 'est.clients', 'wo.orders', 'pur.orders', 'pur.requisitions', 'pur.planning', 'pur.suppliers', 'pur.rfqs', 'pur.invoices', 'pur.prices', 'sales.quotes', 'sales.requests', 'sales.customerContacts', 'rh.employees', 'dev.nonconformities', 'users', 'groups', 'audit']);
 
   /** Bulk replace (data import). Super administrators only. */
   r.put('/c/:c', wrap(async (req, res) => {

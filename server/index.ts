@@ -10,6 +10,7 @@ import { apiRouter } from './api.ts';
 import { startSalesMailboxTimer } from './sales.ts';
 import { startActivities } from './activities.ts';
 import { startReminders } from './notices.ts';
+import { startNcReminders } from './nonconformity.ts';
 import { startRules } from './taskRules.ts';
 import { snapshotPipeline } from './opportunities.ts';
 import { loadHubspotKey, startHubspotTimer } from './hubspot.ts';
@@ -166,6 +167,7 @@ async function start() {
   setInterval(snapshot, 6 * 3600_000);
   startActivities();
   startReminders();
+  startNcReminders();
   startRules();
   await loadHubspotKey();
   startHubspotTimer();
