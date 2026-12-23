@@ -71,3 +71,7 @@
 .pcu-bc-st-released { color: var(--text); font-weight: 700; }
 .pcu-bc-st-pending { color: #d99a1c; font-weight: 700; }
 .pcu-bc-st-closed { color: var(--text-3); }
+
+/* Purchase order document preview */
+.pcu-pdf-stage { background: #e9e7e2; border-radius: 12px; padding: 18px; overflow: auto; display: flex; justify-content: center; }
+.pcu-pdf-frame { width: 8.5in; max-width: none; flex: none; border: 0; background: #fff; box-shadow: 0 6px 24px rgba(0,0,0,.18); }

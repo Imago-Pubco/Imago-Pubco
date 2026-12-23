@@ -22,6 +22,11 @@ export interface PurLine {
   /** Receipt date asked of the supplier, and the date the supplier promised. */
   requestedAt?: string;
   promisedAt?: string;
+  /** The supplier's own reference for the item, the project it is bought for, the bin it goes to and its product posting group. */
+  vendorRef?: string;
+  projectCode?: string;
+  binCode?: string;
+  productCode?: string;
 }
 
 export interface Requisition {
@@ -81,6 +86,12 @@ export interface PurchaseOrder {
   purchaser?: string;
   location?: string;
   currency?: string;
+  /** Carrier, payment terms and the "ship to" text printed on the order (blank: Pubco's own address). */
+  carrier?: string;
+  terms?: string;
+  shipTo?: string;
+  /** Documents attached to the order (the supplier's confirmation, a quote, the signed PDF…). */
+  attachments?: { id: string; name: string }[];
   /** Invoice discount, in percent of the lines. */
   discountPct?: number;
   /** Tax rate in percent (14.975 for Québec GST + QST). */

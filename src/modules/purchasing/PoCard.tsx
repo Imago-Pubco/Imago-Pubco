@@ -1,7 +1,9 @@
-import type { ReactNode } from 'react';
-import { Plus, Trash2 } from 'lucide-react';
+import { useRef, useState, type ReactNode } from 'react';
+import { Paperclip, Plus, Trash2, X } from 'lucide-react';
 import { uid, useCollection } from '@/data/db';
 import { useI18n } from '@/i18n';
+import { useToast } from '@/components/ui';
+import { fileUrl, uploadFile } from '@/modules/sales/stores';
 import { BcItemInput, BcVendorInput } from '@/components/BcCombo';
 import { PO_STATUS, UNITS, lineTotal, linesTotal, supplierProfiles, type PurLine, type PurchaseOrder } from './store';
 import { receivedQty, supplierKey } from './procurement';
@@ -88,6 +90,11 @@ export function PoCard({ po, onPatch, readOnly }: { po: PurchaseOrder; onPatch: 
           {txt(t('N° expédition fournisseur', 'Vendor shipment no.'), 'vendorShipmentNo')}
           {txt(t('Livraison prévue', 'Expected receipt'), 'expectedAt', { type: 'date', required: true })}
           {txt(t('Emplacement', 'Location'), 'location')}
+          {txt(t('Transporteur', 'Carrier'), 'carrier')}
+          <Row label={t('Conditions de paiement', 'Payment terms')}>
+            <CommitInput label={t('Conditions de paiement', 'Payment terms')} value={po.terms ?? ''} placeholder={prof?.terms || t('Ex. : 1 % 15 — Net 30', 'E.g. 1% 15 — Net 30')} disabled={readOnly} onCommit={(v) => onPatch({ terms: v })} />
+          </Row>
+          {txt(t('Expédié à', 'Ship to'), 'shipTo')}
           <Row label={t('Devise', 'Currency')}>
             <select className="input" aria-label={t('Devise', 'Currency')} disabled={readOnly} value={cur} onChange={(e) => onPatch({ currency: e.target.value })}>
               {['CAD', 'USD', 'EUR'].map((c) => <option key={c}>{c}</option>)}
@@ -109,9 +116,13 @@ export function PoCard({ po, onPatch, readOnly }: { po: PurchaseOrder; onPatch: 
               <tr>
                 <th style={{ minWidth: 130 }}>{t('Type', 'Type')}</th>
                 <th style={{ minWidth: 140 }}>{t('N°', 'No.')}</th>
+                <th style={{ minWidth: 130 }}>{t('Réf. fournisseur', 'Vendor ref.')}</th>
                 <th style={{ minWidth: 240 }}>{t('Description', 'Description')}</th>
                 <th style={{ minWidth: 130 }}>{t('Réception demandée', 'Requested receipt')}</th>
                 <th style={{ minWidth: 130 }}>{t('Réception promise', 'Promised receipt')}</th>
+                <th style={{ minWidth: 110 }}>{t('Code projet', 'Project code')}</th>
+                <th style={{ minWidth: 110 }}>{t('Code bin', 'Bin code')}</th>
+                <th style={{ minWidth: 110 }}>{t('Code produit', 'Product code')}</th>
                 <th className="num" style={{ minWidth: 90 }}>{t('Quantité', 'Quantity')}</th>
                 <th className="num">{t('Qté reçue', 'Qty received')}</th>
                 <th style={{ minWidth: 100 }}>{t('Unité', 'Unit')}</th>
@@ -138,9 +149,13 @@ export function PoCard({ po, onPatch, readOnly }: { po: PurchaseOrder; onPatch: 
                         }} />
                     ) : <CommitInput mono label={t('N° de compte', 'Account no.')} value={l.code ?? ''} onCommit={(v) => setLine(l.id, { code: v })} />}
                   </td>
+                  <td>{readOnly ? <span className="mono">{l.vendorRef}</span> : <CommitInput mono label={t('Réf. fournisseur', 'Vendor ref.')} value={l.vendorRef ?? ''} onCommit={(v) => setLine(l.id, { vendorRef: v })} />}</td>
                   <td>{readOnly ? l.description : <CommitInput label={t('Description', 'Description')} value={l.description} onCommit={(v) => setLine(l.id, { description: v })} />}</td>
                   <td>{readOnly ? (l.requestedAt ? l.requestedAt.slice(0, 10) : '') : <CommitInput type="date" label={t('Réception demandée', 'Requested receipt')} value={day(l.requestedAt)} onCommit={(v) => setLine(l.id, { requestedAt: v })} />}</td>
                   <td>{readOnly ? (l.promisedAt ? l.promisedAt.slice(0, 10) : '') : <CommitInput type="date" label={t('Réception promise', 'Promised receipt')} value={day(l.promisedAt)} onCommit={(v) => setLine(l.id, { promisedAt: v })} />}</td>
+                  {(['projectCode', 'binCode', 'productCode'] as const).map((k) => (
+                    <td key={k}>{readOnly ? l[k] : <CommitInput label={k === 'projectCode' ? t('Code projet', 'Project code') : k === 'binCode' ? t('Code bin', 'Bin code') : t('Code produit', 'Product code')} value={l[k] ?? ''} onCommit={(v) => setLine(l.id, { [k]: v })} />}</td>
+                  ))}
                   <td className="num">{readOnly ? l.qty : <CommitInput type="number" min={0} label={t('Quantité', 'Quantity')} value={l.qty} onCommit={(v) => setLine(l.id, { qty: Number(v) || 0 })} />}</td>
                   <td className="num muted">{po.status === 'received' && !(po.receipts?.length) ? l.qty : receivedQty(po, l.id)}</td>
                   <td>{readOnly ? l.unit : <select className="input" aria-label={t('Unité', 'Unit')} value={l.unit} onChange={(e) => setLine(l.id, { unit: e.target.value })}>{[...new Set([...UNITS, l.unit])].map((u) => <option key={u}>{u}</option>)}</select>}</td>
@@ -172,6 +187,60 @@ export function PoCard({ po, onPatch, readOnly }: { po: PurchaseOrder; onPatch: 
           <div className="pcu-bc-tot"><Row label={t(`Total taxes incluses (${cur})`, `Total incl. tax (${cur})`)}><div className="pcu-bc-ro num">{fmtMoney(tot.total)}</div></Row></div>
         </div>
       </div>
+
+      <PoAttachments files={po.attachments ?? []} onChange={(attachments) => onPatch({ attachments })} editable={!readOnly} />
+    </div>
+  );
+}
+
+/** The documents attached to an order, as in Business Central's side panel: a list with the extension, and an upload button. */
+export function PoAttachments({ files, onChange, editable }: { files: { id: string; name: string }[]; onChange: (f: { id: string; name: string }[]) => void; editable: boolean }) {
+  const { t } = useI18n();
+  const toast = useToast();
+  const ref = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const add = async (list: FileList | null) => {
+    if (!list?.length) return;
+    setBusy(true);
+    try {
+      const added: { id: string; name: string }[] = [];
+      for (const f of Array.from(list)) {
+        if (f.size > 8 * 1024 * 1024) { toast(t(`« ${f.name} » dépasse 8 Mo.`, `"${f.name}" is over 8 MB.`), 'err'); continue; }
+        added.push({ id: await uploadFile(f), name: f.name });
+      }
+      if (added.length) onChange([...files, ...added]);
+    } catch {
+      toast(t('Envoi impossible', 'Upload failed'), 'err');
+    } finally {
+      setBusy(false);
+      if (ref.current) ref.current.value = '';
+    }
+  };
+  const ext = (n: string) => (n.includes('.') ? n.split('.').pop()!.toLowerCase() : '');
+  return (
+    <div className="pcu-bc-lines">
+      <h2 style={{ display: 'flex', alignItems: 'center', gap: 8 }}><Paperclip size={15} aria-hidden="true" /> {t('Pièces jointes', 'Attachments')} ({files.length})</h2>
+      <div className="table-wrap">
+        <table className="table">
+          <thead><tr><th>{t('Nom', 'Name')}</th><th style={{ width: 140 }}>{t('Extension', 'Extension')}</th>{editable && <th style={{ width: 50 }} />}</tr></thead>
+          <tbody>
+            {files.length === 0 && <tr><td colSpan={3} className="pcu-empty-note">{t('Aucun document joint. Ajoutez la confirmation du fournisseur, une soumission ou le PDF signé.', 'No document attached. Add the supplier’s confirmation, a quote or the signed PDF.')}</td></tr>}
+            {files.map((f) => (
+              <tr key={f.id}>
+                <td><a href={fileUrl(f.id)} target="_blank" rel="noreferrer">{f.name}</a></td>
+                <td className="muted">{ext(f.name)}</td>
+                {editable && <td><button type="button" className="btn btn-icon btn-sm btn-ghost" aria-label={t('Retirer le fichier', 'Remove the file')} onClick={() => onChange(files.filter((x) => x.id !== f.id))}><X size={14} /></button></td>}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {editable && (
+        <>
+          <input ref={ref} type="file" multiple hidden accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx,application/pdf,image/*" onChange={(e) => void add(e.target.files)} />
+          <button type="button" className="btn btn-sm" style={{ marginTop: 8 }} disabled={busy} onClick={() => ref.current?.click()}><Paperclip size={14} /> {busy ? t('Envoi…', 'Uploading…') : t('Joindre un document', 'Attach a document')}</button>
+        </>
+      )}
     </div>
   );
 }

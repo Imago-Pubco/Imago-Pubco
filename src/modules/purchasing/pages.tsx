@@ -19,6 +19,7 @@ import {
 import { PurchaseTracker } from './PurchaseTracker';
 import { DEFAULT_TAX, PoCard, blankPoLine } from './PoCard';
 import { BcPoCard } from './BcPoCard';
+import { PoPdf } from './PoPdf';
 import { PurchasingDashboard } from './PurchasingDashboard';
 import { BcItemInput, BcVendorInput } from '@/components/BcCombo';
 
@@ -508,6 +509,7 @@ export function Orders() {
   const [draft, setDraft] = useState<PurchaseOrder | null>(null);
   const open: PurchaseOrder | null = draft ?? (openId ? rows.find((p) => p.id === openId) ?? null : null);
   const [bcNo, setBcNo] = useState('');
+  const [pdf, setPdf] = useState(false);
   useEffect(() => setBcNo(open?.bcNo ?? ''), [open?.id, open?.bcNo]);
   const bcOf = (no?: string) => (no ? bcRows.find((b) => b.no.toLowerCase() === no.toLowerCase()) : undefined);
   const today = new Date().toISOString().slice(0, 10);
@@ -546,7 +548,7 @@ export function Orders() {
     toast(t(`Commande ${po.no} créée`, `Order ${po.no} created`));
     setDraft(null);
   };
-  const close = () => { setDraft(null); setOpenId(null); };
+  const close = () => { setDraft(null); setOpenId(null); setPdf(false); };
 
   return (
     <Page wide>
@@ -592,6 +594,7 @@ export function Orders() {
         onClose={close}
         full
         backLabel={t('Commandes d’achat', 'Purchase orders')}
+        headerActions={open ? <button className="btn btn-sm" onClick={() => setPdf(true)}><FileText size={14} /> {t('Bon de commande PDF', 'Order PDF')}</button> : undefined}
         title={open ? (draft ? `${open.no} — ${t('Nouvelle commande', 'New order')}` : `${open.no}${open.supplier ? ' — ' + open.supplier : ''}`) : ''}
         footer={open && (
           <>
@@ -634,6 +637,7 @@ export function Orders() {
           </>
         )}
       </Modal>
+      {pdf && open && <PoPdf po={open} onClose={() => setPdf(false)} />}
     </Page>
   );
 }
