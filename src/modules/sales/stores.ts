@@ -21,6 +21,7 @@ const salesWorkOrders = collection<WorkOrder>('wo.orders');
 /** Module-level seed, same pattern as ensureEstimatingSeeded: runs once per browser unless forced. */
 const SALES_SEED_KEY = 'imago:seed:sales';
 export async function ensureSalesSeeded(force = false) {
+  if (API_MODE) return; // demo data never goes into the real server
   if (!force && localStorage.getItem(SALES_SEED_KEY) === '1') return;
   await salesRequests.replaceAll(seedSalesRequests);
   await salesQuotes.replaceAll(seedSalesQuotes);

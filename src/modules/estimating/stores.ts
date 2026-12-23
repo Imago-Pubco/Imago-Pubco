@@ -60,6 +60,8 @@ async function renumberOldEstimates() {
 /** Module-level seed so existing browsers get the new module's demo data without a full reset. */
 const SEED_KEY = 'imago:seed:estimating';
 export async function ensureEstimatingSeeded(force = false) {
+  // Demo data is for the browser backend only. On the real server this would replace every estimate, material and setting.
+  if (API_MODE) return;
   await renumberOldEstimates();
   if (!force && localStorage.getItem(SEED_KEY) === '1') return;
   await materials.replaceAll(seedMaterials);

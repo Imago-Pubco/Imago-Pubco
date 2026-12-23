@@ -184,3 +184,22 @@ docker compose exec db pg_dump -U imago imago > imago-$(date +%F).sql
 ```
 
 **Business Central:** Imago reads from BC and only writes from the "Envoyer vers BC" (Push to BC) buttons: you tick the records, read a before/after preview and confirm. Writing needs BC_WRITE_ENABLED=true on the server and the bc.push right; every record written is audited, and invoices are created as drafts (posting stays in BC). Nothing syncs automatically.
+
+**Restore deleted documents**
+
+A bulk replace or a delete keeps the removed documents for 90 days in the `docs_trash` table (not for Business Central or HubSpot copies, which are fetched again). List and put them back:
+
+```bash
+docker compose exec app node server/scripts/restore-docs.ts list est.estimates
+docker compose exec app node server/scripts/restore-docs.ts restore est.estimates <id>
+```
+
+To get a document out of an older `pg_dump` backup, restore the dump into a scratch database, export the document, and load it:
+
+```bash
+docker compose exec db psql -U imago -c "create database imago_old"
+docker compose exec -T db psql -U imago imago_old < imago-2026-12-22.sql
+docker compose exec db psql -U imago imago_old -At -c "select data from docs where collection='est.estimates' and data::text ilike '%zorah%'" > zorah.json
+docker compose cp zorah.json app:/tmp/zorah.json
+docker compose exec app node server/scripts/restore-docs.ts file est.estimates /tmp/zorah.json
+```

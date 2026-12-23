@@ -1714,11 +1714,21 @@ export function apiRouter() {
     res.status(204).end();
   }));
 
+  /**
+   * Collections that hold people's work (estimates, production files, purchases, sales, people). The app never replaces them in
+   * bulk: a bulk replace of one of these needs the explicit header below, so a stray call cannot wipe them.
+   */
+  const WORK_COLLECTIONS = new Set(['est.estimates', 'est.items', 'est.clients', 'wo.orders', 'pur.orders', 'pur.requisitions', 'pur.planning', 'sales.quotes', 'sales.requests', 'sales.customerContacts', 'rh.employees', 'users', 'groups', 'audit']);
+
   /** Bulk replace (data import). Super administrators only. */
   r.put('/c/:c', wrap(async (req, res) => {
     const rl = rule(req, res);
     if (!rl) return;
     if (!me(req).can('*') || !Array.isArray(req.body)) return forbid(res);
+    if (WORK_COLLECTIONS.has(String(req.params.c)) && req.get('x-confirm-replace') !== String(req.params.c)) {
+      console.warn(`[api] refused a bulk replace of ${String(req.params.c)} (${(req.body as unknown[]).length} documents)`);
+      return res.status(409).json({ error: 'bulk_replace_refused' });
+    }
     // Align data is validated document by document; its bulk path is the KPI import (/align/import-kpi).
     if (isAlignCollection(String(req.params.c))) return forbid(res);
     // Accounts and quotes already sent to customers are never replaced as a whole, not even by an administrator.

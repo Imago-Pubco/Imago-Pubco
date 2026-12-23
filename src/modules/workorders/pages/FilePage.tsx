@@ -6,13 +6,14 @@ import { useAuth } from '@/auth/AuthContext';
 import { useI18n } from '@/i18n';
 import { Page } from '@/components/Page';
 import { Empty, Modal, useToast } from '@/components/ui';
-import { estClients, estimates } from '@/modules/estimating/stores';
+import { estClients, estOperations, estimates, materials, nextEstimateNo } from '@/modules/estimating/stores';
 import { nextReqNo, purchaseOrders, requisitions, type Requisition } from '@/modules/purchasing/store';
 import { useManagers, useUsers, WoStatusBadge } from '../ui';
 import { changeWorkOrder, changeWorkOrderEstimate, workOrders } from '../stores';
 import { newDocket } from '../docket';
 import { itemOfOrder, partyOfClient, type EstimateFile, type FileBuy, type FileItem, type Party } from '../fromEstimate';
 import { useEstimateFile } from '../useEstimateFile';
+import { rebuildEstimate } from '../rebuildEstimate';
 import { applyOpWork, opFlags, OperationsTable } from '../OperationsTable';
 import { linkOf, purchaseRows } from '../purchaseRows';
 import { favKey, loadFavs } from './ProductionFiles';
@@ -120,6 +121,24 @@ function FileScreen({ wo }: { wo: WorkOrder }) {
   const canManage = can('workorders.manage');
   const canWork = canManage || can('workorders.work');
   const me = user?.id ?? 'system';
+  const [rebuilding, setRebuilding] = useState(false);
+  /** The estimate is gone but the file still has its docket: put the estimate back, with the same id so everything stays linked. */
+  const rebuildFromDocket = async () => {
+    if (!wo?.docket || rebuilding) return;
+    setRebuilding(true);
+    try {
+      const [ests, mats, cls, defs, nextNo] = await Promise.all([estimates.list(), materials.list(), estClients.list(), estOperations.list(), nextEstimateNo()]);
+      if (wo.estimateId && ests.some((e) => e.id === wo.estimateId)) return;
+      const { estimate } = rebuildEstimate(wo, wo.docket, { materials: mats, clients: cls, operations: defs, usedNos: ests.map((e) => e.no), nextNo, by: me });
+      await estimates.insert(estimate);
+      if (wo.estimateId !== estimate.id) await changeWorkOrderEstimate(wo, { id: estimate.id, no: estimate.no }, me);
+      toast(t(`Estimation ${estimate.no} reconstruite. Vérifiez-la avant de l’utiliser.`, `Estimate ${estimate.no} rebuilt. Check it before using it.`));
+    } catch (e) {
+      toast(e instanceof Error ? e.message : String(e), 'err');
+    } finally {
+      setRebuilding(false);
+    }
+  };
 
   useEffect(() => {
     if (!goBuy) return;
@@ -438,7 +457,19 @@ function FileScreen({ wo }: { wo: WorkOrder }) {
         )}
       </div>
 
-      {!file && <p className="fl-note">{t('Cet ordre n’a pas d’estimation reliée : les informations viennent de l’ordre lui-même.', 'This order has no linked estimate: the information comes from the order itself.')}</p>}
+      {!file && (
+        <p className="fl-note">
+          {t('Cet ordre n’a pas d’estimation reliée : les informations viennent de l’ordre lui-même.', 'This order has no linked estimate: the information comes from the order itself.')}
+          {canManage && wo.docket && (
+            <>
+              {' '}
+              <button type="button" className="btn btn-primary btn-sm" disabled={rebuilding} onClick={() => void rebuildFromDocket()}>
+                <RefreshCw size={14} aria-hidden="true" /> {t('Recréer l’estimation depuis le dossier', 'Rebuild the estimate from the file')}
+              </button>
+            </>
+          )}
+        </p>
+      )}
 
       {tab === 'base' ? (
         <div className="fl-base">

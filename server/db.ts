@@ -68,6 +68,16 @@ export async function migrate() {
       where collection = 'pm.tasks' and data->'email'->>'key' is not null and data->>'status' <> 'done';
     create index if not exists docs_notice_user on docs ((data->>'userId')) where collection = 'tasks.notices';
     create index if not exists docs_dynamics_no on docs ((data->>'dynamicsNo')) where data->>'dynamicsNo' is not null;
+    -- What a bulk replace or a delete removed, kept 90 days so it can be put back (see README, "Restore deleted documents").
+    create table if not exists docs_trash (
+      collection text not null,
+      id text not null,
+      data jsonb not null,
+      reason text not null,
+      deleted_at timestamptz not null default now()
+    );
+    create index if not exists docs_trash_at on docs_trash (deleted_at);
+    create index if not exists docs_trash_collection on docs_trash (collection, deleted_at);
   `);
   try {
     // One BC number, one active account.
@@ -78,6 +88,7 @@ export async function migrate() {
     if ((e as { code?: string }).code !== '23505') throw e;
     console.warn('[db] some clients share a Business Central number; merge them, then restart to enforce one account per number');
   }
+  await pool.query("delete from docs_trash where deleted_at < now() - interval '90 days'");
 }
 
 export const BC_NUMBER_INDEX = 'docs_account_bc_number';
@@ -124,7 +135,13 @@ export async function updateDoc<T extends Doc>(collection: string, id: string, p
   return r.rows[0]?.data as T | undefined;
 }
 
+/** Collections that are copies of another system (Business Central, HubSpot) and are fetched again: not worth keeping a trash of. */
+const NO_TRASH = (collection: string) => collection.startsWith('bc.') || collection === 'hubspotLeads' || collection === 'sessions';
+
 export async function removeDoc(collection: string, id: string): Promise<void> {
+  if (!NO_TRASH(collection)) {
+    await pool.query("insert into docs_trash (collection, id, data, reason) select collection, id, data, 'delete' from docs where collection = $1 and id = $2", [collection, id]);
+  }
   await pool.query('delete from docs where collection = $1 and id = $2', [collection, id]);
 }
 
@@ -132,6 +149,9 @@ export async function replaceAll<T extends Doc>(collection: string, rows: T[]): 
   const client = await pool.connect();
   try {
     await client.query('begin');
+    if (!NO_TRASH(collection)) {
+      await client.query("insert into docs_trash (collection, id, data, reason) select collection, id, data, 'replaceAll' from docs where collection = $1", [collection]);
+    }
     await client.query('delete from docs where collection = $1', [collection]);
     for (const row of rows) {
       await client.query('insert into docs (collection, id, data) values ($1, $2, $3)', [collection, row.id, row]);

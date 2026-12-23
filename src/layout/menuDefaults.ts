@@ -19,7 +19,7 @@ export const DEFAULT_SECTIONS: { id: string; label: L | null; moduleIds: string[
   { id: 'accounting', label: { fr: 'Comptabilité', en: 'Accounting' }, moduleIds: ['compta'] },
   { id: 'database', label: { fr: 'Base de données', en: 'Database' }, moduleIds: ['database'] },
   { id: 'dev', label: { fr: 'Développement', en: 'Development' }, moduleIds: ['punchcard', 'registre', 'nonconformity', 'bctest'] },
-  { id: 'archive', label: { fr: 'Archive', en: 'Archive' }, moduleIds: ['tools', 'accounting'] },
+  { id: 'archive', label: { fr: 'Archive', en: 'Archive' }, moduleIds: ['tools', 'accounting', 'devarchive'] },
 ];
 
 /** Standard menu names, where they differ from the module's own name. */

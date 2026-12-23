@@ -149,7 +149,8 @@ export interface ItemPrice extends QuantityPrice {
 export function itemPriceBreaks(item: EstimateItem, material: Material | undefined, settings: EstimatingSettings, quantities = item.quantities): ItemPrice[] {
   const comps = stampedComponents(item.components);
   const allOps = [...(item.operations ?? []), ...comps.flatMap((c) => c.operations)];
-  const replaced = new Set(allOps.map((o) => o.replaces).filter((k): k is string => !!k));
+  // `replaces` may name several steps of the base model, separated by commas (the labour line is cut + glue + pack).
+  const replaced = new Set(allOps.flatMap((o) => (o.replaces ? o.replaces.split(',') : [])));
   const rs = resolveSettings(settings) as Required<EstimatingSettings>;
   return priceBreaks(item.spec, quantities, item.marginPct, material, settings).map((p) => {
     const extras = itemExtras(item, p.quantity);
