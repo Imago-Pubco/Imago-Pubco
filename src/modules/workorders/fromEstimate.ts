@@ -5,10 +5,12 @@ import { stampedComponents } from '../estimating/ups';
  */
 import { FINISHES, PACKAGING_TYPES, PRINT_PROCESSES, STYLES } from '@/modules/estimating/catalog';
 import { componentPrint } from '@/modules/estimating/componentPrint';
-import { chosenQty, compQty, itemChosenPrice, opCost, opSell, opHours, opTotalQty, opUnits, packCount, packLabourCost, packMaterialCost, type ItemPrice } from '@/modules/estimating/extras';
+import { chosenQty, compQty, itemChosenPrice, opCost, opSell, opHours, opMaterial, opTotalQty, opUnits, packCount, packLabourCost, packMaterialCost, type ItemPrice } from '@/modules/estimating/extras';
 import { itemsOf } from '@/modules/estimating/items';
 import type { EstClient, Estimate, EstimateItem, EstimatingSettings, ItemComponent, ItemOperation, Material } from '@/modules/estimating/types';
-import { METHODS, emptyMaterial, emptyProd, longDay, num, plain, type Docket, type DocketCheck, type DocketMaterialRow, type DocketProdRow } from './docket';
+import type { Nonconformity } from '@/modules/nonconformity/model';
+import { projectCost, type OpPlan, type ProjectCost } from './actualCost';
+import { METHODS, emptyMaterial, emptyProd, longDay, newDocket, num, plain, type Docket, type DocketCheck, type DocketMaterialRow, type DocketProdRow } from './docket';
 import type { WorkOrder } from './types';
 
 const fin = (n: number) => (Number.isFinite(n) ? n : 0);
@@ -100,6 +102,8 @@ export interface FileItem {
   ops: FileOp[];
   materialRows: DocketMaterialRow[];
   prodRows: DocketProdRow[];
+  /** What each operation costs as it runs, for the actual cost and the lost pieces. */
+  plans: OpPlan[];
   /** Purchases to make for the item (what the requisition list shows). */
   buys: FileBuy[];
   price?: ItemPrice;
@@ -267,6 +271,25 @@ export function fileItem(item: EstimateItem, ctx: FileContext): FileItem {
   const materialRows: DocketMaterialRow[] = mat
     ? [{ ...emptyMaterial(), key: `${item.id}:mat`, material: mat.name, code: mat.code, supplier: mat.supplier ?? '', qty: sheets ? plain(sheets) : '', total: sheets ? plain(sheets) : '', budget: plain(r2(matLine)) }]
     : [];
+  const perPiece = (n: number) => (qty > 0 ? fin(n) / qty : 0);
+  /** Board in one finished item. The item is priced on its own material; a component's board is used for what is lost on that component. */
+  const boards = new Map(comps.map((c) => [c.id, perPiece(componentPrint(c, qty, ctx.materials.find((m) => m.id === c.materialId), ctx.settings).cost)]));
+  const wholeBoard = perPiece(matLine) || [...boards.values()].reduce((s, n) => s + fin(n), 0);
+  const planOf = (o: ItemOperation, q: number, part: string): OpPlan => {
+    const units = opUnits(o, q);
+    const made = units + (o.waste ?? 0);
+    const hours = opHours(o, q) ?? o.amount;
+    const typed = o.costOverride !== undefined && o.costOverride >= 0;
+    const run = typed ? o.costOverride! : o.unit === 'hour' ? Math.max(0, hours - (o.makeReadyMin ?? 0) / 60) * o.rate : o.unit === 'flat' ? 0 : (opTotalQty(o, q) / (o.unit === 'thousand' ? 1000 : 1)) * o.amount * o.rate;
+    const per = (n: number) => (made > 0 ? fin(n) / made : 0);
+    return { key: o.id, itemId: item.id, label: opLabel(o), part, qty, units, waste: o.waste ?? 0, run: per(run), material: typed || o.matUnit === 'forfait' ? 0 : per(opMaterial(o, q).cost), perHour: o.unit === 'hour' && o.rate > 0 ? o.rate : undefined, board: (part && boards.get(part)) || wholeBoard };
+  };
+  const plans: OpPlan[] = [
+    ...comps.flatMap((c) => c.operations.map((o) => planOf(o, compQty(c, qty), c.id))),
+    ...(item.operations ?? []).map((o) => planOf(o, qty, '')),
+    // Steps of the base model: a cost for the whole quantity, the die aside.
+    ...baseLines.map((l): OpPlan => ({ key: `${item.id}:base:${l.key}`, itemId: item.id, label: BASE_LABEL[l.key] ?? l.key, part: '', qty, units: qty, waste: 0, run: l.key === 'tooling' ? 0 : perPiece(l.amount), material: 0, board: wholeBoard })),
+  ];
   const prodRows: DocketProdRow[] = ops
     .filter((o) => o.cost !== undefined || o.hours !== undefined)
     .map((o) => {
@@ -331,6 +354,7 @@ export function fileItem(item: EstimateItem, ctx: FileContext): FileItem {
     ops,
     materialRows,
     prodRows,
+    plans,
     buys,
     price,
     processes: [...new Set(processes)],
@@ -458,4 +482,13 @@ export function syncDocket(prev: Docket, wo: WorkOrder, f: EstimateFile): Docket
   void named;
   next.link = { estimateId: f.estimate.id, no: f.estimate.no, locked, sig: JSON.stringify([next.title, next.client, next.qty, next.spec, next.processes, next.materials.map((r) => [r.key, r.budget, r.total]), next.production.map((r) => [r.key, r.budget, r.hoursAllocated, r.crew, r.hoursReal, r.wasteReal]), next.packaging, next.address, next.transportCost, next.delivery, next.clientBudget, next.carrier, next.totalHours]) };
   return next;
+}
+
+/** What the operations of a file cost, in the order people gave them. */
+export const filePlans = (f: EstimateFile | null, wo: WorkOrder): OpPlan[] => f?.items.flatMap((i) => orderOps(i.plans, wo.fileState?.opOrder)) ?? [];
+
+/** The cost of a file as its docket has it, opened there or not. */
+export function fileCost(wo: WorkOrder, f: EstimateFile, reports: Nonconformity[]): ProjectCost {
+  const d = syncDocket(wo.docket ?? newDocket(wo), wo, f);
+  return projectCost(d.production, d.materials, filePlans(f, wo), reports);
 }

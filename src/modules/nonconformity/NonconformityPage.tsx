@@ -1,210 +1,128 @@
-import { useState, type ReactNode } from 'react';
-import { Plus, ShieldAlert, ShieldCheck } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { CalendarClock, Camera, CircleDollarSign, ClipboardList, Download, Factory, Plus, Search, ShieldAlert, ShieldCheck, X } from 'lucide-react';
 import { useAuth } from '@/auth/AuthContext';
 import { Kpi, KpiGrid } from '@/components/Kpi';
 import { Page } from '@/components/Page';
-import { Empty, Modal, PageHeader, useToast } from '@/components/ui';
+import { Empty, PageHeader, useToast } from '@/components/ui';
 import { useCollection } from '@/data/db';
+import { useUserName } from '@/data/hooks';
 import { useI18n } from '@/i18n';
-import { STEPS, canClose, cleanJobNo, ncCheck, nextNcNo, sameOpen, type Nonconformity, type Tick } from './model';
+import { audits } from '@/modules/compliance/stores';
+import { downloadXlsx } from '@/modules/registre/xlsx';
+import { todayIso } from '@/modules/workorders/types';
+import { NO_FILTER, filterRows, findingRows, ncXlsx, reportRow, type NcFilter, type NcView } from './list';
+import { STEPS, isLate, ncCheck } from './model';
+import { NewModal, ReportModal } from './ReportForm';
 import { nonconformities } from './stores';
 
-function Stamp({ tick }: { tick?: Tick }) {
-  const { fmtDate } = useI18n();
-  return tick ? <div className="small faint">{tick.by} · {fmtDate(tick.at, true)}</div> : null;
-}
-
-function Num({ label, value, onChange, step = 1 }: { label: ReactNode; value: number | ''; onChange: (n: number | '') => void; step?: number }) {
-  return (
-    <label className="field" style={{ margin: 0 }}>
-      <span>{label}</span>
-      <input className="input" type="number" min={0} step={step} value={value} onChange={(e) => onChange(e.target.value === '' ? '' : Math.max(0, Number(e.target.value)))} />
-    </label>
-  );
-}
-
-function NewModal({ all, onClose }: { all: Nonconformity[]; onClose: () => void }) {
-  const { t } = useI18n();
-  const { user } = useAuth();
-  const toast = useToast();
-  const [jobNo, setJobNo] = useState('');
-  const [step, setStep] = useState('');
-  const [qtyIn, setQtyIn] = useState<number | ''>('');
-  const [extraPct, setExtraPct] = useState<number | ''>('');
-  const [scrap, setScrap] = useState<number | ''>('');
-  const [rejects, setRejects] = useState<number | ''>('');
-  const [description, setDescription] = useState('');
-  const [busy, setBusy] = useState(false);
-  const qty = { qtyIn: Number(qtyIn) || 0, extraPct: Number(extraPct) || 0, scrap: Number(scrap) || 0, rejects: Number(rejects) || 0 };
-  const chk = ncCheck(qty);
-  const twins = jobNo && step ? sameOpen(all, jobNo, step) : [];
-  const ready = !!jobNo.trim() && !!step && !!description.trim();
-
-  const save = async () => {
-    setBusy(true);
-    try {
-      const no = nextNcNo(await nonconformities.list());
-      await nonconformities.insert({
-        no, jobNo: cleanJobNo(jobNo), step, ...qty, description: description.trim(), cause: '', action: '', cost: 0,
-        status: 'open', opened: { by: user?.displayName ?? '', at: new Date().toISOString() },
-      });
-      toast(t(`${no} ouverte`, `${no} opened`));
-      onClose();
-    } catch (e) {
-      toast((e as Error).message, 'err');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <Modal
-      open
-      onClose={onClose}
-      large
-      title={t('Nouvelle non-conformité', 'New nonconformity')}
-      footer={
-        <>
-          <button className="btn" onClick={onClose}>{t('Annuler', 'Cancel')}</button>
-          <button className="btn btn-primary" onClick={save} disabled={!ready || busy}>{t('Ouvrir la non-conformité', 'Open the nonconformity')}</button>
-        </>
-      }
-    >
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
-        <label className="field" style={{ margin: 0 }}>
-          <span>{t('Commande (numéro C)', 'Order (C number)')} *</span>
-          <input className="input" value={jobNo} placeholder="C24445" onChange={(e) => setJobNo(e.target.value)} onBlur={() => setJobNo(cleanJobNo(jobNo))} />
-        </label>
-        <label className="field" style={{ margin: 0 }}>
-          <span>{t('Étape', 'Step')} *</span>
-          <select className="input" value={step} onChange={(e) => setStep(e.target.value)}>
-            <option value="">{t('— choisir —', '— choose —')}</option>
-            {STEPS.map((s) => <option key={s}>{s}</option>)}
-          </select>
-        </label>
-      </div>
-      {twins.length > 0 && (
-        <p className="small" style={{ color: 'var(--warn, #b45309)' }}>
-          {t(`Déjà ouverte pour cette commande et cette étape : ${twins.map((n) => n.no).join(', ')}. Complétez-la plutôt, sauf si c’est un autre problème.`, `Already open for this order and step: ${twins.map((n) => n.no).join(', ')}. Complete it instead, unless this is another problem.`)}
-        </p>
-      )}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: 12, marginTop: 12 }}>
-        <Num label={t('Quantité reçue', 'Quantity received')} value={qtyIn} onChange={setQtyIn} />
-        <Num label={t('Extra prévu (%)', 'Planned extra (%)')} value={extraPct} onChange={setExtraPct} step={0.5} />
-        <Num label={t('Gâche', 'Scrap')} value={scrap} onChange={setScrap} />
-        <Num label={t('Rejets', 'Rejects')} value={rejects} onChange={setRejects} />
-      </div>
-      {qty.qtyIn > 0 && (
-        <p className="small" style={{ color: chk.required ? 'var(--err)' : 'var(--text-2)' }}>
-          {t(`${chk.overPlan} au-delà de l’extra prévu (${chk.allowance}). Limite de 5 % : ${chk.limit}.`, `${chk.overPlan} beyond the planned extra (${chk.allowance}). 5% limit: ${chk.limit}.`)}{' '}
-          {chk.required ? t('Rapport requis.', 'Report required.') : t('Sous la limite : rapport facultatif.', 'Under the limit: report optional.')}
-        </p>
-      )}
-      <label className="field" style={{ marginTop: 12 }}>
-        <span>{t('Ce qui s’est passé', 'What happened')} *</span>
-        <textarea className="input" rows={3} value={description} onChange={(e) => setDescription(e.target.value)} />
-      </label>
-    </Modal>
-  );
-}
-
-function EditModal({ nc, canEdit, onClose }: { nc: Nonconformity; canEdit: boolean; onClose: () => void }) {
-  const { t } = useI18n();
-  const { user } = useAuth();
-  const toast = useToast();
-  const [d, setD] = useState({ cause: nc.cause, action: nc.action, cost: nc.cost });
-  const [busy, setBusy] = useState(false);
-  const locked = !canEdit || nc.status === 'closed';
-  const save = async (close: boolean) => {
-    setBusy(true);
-    try {
-      await nonconformities.update(nc.id, { ...d, ...(close ? { status: 'closed' as const, closed: { by: user?.displayName ?? '', at: new Date().toISOString() } } : {}) });
-      onClose();
-    } catch (e) {
-      toast((e as Error).message, 'err');
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <Modal
-      open
-      onClose={onClose}
-      large
-      title={`${nc.no} — ${nc.jobNo} · ${nc.step}`}
-      footer={
-        locked ? (
-          <button className="btn" onClick={onClose}>{t('Fermer la fenêtre', 'Close window')}</button>
-        ) : (
-          <>
-            <button className="btn" onClick={onClose}>{t('Annuler', 'Cancel')}</button>
-            <button className="btn" onClick={() => save(false)} disabled={busy}>{t('Enregistrer', 'Save')}</button>
-            <button className="btn btn-primary" onClick={() => save(true)} disabled={busy || !canClose(d)} title={canClose(d) ? undefined : t('Cause et action corrective requises', 'Cause and corrective action required')}>{t('Fermer la non-conformité', 'Close the nonconformity')}</button>
-          </>
-        )
-      }
-    >
-      <p className="muted" style={{ marginTop: 0 }}>
-        {t('Reçu', 'Received')} {nc.qtyIn.toLocaleString('fr-CA')} · {t('gâche', 'scrap')} {nc.scrap} · {t('rejets', 'rejects')} {nc.rejects} · {t(`${ncCheck(nc).overPlan} au-delà de l’extra prévu`, `${ncCheck(nc).overPlan} beyond the planned extra`)}
-      </p>
-      <p style={{ whiteSpace: 'pre-wrap' }}>{nc.description}</p>
-      <label className="field"><span>{t('Cause', 'Cause')}</span><textarea className="input" rows={2} value={d.cause} onChange={(e) => setD({ ...d, cause: e.target.value })} disabled={locked} /></label>
-      <label className="field"><span>{t('Action corrective', 'Corrective action')}</span><textarea className="input" rows={2} value={d.action} onChange={(e) => setD({ ...d, action: e.target.value })} disabled={locked} /></label>
-      <label className="field" style={{ maxWidth: 200 }}><span>{t('Coût de la non-qualité ($)', 'Cost of quality ($)')}</span><input className="input" type="number" min={0} step="0.01" value={d.cost || ''} onChange={(e) => setD({ ...d, cost: Math.max(0, Number(e.target.value) || 0) })} disabled={locked} /></label>
-    </Modal>
-  );
-}
+const VIEWS: NcView[] = ['', 'draft', 'open', 'late', 'closed'];
 
 export function NonconformityPage() {
-  const { t, fmtMoney } = useI18n();
+  const { t, fmtMoney, fmtDate, fmtNum } = useI18n();
   const { can } = useAuth();
-  const { rows } = useCollection(nonconformities);
+  const nav = useNavigate();
+  const toast = useToast();
+  const nameOf = useUserName();
+  const today = todayIso();
+  const { rows: reports } = useCollection(nonconformities);
+  const { rows: allAudits } = useCollection(audits);
   const [adding, setAdding] = useState(false);
-  const [open, setOpen] = useState<Nonconformity | null>(null);
-  const canEdit = can('nc.edit');
-  const byStep = rows.reduce<Record<string, number>>((m, n) => ({ ...m, [n.step]: (m[n.step] ?? 0) + 1 }), {});
+  const [filter, setFilter] = useState<Omit<NcFilter, 'view'>>(NO_FILTER);
+  // The view and the open report live in the address: tiles, notifications and other pages link to them.
+  const [params, setParams] = useSearchParams();
+  const view = VIEWS.find((v) => v === params.get('vue')) ?? '';
+  const setParam = (k: string, v: string) => setParams((p) => { if (v) p.set(k, v); else p.delete(k); return p; }, { replace: true });
+  const open = reports.find((n) => n.id === params.get('nc'));
+
+  const rows = [...reports.map(reportRow), ...findingRows(allAudits, nameOf)];
+  const shown = filterRows(rows, { ...filter, view }, today);
+  const count = (v: NcView) => filterRows(rows, { ...NO_FILTER, view: v }, today).length;
+  const owners = useMemo(() => [...new Set(rows.map((r) => r.owner).filter(Boolean))].sort((a, b) => a.localeCompare(b)), [rows]);
+  const steps = [...new Set([...STEPS, ...reports.map((n) => n.step)])];
+  const byStep = reports.reduce<Record<string, number>>((m, n) => ({ ...m, [n.step]: (m[n.step] ?? 0) + 1 }), {});
   const top = Object.entries(byStep).sort((a, b) => b[1] - a[1])[0];
+  const filtered = Object.values(filter).some(Boolean);
+  const set = (p: Partial<NcFilter>) => setFilter((f) => ({ ...f, ...p }));
+  const VIEW_LABEL: Record<NcView, string> = { '': t('Toutes', 'All'), draft: t('À compléter', 'To complete'), open: t('Ouvertes', 'Open'), late: t('En retard', 'Overdue'), closed: t('Fermées', 'Closed') };
+
+  const exportExcel = () => {
+    downloadXlsx(`non-conformites_${today}.xlsx`, ncXlsx(shown));
+    toast(t(`${shown.length} ligne(s) exportée(s) vers Excel`, `${shown.length} line(s) exported to Excel`));
+  };
+
   return (
     <Page wide>
       <PageHeader
         eyebrow={t('Développement — Qualité', 'Development — Quality')}
         title={t('Non-conformités', 'Nonconformities')}
-        subtitle={t('Requise quand la gâche et les rejets dépassent l’extra prévu de plus de 5 %. Chacune est liée à sa commande et à son étape.', 'Required when scrap and rejects exceed the planned extra by more than 5%. Each is tied to its order and step.')}
-        actions={canEdit && <button className="btn btn-primary" onClick={() => setAdding(true)}><Plus size={16} /> {t('Nouvelle', 'New')}</button>}
+        subtitle={t('Requise quand la gâche et les rejets dépassent l’extra prévu de plus de 5 %. La production les ouvre depuis ses dossiers ; celles des audits de conformité sont dans la même liste.', 'Required when scrap and rejects exceed the planned extra by more than 5%. Production raises them from its files; those of the compliance audits are in the same list.')}
+        actions={
+          <>
+            <button className="btn" onClick={exportExcel} disabled={!shown.length}><Download size={16} /> Excel</button>
+            {can('nc.edit') && <button className="btn btn-primary" onClick={() => setAdding(true)}><Plus size={16} /> {t('Nouvelle', 'New')}</button>}
+          </>
+        }
       />
       <KpiGrid>
-        <Kpi label={t('Ouvertes', 'Open')} value={rows.filter((n) => n.status === 'open').length} icon={<ShieldAlert size={17} />} tone="warn" />
-        <Kpi label={t('Coût de la non-qualité', 'Cost of quality')} value={fmtMoney(rows.reduce((s, n) => s + n.cost, 0))} icon={<ShieldAlert size={17} />} />
-        <Kpi label={t('Étape la plus touchée', 'Most affected step')} value={top ? `${top[0]} (${top[1]})` : '—'} icon={<ShieldAlert size={17} />} />
+        <Kpi to="?vue=draft" label={VIEW_LABEL.draft} value={count('draft')} icon={<ClipboardList size={17} />} tone={count('draft') ? 'err' : undefined} />
+        <Kpi to="?vue=open" label={VIEW_LABEL.open} value={count('open')} icon={<ShieldAlert size={17} />} tone="warn" />
+        <Kpi to="?vue=late" label={VIEW_LABEL.late} value={count('late')} icon={<CalendarClock size={17} />} tone={count('late') ? 'err' : undefined} />
+        <Kpi label={t('Coût de la non-qualité', 'Cost of quality')} value={fmtMoney(reports.reduce((s, n) => s + n.cost, 0))} icon={<CircleDollarSign size={17} />} />
+        <Kpi label={t('Étape la plus touchée', 'Most affected step')} value={top ? `${top[0]} (${top[1]})` : '—'} icon={<Factory size={17} />} />
       </KpiGrid>
+
       <div className="card" style={{ marginTop: 14 }}>
-        {!rows.length ? (
-          <Empty icon={<ShieldCheck size={32} />} title={t('Aucune non-conformité', 'No nonconformity')} />
+        <div className="nc-filters">
+          <div className="nc-views" role="group" aria-label={t('Statut', 'Status')}>
+            {VIEWS.map((v) => <button key={v} type="button" className={`btn btn-sm ${view === v ? 'btn-primary' : ''}`} aria-pressed={view === v} onClick={() => setParam('vue', v)}>{VIEW_LABEL[v]} ({count(v)})</button>)}
+          </div>
+          <label className="nc-search"><Search size={15} aria-hidden="true" /><input className="input" value={filter.text} onChange={(e) => set({ text: e.target.value })} placeholder={t('No, commande, client, description, cause…', 'No., order, customer, description, cause…')} aria-label={t('Rechercher', 'Search')} /></label>
+          <select className="select" value={filter.step} onChange={(e) => set({ step: e.target.value })} aria-label={t('Étape', 'Step')}><option value="">{t('Toutes les étapes', 'All steps')}</option>{steps.map((s) => <option key={s}>{s}</option>)}</select>
+          <select className="select" value={filter.owner} onChange={(e) => set({ owner: e.target.value })} aria-label={t('Responsable', 'Responsible')}><option value="">{t('Tous les responsables', 'Everyone')}</option>{owners.map((o) => <option key={o}>{o}</option>)}</select>
+          {allAudits.length > 0 && <select className="select" value={filter.source} onChange={(e) => set({ source: e.target.value as NcFilter['source'] })} aria-label="Source"><option value="">{t('Production et audits', 'Production and audits')}</option><option value="production">Production</option><option value="audit">{t('Audits de conformité', 'Compliance audits')}</option></select>}
+          <label className="nc-date">{t('Du', 'From')} <input className="input" type="date" value={filter.from} onChange={(e) => set({ from: e.target.value })} /></label>
+          <label className="nc-date">{t('au', 'to')} <input className="input" type="date" value={filter.to} onChange={(e) => set({ to: e.target.value })} /></label>
+          {filtered && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setFilter(NO_FILTER)}><X size={14} /> {t('Effacer', 'Clear')}</button>}
+        </div>
+        {!shown.length ? (
+          <Empty icon={<ShieldCheck size={32} />} title={rows.length ? t('Aucune non-conformité ne correspond', 'No matching nonconformity') : t('Aucune non-conformité', 'No nonconformity')} />
         ) : (
           <div className="table-wrap">
             <table className="table">
               <thead>
-                <tr><th>No</th><th>{t('Commande', 'Order')}</th><th>{t('Étape', 'Step')}</th><th className="num">{t('Gâche / rejets', 'Scrap / rejects')}</th><th>{t('Ce qui s’est passé', 'What happened')}</th><th className="num">{t('Coût', 'Cost')}</th><th>{t('Statut', 'Status')}</th></tr>
+                <tr><th>No</th><th>{t('Créée le', 'Created')}</th><th>{t('Commande', 'Order')}</th><th>{t('Étape', 'Step')}</th><th className="num">{t('Gâche / rejets', 'Scrap / rejects')}</th><th>{t('Ce qui s’est passé', 'What happened')}</th><th>{t('Responsable', 'Responsible')}</th><th>{t('Échéance', 'Due')}</th><th className="num">{t('Coût', 'Cost')}</th><th>{t('Statut', 'Status')}</th><th>{t('Fermée le', 'Closed')}</th></tr>
               </thead>
               <tbody>
-                {[...rows].sort((a, b) => b.no.localeCompare(a.no)).map((n) => (
-                  <tr key={n.id} className="clickable" onClick={() => setOpen(n)}>
-                    <td className="mono">{n.no}<Stamp tick={n.opened} /></td>
-                    <td className="mono">{n.jobNo}</td>
-                    <td>{n.step}</td>
-                    <td className="num">{n.scrap} / {n.rejects}<div className="small faint">{t(`${ncCheck(n).overPlan} au-delà du prévu`, `${ncCheck(n).overPlan} over plan`)}</div></td>
-                    <td className="small">{n.description}</td>
-                    <td className="num">{n.cost ? fmtMoney(n.cost) : '—'}</td>
-                    <td>{n.status === 'open' ? <span className="badge badge-err">{t('Ouverte', 'Open')}</span> : <><span className="badge badge-ok">{t('Fermée', 'Closed')}</span><Stamp tick={n.closed} /></>}</td>
-                  </tr>
-                ))}
+                {shown.map((r) => {
+                  const n = r.nc;
+                  const late = isLate(r, today);
+                  return (
+                    <tr key={r.id} className="clickable" onClick={() => (n ? setParam('nc', n.id) : nav('/rh/conformite/audits'))}>
+                      <td className="mono" style={{ whiteSpace: 'nowrap' }}>{n ? r.no || '—' : 'Audit'}</td>
+                      <td><span style={{ whiteSpace: 'nowrap' }}>{fmtDate(r.day)}</span>{n && <div className="small faint">{n.opened.by}</div>}</td>
+                      <td><span className="mono">{r.jobNo || '—'}</span>{r.customer && <div className="small faint">{r.customer}</div>}</td>
+                      <td>{r.step || '—'}{n?.opLabel && n.opLabel !== r.step && <div className="small faint">{n.opLabel}</div>}</td>
+                      <td className="num">{n ? <>{fmtNum(n.scrap)} / {fmtNum(n.rejects)}<div className="small faint">{t(`${fmtNum(ncCheck(n).overPlan)} au-delà du prévu`, `${fmtNum(ncCheck(n).overPlan)} over plan`)}</div></> : '—'}</td>
+                      <td className="small">
+                        {r.description || <span className="faint">{t('À décrire', 'To describe')}</span>}
+                        {!!n?.photos?.length && <div className="faint" style={{ display: 'flex', alignItems: 'center', gap: 4 }}><Camera size={13} aria-hidden="true" /> {n.photos.length} photo{n.photos.length > 1 ? 's' : ''}</div>}
+                      </td>
+                      <td>{r.owner || '—'}</td>
+                      <td style={{ whiteSpace: 'nowrap', color: late ? 'var(--err)' : undefined }}>{r.dueDate ? fmtDate(r.dueDate) : '—'}{late && <div className="small">{t('En retard', 'Overdue')}</div>}</td>
+                      <td className="num">{r.cost ? fmtMoney(r.cost) : '—'}</td>
+                      <td>{r.status === 'draft' ? <span className="badge badge-err">{t('À compléter', 'To complete')}</span> : r.status === 'open' ? <span className="badge badge-warn">{t('Ouverte', 'Open')}</span> : <span className="badge badge-ok">{t('Fermée', 'Closed')}</span>}</td>
+                      <td>{n?.closed ? <><span style={{ whiteSpace: 'nowrap' }}>{fmtDate(n.closed.at)}</span><div className="small faint">{n.closed.by}</div></> : '—'}</td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
         )}
       </div>
-      {adding && <NewModal all={rows} onClose={() => setAdding(false)} />}
-      {open && <EditModal nc={open} canEdit={canEdit} onClose={() => setOpen(null)} />}
+      {adding && <NewModal all={reports} onClose={() => setAdding(false)} />}
+      {open && <ReportModal key={open.id} nc={open} all={reports} onClose={() => setParam('nc', '')} />}
     </Page>
   );
 }

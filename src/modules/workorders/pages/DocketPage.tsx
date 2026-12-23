@@ -7,8 +7,11 @@ import { useI18n } from '@/i18n';
 import { Page } from '@/components/Page';
 import { Empty } from '@/components/ui';
 import { workOrders, changeWorkOrder } from '../stores';
-import { syncDocket, type EstimateFile } from '../fromEstimate';
+import { projectCost } from '../actualCost';
+import { CostSummary } from '../CostSummary';
+import { filePlans, orderOps, syncDocket, type EstimateFile } from '../fromEstimate';
 import { useEstimateFile } from '../useEstimateFile';
+import { JobReports, useJobNc } from '@/modules/nonconformity/JobReports';
 import { applyOpWork } from '../OperationsTable';
 import type { OpWork, WorkOrder } from '../types';
 import {
@@ -130,8 +133,9 @@ function Docket2({ wo, canEdit, me, file }: { wo: WorkOrder; canEdit: boolean; m
   const dirty = useRef(false);
   /** What was typed in Équipe, H. réelles and Perte réal. of an operation's row: it is also saved on the operation itself, so every screen shows it. */
   const opEdits = useRef(new Map<string, Partial<Pick<DocketProdRow, 'crew' | 'hoursReal' | 'wasteReal'>>>());
-  const latest = useRef({ d: stored, wo, me });
-  latest.current = { d: stored, wo, me };
+  const nc = useJobNc(wo.id);
+  const latest = useRef({ d: stored, wo, me, file });
+  latest.current = { d: stored, wo, me, file };
   // What comes from the estimate is read from it each time: the docket shows (and, when it can be edited, stores) the current values.
   const d = !canEdit && file ? syncDocket(stored, wo, file) : stored;
   const lk = (field: string) => ro || !!d.link?.locked.includes(field);
@@ -166,6 +170,12 @@ function Docket2({ wo, canEdit, me, file }: { wo: WorkOrder; canEdit: boolean; m
     try {
       await changeWorkOrder(row, fileState ? { docket: draft, fileState } : { docket: draft }, by || 'system');
       setState(dirty.current ? 'pending' : 'saved');
+      // Past the 5% limit the report appears above the table; the form does not open while someone is typing.
+      const ops = latest.current.file?.items.flatMap((i) => i.ops.map((o) => ({ o, item: { qty: i.qty, plans: orderOps(i.plans, row.fileState?.opOrder) } }))) ?? [];
+      for (const [key, e] of edits) {
+        const op = e.wasteReal === undefined ? undefined : ops.find((x) => x.o.key === key);
+        if (op) void nc.check(op.o, op.item, e.wasteReal!.trim() ? num(e.wasteReal!) : undefined, false);
+      }
     } catch {
       for (const [k, e] of edits) opEdits.current.set(k, { ...e, ...opEdits.current.get(k) });
       dirty.current = true;
@@ -195,6 +205,7 @@ function Docket2({ wo, canEdit, me, file }: { wo: WorkOrder; canEdit: boolean; m
   }, [file, canEdit, stored.link?.sig, wo.project, wo.fileState]);
 
   const totals = docketTotals(d);
+  const cost = projectCost(d.production, d.materials, filePlans(file, wo), nc.reports);
   const rowSet = <K extends 'materials' | 'production' | 'warnings'>(key: K, i: number, patch: Partial<Docket[K][number]>) =>
     update((p) => ({ ...p, [key]: (p[key] as unknown[]).map((r, k) => (k === i ? { ...(r as object), ...patch } : r)) }) as Docket);
   const prodSet = (i: number, patch: Partial<DocketProdRow>) => {
@@ -323,6 +334,8 @@ function Docket2({ wo, canEdit, me, file }: { wo: WorkOrder; canEdit: boolean; m
           </div>
         </div>
 
+        <CostSummary cost={cost} french />
+
         <Section n="1" title="Information" color="var(--dk-red)" tint="#fbeaea">
           <div className="dk-two">
             <div>
@@ -382,6 +395,7 @@ function Docket2({ wo, canEdit, me, file }: { wo: WorkOrder; canEdit: boolean; m
                   <th className="n">Extra</th>
                   <th className="n">Total</th>
                   <th className="n">Budget ($)</th>
+                  <th className="n">Coût réel ($)</th>
                   <th>Bon d’achat</th>
                   <th>Réception</th>
                 </tr>
@@ -396,6 +410,7 @@ function Docket2({ wo, canEdit, me, file }: { wo: WorkOrder; canEdit: boolean; m
                     <td className="n"><Cell align="right" value={r.extra} onChange={(v) => rowSet('materials', i, { extra: v })} readOnly={ro} /></td>
                     <td className="n"><Cell align="right" value={r.total} onChange={(v) => rowSet('materials', i, { total: v })} readOnly={lkRow(r.key, r.total)} /></td>
                     <td className="n"><Cell align="right" value={r.budget} onChange={(v) => rowSet('materials', i, { budget: v })} readOnly={lkRow(r.key, r.budget)} /></td>
+                    <td className="n"><Cell align="right" value={r.costReal ?? ''} onChange={(v) => rowSet('materials', i, { costReal: v })} readOnly={ro} /></td>
                     <td><Cell value={r.po} onChange={(v) => rowSet('materials', i, { po: v })} readOnly={ro} /></td>
                     <td><Cell value={r.receipt} onChange={(v) => rowSet('materials', i, { receipt: v })} readOnly={ro} /></td>
                   </tr>
@@ -406,6 +421,7 @@ function Docket2({ wo, canEdit, me, file }: { wo: WorkOrder; canEdit: boolean; m
                   <td className="n">{sumText(d.materials, (r) => r.extra)}</td>
                   <td className="n">{sumText(d.materials, (r) => r.total)}</td>
                   <td className="n">{sumText(d.materials, (r) => r.budget)}</td>
+                  <td className="n">{sumText(d.materials, (r) => r.costReal ?? '')}</td>
                   <td colSpan={2} />
                 </tr>
               </tbody>
@@ -415,6 +431,8 @@ function Docket2({ wo, canEdit, me, file }: { wo: WorkOrder; canEdit: boolean; m
         </Section>
 
         <Section n="4" title="Budget de production — machine et main-d’œuvre" aside={money(totals.labour)} color="var(--dk-purple)" tint="#efe8fd" className="dk-break">
+          <JobReports reports={nc.reports} onOpen={nc.open} />
+          {nc.modal}
           <div className="dk-scroll">
             <table className="dk-table">
               <thead>
@@ -439,7 +457,7 @@ function Docket2({ wo, canEdit, me, file }: { wo: WorkOrder; canEdit: boolean; m
                     <td className="n"><Cell align="right" value={r.budget} onChange={(v) => rowSet('production', i, { budget: v })} readOnly={lkRow(r.key, r.budget)} /></td>
                     <td className="n"><Cell align="right" value={r.hoursReal} onChange={(v) => prodSet(i, { hoursReal: v })} readOnly={ro} /></td>
                     <td className="n"><Cell align="right" value={r.wasteReal ?? ''} onChange={(v) => prodSet(i, { wasteReal: v })} readOnly={ro} /></td>
-                    <td className="n"><Cell align="right" value={r.costReal} onChange={(v) => rowSet('production', i, { costReal: v })} readOnly={ro} /></td>
+                    <td className="n"><Cell align="right" className="dk-auto" value={r.costReal} placeholder={cost.rows[i] === undefined ? '' : plain(cost.rows[i]!)} onChange={(v) => rowSet('production', i, { costReal: v })} readOnly={ro} /></td>
                   </tr>
                 ))}
                 <tr className="tot">
@@ -448,13 +466,13 @@ function Docket2({ wo, canEdit, me, file }: { wo: WorkOrder; canEdit: boolean; m
                   <td className="n">{sumText(d.production, (r) => r.budget)}</td>
                   <td className="n" />
                   <td className="n" />
-                  <td className="n">{sumText(d.production, (r) => r.costReal)}</td>
+                  <td className="n">{cost.rows.some((n) => n !== undefined) ? plain(cost.rows.reduce<number>((s, n) => s + (n ?? 0), 0)) : ''}</td>
                 </tr>
               </tbody>
             </table>
           </div>
           <RowTools onAdd={() => addRow('production')} onRemove={() => delRow('production')} canRemove={d.production.length > 1} disabled={ro} />
-          <p className="dk-note">Les totaux en dollars se calculent seuls. Le total des heures se saisit à la main.</p>
+          <p className="dk-note">Les totaux en dollars se calculent seuls. Le total des heures se saisit à la main. « Coût réel » en italique est calculé (heures réelles × taux, plus les pièces perdues au-delà du prévu) ; écrivez un montant pour le remplacer.</p>
         </Section>
 
         <Section n="5" title="Transport et emballage" color="var(--dk-amber)" tint="#fdf3dc">

@@ -94,10 +94,10 @@ export function StepsPopover({ wo, anchor, fileNo, onClose }: { wo: WorkOrder; a
     const away = (e: MouseEvent) => {
       const n = e.target as Node;
       // The job card of an operation opens over the page (outside this window): a click in it is not a click away.
-      if (ref.current?.contains(n) || anchor.contains(n) || (n as Element).closest?.('.oc-backdrop')) return;
+      if (ref.current?.contains(n) || anchor.contains(n) || (n as Element).closest?.('.oc-backdrop, .modal-backdrop')) return;
       onClose();
     };
-    const key = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && !document.querySelector('.modal-backdrop') && onClose();
     document.addEventListener('mousedown', away);
     window.addEventListener('keydown', key);
     return () => {
@@ -148,6 +148,8 @@ export function StepsPopover({ wo, anchor, fileNo, onClose }: { wo: WorkOrder; a
         <>
           {fromEstimate && fileItem ? (
             <OperationsTable
+              workOrderId={wo.id}
+              item={fileItem}
               ops={fileItem.ops}
               state={{ ...state, opOrder: state.opOrder }}
               fileNo={fileNo}

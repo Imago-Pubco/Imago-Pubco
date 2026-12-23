@@ -13,6 +13,7 @@ import { useTasks } from './TaskProvider';
 const TEXT: Record<Notice['kind'], L> = {
   assigned: { fr: 'vous a confié', en: 'gave you' }, comment: { fr: 'a commenté', en: 'commented on' }, completed: { fr: 'a terminé', en: 'completed' },
   due: { fr: 'Due aujourd’hui', en: 'Due today' }, reminder: { fr: 'Rappel', en: 'Reminder' }, meeting: { fr: 'Bientôt', en: 'Soon' }, obsolete: { fr: 'Plus nécessaire', en: 'No longer needed' }, recommendation: { fr: 'Recommandation', en: 'Recommendation' },
+  quality: { fr: 'Non-conformité', en: 'Nonconformity' },
 };
 
 export function TaskTopBar() {

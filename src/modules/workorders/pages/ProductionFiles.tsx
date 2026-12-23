@@ -7,6 +7,7 @@ import { useI18n } from '@/i18n';
 import { Page } from '@/components/Page';
 import { Empty, Modal, PageHeader, useToast } from '@/components/ui';
 import { useManagers, useUsers, Avatar, DueDate, ProgressBar, WoStatusBadge } from '../ui';
+import { nonconformities } from '@/modules/nonconformity/stores';
 import { ClientPicker } from '@/modules/estimating/components/ClientPicker';
 import { createWorkOrder, workOrders } from '../stores';
 import { WO_STATUSES_ALL, WO_STATUS_LABEL, type WorkOrder, type WorkOrderStatus } from '../types';
@@ -96,7 +97,7 @@ export function loadFavs(userId: string): Set<string> {
  * the longer summary of each project.
  */
 export function ProductionFiles() {
-  const { t, fmtNum } = useI18n();
+  const { t, fmtNum, fmtMoney } = useI18n();
   const nav = useNavigate();
   const [params, setParams] = useSearchParams();
   const { user, can } = useAuth();
@@ -108,6 +109,7 @@ export function ProductionFiles() {
   const [panel, setPanel] = useState(false);
   const [favs, setFavs] = useState<Set<string>>(() => loadFavs(user?.id ?? ''));
   const { rows, loading } = useCollection(workOrders);
+  const { rows: reports } = useCollection(nonconformities);
   const { byId, active } = useUsers();
   const eligibleManagers = useManagers();
   const canCreate = can('workorders.manage');
@@ -293,6 +295,18 @@ export function ProductionFiles() {
   ];
   const sortFirst = setup.sorts[0];
 
+  const showNc = can('nc.access');
+  const ncCell = (wo: WorkOrder) => {
+    const mine = reports.filter((n) => n.workOrderId === wo.id);
+    if (!mine.length) return <span className="faint">—</span>;
+    const cost = mine.reduce((s, n) => s + n.cost, 0);
+    return (
+      <span className={mine.some((n) => n.status !== 'closed') ? 'pf-nc is-open' : 'pf-nc'}>
+        <b>{mine.length}</b>{cost > 0 && ` · ${fmtMoney(cost)}`}
+      </span>
+    );
+  };
+
   const rowFor = (wo: WorkOrder) => (
     <tr key={wo.id} onClick={() => open(wo)}>
       <td>
@@ -323,6 +337,7 @@ export function ProductionFiles() {
       <td>
         <WoStatusBadge status={wo.status} />
       </td>
+      {showNc && <td>{ncCell(wo)}</td>}
     </tr>
   );
 
@@ -344,7 +359,7 @@ export function ProductionFiles() {
           const k = labels.slice(0, i + 1).join('\u0001');
           body.push(
             <tr key={`g${i}-${k}`} className={`pf-group pf-group-${i}`}>
-              <td colSpan={6}>
+              <td colSpan={showNc ? 7 : 6}>
                 <span>{labels[i]}</span> <em>({counts.get(k)})</em>
               </td>
             </tr>,
@@ -461,6 +476,7 @@ export function ProductionFiles() {
                     </button>
                   </th>
                 ))}
+                {showNc && <th>{t('Non-conformités', 'Nonconformities')}</th>}
               </tr>
             </thead>
             <tbody>

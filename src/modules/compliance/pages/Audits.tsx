@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Plus, ClipboardCheck, CheckCircle2, Circle, Trash2, X } from 'lucide-react';
 import { useAuth } from '@/auth/AuthContext';
 import { uid, useCollection } from '@/data/db';
@@ -7,6 +8,7 @@ import { useUserName } from '@/data/hooks';
 import { useI18n, type L } from '@/i18n';
 import { Page } from '@/components/Page';
 import { Empty, Modal, PageHeader, useToast } from '@/components/ui';
+import { nonconformities } from '@/modules/nonconformity/stores';
 import { audits, frameworks, requirements } from '../stores';
 import { Badge, SEVERITY, isOverdue } from '../ui';
 import type { Audit, Finding, FindingSeverity } from '../types';
@@ -28,6 +30,10 @@ export function Audits() {
   const { rows: allUsers } = useCollection(users);
   const [edit, setEdit] = useState<Audit | null>(null);
   const manage = can('compliance.audits');
+  const nav = useNavigate();
+  /** Those of production (Développement → Non-conformité): shown here, handled there. */
+  const { rows: reports } = useCollection(nonconformities);
+  const production = reports.filter((n) => n.status !== 'closed');
 
   const fw = (id: string) => fws.find((f) => f.id === id);
   const sorted = [...rows].sort((a, b) => (a.status === b.status ? b.date.localeCompare(a.date) : a.status === 'planned' ? -1 : 1));
@@ -66,9 +72,9 @@ export function Audits() {
 
       <div className="card" style={{ marginBottom: 16 }}>
         <div className="card-head">
-          <h3>{t('Non-conformités ouvertes', 'Open non-conformities')} ({open.length})</h3>
+          <h3>{t('Non-conformités ouvertes', 'Open non-conformities')} ({open.length + production.length})</h3>
         </div>
-        {open.length ? (
+        {open.length + production.length ? (
           <div className="table-wrap">
             <table className="table">
               <thead>
@@ -99,6 +105,19 @@ export function Audits() {
                     <td className="muted">{fw(a.frameworkId)?.code}</td>
                     <td className="muted small">{userName(f.ownerId)}</td>
                     <td className={`small ${isOverdue(f.dueDate) ? 'due-over' : 'muted'}`}>{fmtDate(f.dueDate)}</td>
+                  </tr>
+                ))}
+                {production.map((n) => (
+                  <tr key={n.id} className="clickable" onClick={() => nav(`/non-conformites?nc=${encodeURIComponent(n.id)}`)}>
+                    <td></td>
+                    <td>
+                      {n.no ? `${n.no} — ${n.description}` : t('Rapport à compléter', 'Report to complete')}
+                      <div className="faint small">{[n.jobNo, n.customer, n.step].filter(Boolean).join(' · ')}</div>
+                    </td>
+                    <td><span className={`badge ${n.status === 'draft' ? 'badge-err' : 'badge-warn'}`}>Production</span></td>
+                    <td className="muted">—</td>
+                    <td className="muted small">{n.owner?.name ?? '—'}</td>
+                    <td className={`small ${isOverdue(n.dueDate) ? 'due-over' : 'muted'}`}>{fmtDate(n.dueDate)}</td>
                   </tr>
                 ))}
               </tbody>

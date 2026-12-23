@@ -10,6 +10,9 @@ import { estClients, estOperations, estimates, materials, nextEstimateNo } from 
 import { nextReqNo, purchaseOrders, requisitions, type Requisition } from '@/modules/purchasing/store';
 import { useManagers, useUsers, WoStatusBadge } from '../ui';
 import { changeWorkOrder, changeWorkOrderEstimate, workOrders } from '../stores';
+import { useJobReports } from '@/modules/nonconformity/stores';
+import { fileCost } from '../fromEstimate';
+import { CostSummary } from '../CostSummary';
 import { newDocket } from '../docket';
 import { itemOfOrder, partyOfClient, type EstimateFile, type FileBuy, type FileItem, type Party } from '../fromEstimate';
 import { useEstimateFile } from '../useEstimateFile';
@@ -731,6 +734,8 @@ function DetailsTab({ file, item, setItemId, state, flip, onOrder, client, onWor
   const PO_LABEL: Record<string, [string, string]> = { open: ['Ouverte', 'Open'], received: ['Reçue', 'Received'], cancelled: ['Annulée', 'Cancelled'] };
 
   const { t, fmtNum } = useI18n();
+  const { can } = useAuth();
+  const reports = useJobReports(wo.id);
   if (!file || !item) {
     return (
       <div className="card">
@@ -862,7 +867,7 @@ function DetailsTab({ file, item, setItemId, state, flip, onOrder, client, onWor
             </>
           }
         >
-          <OperationsTable ops={item.ops} state={state} fileNo={wo.no} client={client} project={item?.name ?? ''} canWork={canWork} flip={flip} onOrder={onOrder} onWork={onWork} />
+          <OperationsTable workOrderId={wo.id} item={item} ops={item.ops} state={state} fileNo={wo.no} client={client} project={item?.name ?? ''} canWork={canWork} flip={flip} onOrder={onOrder} onWork={onWork} />
           <div className="fl-totals">
             <span>
               {t('Total', 'Total')} : <b>{hms(totalH)}</b>
@@ -872,6 +877,11 @@ function DetailsTab({ file, item, setItemId, state, flip, onOrder, client, onWor
             </span>
           </div>
         </Card>
+      {can('estimating.pricing.view') && (
+        <Card title={t('Coût du projet', 'Project cost')} className="fl-wide">
+          <CostSummary cost={fileCost(wo, file, reports)} />
+        </Card>
+      )}
       <PurchaseCard
         title={t('Réquisitions et achats', 'Requisitions & purchasing')}
         subtitle={t('Formulaire d’achats pour projet', 'Purchasing form for the project')}

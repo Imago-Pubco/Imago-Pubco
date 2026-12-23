@@ -24,6 +24,8 @@ export interface DocketMaterialRow {
   extra: string;
   total: string;
   budget: string;
+  /** What was really paid; empty = the budget. */
+  costReal?: string;
   po: string;
   receipt: string;
 }

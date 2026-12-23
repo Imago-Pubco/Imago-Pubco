@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, Flag, HandCoins, Pause, Play, RotateCcw, X } from 'lucide-react';
 import { useI18n } from '@/i18n';
+import { JobReports } from '@/modules/nonconformity/JobReports';
+import type { Nonconformity } from '@/modules/nonconformity/model';
 import { hhmm, type FileOp } from './fromEstimate';
 import type { OpWork } from './types';
 
@@ -76,7 +78,7 @@ function NoteField({ value, onSave, disabled, label }: { value: string; onSave: 
  * component, how long it should take and how long it took, the rejects, the material, the notes. What people type is saved by
  * itself in the file; a figure that differs from the estimate is shown in another colour. No prices.
  */
-export function OperationCard({ op, fileNo, client, project, work, done, canWork, onWork, onClose }: {
+export function OperationCard({ op, fileNo, client, project, work, done, canWork, onWork, onClose, reports, onReport }: {
   op: FileOp;
   fileNo: string;
   client: string;
@@ -87,6 +89,9 @@ export function OperationCard({ op, fileNo, client, project, work, done, canWork
   /** Saves a change to this operation's own record; `done` also ticks or unticks it in the file (one save). */
   onWork: (patch: Partial<OpWork>, done?: boolean) => void;
   onClose: () => void;
+  /** The nonconformities of this operation. */
+  reports: Nonconformity[];
+  onReport: (id: string) => void;
 }) {
   const { t, fmtNum } = useI18n();
   const d = op.detail;
@@ -98,7 +103,8 @@ export function OperationCard({ op, fileNo, client, project, work, done, canWork
     return () => clearInterval(id);
   }, [running]);
   useEffect(() => {
-    const key = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    // Escape closes the window in front first.
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && !document.querySelector('.modal-backdrop') && onClose();
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
   }, [onClose]);
@@ -161,6 +167,7 @@ export function OperationCard({ op, fileNo, client, project, work, done, canWork
                 {d && d.waste > 0 && work.rejects !== undefined && <small className={`oc-was ${work.rejects > d.waste ? 'bad' : ''}`}>{t('perte prévue', 'planned waste')} {fmtNum(d.waste)}</small>}
               </Row>
             </dl>
+            <JobReports reports={reports} onOpen={onReport} />
           </Card>
 
           <Card title={t('Temps', 'Time')} className="oc-time">

@@ -2,6 +2,7 @@ import { ShieldAlert } from 'lucide-react';
 import { RequirePermission } from '@/components/ui';
 import type { ModuleDef } from '../types';
 import { NonconformityPage } from './NonconformityPage';
+import './nonconformity.css';
 
 function NonconformityRoute() {
   return (
@@ -23,6 +24,7 @@ export const nonconformityModule: ModuleDef = {
   permissions: [
     { key: 'nc.access', label: { fr: 'Consulter les non-conformités', en: 'View nonconformities' } },
     { key: 'nc.edit', label: { fr: 'Ouvrir / compléter / fermer des non-conformités', en: 'Open / complete / close nonconformities' } },
+    { key: 'nc.delete', label: { fr: 'Supprimer des non-conformités', en: 'Delete nonconformities' } },
   ],
   nav: [],
   component: NonconformityRoute,
