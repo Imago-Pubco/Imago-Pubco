@@ -271,7 +271,7 @@ export function Requisitions() {
   });
 
   return (
-    <Page>
+    <Page wide>
       <PageHeader
         eyebrow={t('Achats', 'Purchasing')}
         title={t('Réquisitions', 'Requisitions')}
@@ -560,7 +560,7 @@ export function Orders() {
   };
 
   return (
-    <Page>
+    <Page wide>
       <PageHeader eyebrow={t('Achats', 'Purchasing')} title={t('Commandes d’achat', 'Purchase orders')} subtitle={t('Les commandes se créent à partir d’une réquisition approuvée.', 'Orders are created from an approved requisition.')} />
       {canBc && (
         <div className="pl-views" role="group" aria-label={t('Source', 'Source')} style={{ marginBottom: 14 }}>
