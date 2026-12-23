@@ -224,7 +224,7 @@ export function FollowUp() {
   })();
 
   return (
-    <Page>
+    <Page wide>
       <PageHeader eyebrow={t('Production', 'Production')} title={t('Liste de suivi', 'Follow-up list')} />
 
       <div className="fu-bar">

@@ -52,7 +52,7 @@ export function Board() {
 
   if (!loading && !rows.length) {
     return (
-      <Page>
+      <Page wide>
         <PageHeader eyebrow={t('Production', 'Production')} title={t('Projet', 'Project')} />
         <div className="card">
           <Empty icon={<Kanban size={36} />} title={t('Aucun ordre de travail', 'No work orders')}>

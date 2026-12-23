@@ -408,7 +408,7 @@ export function ProductionFiles() {
   );
 
   return (
-    <Page>
+    <Page wide>
       <PageHeader eyebrow={t('Production', 'Production')} title={t('Dossier de production', 'Production file')} />
 
       <div className="pf-toolbar">
