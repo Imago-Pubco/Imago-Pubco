@@ -555,6 +555,8 @@ export interface ItemProposal {
   date?: string;
   /** Price column: per unit (default) or per 1 000. */
   priceMode?: 'unit' | 'thousand';
+  /** Look of the printed page: v1 (the shop's classic), v2 (clean, Imago green), v3 (premium, Pubco black and red). */
+  template?: 'v1' | 'v2' | 'v3' | 'v4';
 }
 
 /** One approved change made from the quote breakdown: who, when, what, and the price before and after. */

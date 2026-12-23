@@ -1,17 +1,26 @@
 import { useEffect, useRef, useState } from 'react';
-import { Columns3, Eye, Pencil, Printer, Rows3, Undo2 } from 'lucide-react';
+import { Check, Columns3, Eye, Pencil, Printer, Rows3, Undo2 } from 'lucide-react';
 import { useCollection } from '@/data/db';
 import { users } from '@/data/stores';
 import { useI18n } from '@/i18n';
 import pubcoLogo from '@/branding/pubco-logo-black.png';
+import pubcoLogoWhite from '@/branding/pubco-logo-white.png';
+import pubcoIcon from '@/branding/pubco-icon-white.png';
 import certGmp from '@/branding/cert-gmp.png';
 import certEco from '@/branding/cert-ecosmart.png';
 import certHaccp from '@/branding/cert-haccp.png';
-import { DEFAULT_TERMS, proposalHtml } from '../proposalDoc';
+import { DEFAULT_TERMS, proposalHtml, type ProposalTemplate } from '../proposalDoc';
 import { estClients } from '../stores';
 import { PROPOSAL_FIELDS, proposalAuto, proposalText, type ProposalField } from '../proposal';
 import type { Estimate, EstimateItem, ItemProposal, Material, OperationDef, ProposalTable } from '../types';
 import type { ItemPrice } from '../extras';
+
+const TEMPLATES: { id: ProposalTemplate; name: [string, string]; hint: [string, string] }[] = [
+  { id: 'v1', name: ['V1 · Classique', 'V1 · Classic'], hint: ['La proposition de l’atelier', 'The shop’s proposal'] },
+  { id: 'v2', name: ['V2 · Imago', 'V2 · Imago'], hint: ['Épurée, cartes vertes, tableau moderne', 'Clean, green cards, modern table'] },
+  { id: 'v3', name: ['V3 · Innovation', 'V3 · Innovation'], hint: ['Dégradé indigo et cyan, volet client, tableau net', 'Indigo and cyan gradient, client sidebar, crisp table'] },
+  { id: 'v4', name: ['V4 · Futur', 'V4 · Future'], hint: ['Héros nuit et or, papillon lumineux, tableau sombre', 'Night and gold hero, glowing butterfly, dark table'] },
+];
 
 const LABEL: Record<ProposalField, [string, string]> = {
   project: ['Nom du projet', 'Project name'],
@@ -93,10 +102,14 @@ export function ProposalTab({ est, item, qty, mats, defs, prices, editable, onCh
   const owner = people.find((u) => u.id === est.ownerId)?.displayName ?? '';
   const terms = p.terms ?? DEFAULT_TERMS;
   const signedBy = p.signedBy ?? owner;
-  const build = () =>
+  const tpl: ProposalTemplate = p.template ?? 'v1';
+  const build = (template: ProposalTemplate = tpl, asEditable: boolean = editable) =>
       proposalHtml({
-        editable,
+        template,
+        editable: asEditable,
         logoUrl: new URL(pubcoLogo, window.location.origin).href,
+        logoWhiteUrl: new URL(pubcoLogoWhite, window.location.origin).href,
+        iconUrl: new URL(pubcoIcon, window.location.origin).href,
         certLogos: [certGmp, certEco, certHaccp].map((u) => new URL(u, window.location.origin).href),
         clientName: est.customer,
         clientCode: saved?.dynamicsNo || saved?.businessNo || '',
@@ -154,7 +167,7 @@ export function ProposalTab({ est, item, qty, mats, defs, prices, editable, onCh
     }
     setHtml(build());
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [est, item, prices, mode, saved, owner]);
+  }, [est, item, prices, mode, saved, owner, tpl]);
   useEffect(() => {
     const on = (e: MessageEvent) => {
       const d = e.data as { imagoProposal?: boolean; k?: string; op?: string; r?: number; c?: number; v?: string | number } | null;
@@ -174,6 +187,20 @@ export function ProposalTab({ est, item, qty, mats, defs, prices, editable, onCh
     window.addEventListener('message', on);
     return () => window.removeEventListener('message', on);
   }, []);
+  /** Thumbnails of the three looks, scaled to their card. */
+  const tplBox = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = tplBox.current;
+    if (!el) return;
+    const fit = () => {
+      const th = el.querySelector('.pr-tpl-thumb');
+      if (th) el.style.setProperty('--s', String(th.clientWidth / 816));
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [view]);
   /** Page scaled to the width of the window. */
   const box = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(1);
@@ -199,6 +226,15 @@ export function ProposalTab({ est, item, qty, mats, defs, prices, editable, onCh
       </div>
       {view === 'preview' ? (
         <>
+          <div ref={tplBox} className="pr-tpls" role="radiogroup" aria-label={t('Modèle du document', 'Document look')}>
+            {TEMPLATES.map((m) => (
+              <button key={m.id} type="button" role="radio" aria-checked={tpl === m.id} disabled={!editable} className={`pr-tpl ${tpl === m.id ? 'on' : ''}`} onClick={() => patch({ template: m.id })}>
+                <span className="pr-tpl-thumb"><iframe tabIndex={-1} aria-hidden="true" title={t(...m.name)} srcDoc={build(m.id, false)} /></span>
+                <span className="pr-tpl-name">{tpl === m.id && <Check size={14} />} {t(...m.name)}</span>
+                <span className="pr-tpl-hint">{t(...m.hint)}</span>
+              </button>
+            ))}
+          </div>
           <p className="faint small" style={{ margin: '0 0 8px' }}>{t('Cliquez sur un texte de la page pour le modifier directement. Le tableau des prix aussi : tapez dans une case, ajoutez une colonne ou une ligne. Le client et le numéro viennent de la soumission.', 'Click a text on the page to edit it. The price table too: type in a cell, add a column or a row. Client and number come from the quote.')}</p>
           {editable && (
             <div className="pr-tools">
