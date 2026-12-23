@@ -128,6 +128,10 @@ const RULES: Record<string, Rule> = {
   'pur.requisitions': { read: any('purchasing.access'), write: any('purchasing.requisition', 'purchasing.approve', 'purchasing.order') },
   'pur.orders': { read: any('purchasing.access'), write: any('purchasing.order') },
   'pur.planning': { read: any('purchasing.access'), write: any('purchasing.order', 'purchasing.approve', 'purchasing.requisition') },
+  'pur.suppliers': { read: any('purchasing.access'), write: any('purchasing.order') },
+  'pur.rfqs': { read: any('purchasing.access'), write: any('purchasing.order') },
+  'pur.invoices': { read: any('purchasing.access'), write: any('purchasing.order') },
+  'pur.prices': { read: any('purchasing.access'), write: any('purchasing.order') },
 
   // Sales. Stage, links and history change only through the server routes (SERVER_OWNED below).
   // Contacts kept in Imago for a BC customer (Ventes → Clients → fiche → Contacts): imported from HubSpot, a file or typed in.
@@ -1718,7 +1722,7 @@ export function apiRouter() {
    * Collections that hold people's work (estimates, production files, purchases, sales, people). The app never replaces them in
    * bulk: a bulk replace of one of these needs the explicit header below, so a stray call cannot wipe them.
    */
-  const WORK_COLLECTIONS = new Set(['est.estimates', 'est.items', 'est.clients', 'wo.orders', 'pur.orders', 'pur.requisitions', 'pur.planning', 'sales.quotes', 'sales.requests', 'sales.customerContacts', 'rh.employees', 'users', 'groups', 'audit']);
+  const WORK_COLLECTIONS = new Set(['est.estimates', 'est.items', 'est.clients', 'wo.orders', 'pur.orders', 'pur.requisitions', 'pur.planning', 'pur.suppliers', 'pur.rfqs', 'pur.invoices', 'pur.prices', 'sales.quotes', 'sales.requests', 'sales.customerContacts', 'rh.employees', 'users', 'groups', 'audit']);
 
   /** Bulk replace (data import). Super administrators only. */
   r.put('/c/:c', wrap(async (req, res) => {

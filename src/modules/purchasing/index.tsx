@@ -1,8 +1,13 @@
 import { Route, Routes } from 'react-router-dom';
-import { ClipboardList, FileText, LayoutDashboard, PackageSearch, ShoppingCart } from 'lucide-react';
+import { BadgeDollarSign, Building2, ClipboardList, FileCheck2, FileSearch, FileText, LayoutDashboard, PackageSearch, ShoppingCart, Truck } from 'lucide-react';
 import type { ModuleDef } from '../types';
 import { Orders, PurchasingOverview, Requisitions } from './pages';
 import { Replenishment } from './Replenishment';
+import { Suppliers } from './Suppliers';
+import { Receiving } from './Receiving';
+import { Rfqs } from './Rfqs';
+import { Invoices } from './Invoices';
+import { NegotiatedPrices } from './NegotiatedPrices';
 
 function PurchasingRoutes() {
   return (
@@ -11,6 +16,11 @@ function PurchasingRoutes() {
       <Route path="requisitions" element={<Requisitions />} />
       <Route path="orders" element={<Orders />} />
       <Route path="replenishment" element={<Replenishment />} />
+      <Route path="receiving" element={<Receiving />} />
+      <Route path="rfqs" element={<Rfqs />} />
+      <Route path="suppliers" element={<Suppliers />} />
+      <Route path="invoices" element={<Invoices />} />
+      <Route path="prices" element={<NegotiatedPrices />} />
     </Routes>
   );
 }
@@ -35,6 +45,11 @@ export const purchasingModule: ModuleDef = {
     { path: 'requisitions', label: { fr: 'Réquisitions', en: 'Requisitions' }, icon: ClipboardList },
     { path: 'orders', label: { fr: 'Commandes d’achat', en: 'Purchase orders' }, icon: FileText },
     { path: 'replenishment', label: { fr: 'Réapprovisionnement', en: 'Replenishment' }, icon: PackageSearch },
+    { path: 'receiving', label: { fr: 'Réceptions et retards', en: 'Receiving & late' }, icon: Truck },
+    { path: 'rfqs', label: { fr: 'Demandes de prix', en: 'Quotations' }, icon: FileSearch },
+    { path: 'suppliers', label: { fr: 'Fournisseurs', en: 'Suppliers' }, icon: Building2 },
+    { path: 'invoices', label: { fr: 'Factures', en: 'Invoices' }, icon: FileCheck2 },
+    { path: 'prices', label: { fr: 'Prix négociés', en: 'Negotiated prices' }, icon: BadgeDollarSign },
   ],
   component: PurchasingRoutes,
 };

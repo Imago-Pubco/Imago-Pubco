@@ -17,6 +17,11 @@ export interface PurLine {
   code?: string;
   /** The line of the production file's purchasing form this line comes from: what keeps the two linked. */
   sourceKey?: string;
+  /** Item (stock) or a ledger account such as freight; an item by default. */
+  kind?: 'item' | 'account';
+  /** Receipt date asked of the supplier, and the date the supplier promised. */
+  requestedAt?: string;
+  promisedAt?: string;
 }
 
 export interface Requisition {
@@ -57,10 +62,112 @@ export interface PurchaseOrder {
   createdBy: string;
   /** Number of the matching purchase order in Business Central (the official record); read-only link, nothing is written to BC. */
   bcNo?: string;
+  /* ---- the order card, laid out like Business Central's (all optional: older orders do not have them) ---- */
+  vendorNo?: string;
+  contact?: string;
+  address?: string;
+  address2?: string;
+  city?: string;
+  province?: string;
+  postal?: string;
+  country?: string;
+  documentDate?: string;
+  postingDate?: string;
+  dueDate?: string;
+  vendorInvoiceNo?: string;
+  vendorOrderNo?: string;
+  vendorShipmentNo?: string;
+  yourReference?: string;
+  purchaser?: string;
+  location?: string;
+  currency?: string;
+  /** Invoice discount, in percent of the lines. */
+  discountPct?: number;
+  /** Tax rate in percent (14.975 for Québec GST + QST). */
+  taxPct?: number;
+  /** What has arrived so far, delivery by delivery (see Réceptions). */
+  receipts?: Receipt[];
+  /** When the last of it arrived: what the supplier's on-time rate is measured on. */
+  receivedAt?: string;
+}
+
+/** One delivery against a purchase order: what came in (and what was refused) per line. */
+export interface Receipt {
+  id: string;
+  at: string;
+  by?: string;
+  note: string;
+  lines: { lineId: string; qty: number; refused?: number }[];
+}
+
+/** What Imago knows about a supplier beyond Business Central: who to call, usual delay, terms. Autosaved. */
+export interface SupplierProfile {
+  id: string;
+  name: string;
+  contact: string;
+  email: string;
+  phone: string;
+  leadDays?: number;
+  terms: string;
+  notes: string;
+}
+
+/** A request for quotation: the same lines sent to several suppliers, their answers side by side. */
+export interface RfqQuote {
+  supplier: string;
+  /** Unit price offered per line (line id). */
+  prices: Record<string, number>;
+  leadDays?: number;
+  terms: string;
+  notes: string;
+}
+export interface Rfq {
+  id: string;
+  no: string;
+  title: string;
+  neededBy: string;
+  status: 'open' | 'awarded' | 'closed';
+  lines: PurLine[];
+  quotes: RfqQuote[];
+  awarded?: string;
+  poId?: string;
+  createdAt: string;
+}
+
+/** A supplier invoice, matched against the order and what was received. */
+export interface SupplierInvoice {
+  id: string;
+  no: string;
+  supplier: string;
+  poId?: string;
+  date: string;
+  dueDate: string;
+  /** Amount before taxes, as invoiced. */
+  amount: number;
+  status: 'new' | 'approved' | 'disputed' | 'paid';
+  notes: string;
+}
+
+/** A price agreed with a supplier for an item, with quantity breaks and a validity period. */
+export interface NegotiatedPrice {
+  id: string;
+  supplier: string;
+  code: string;
+  description: string;
+  unit: string;
+  price: number;
+  breaks: { minQty: number; price: number }[];
+  validFrom: string;
+  validTo: string;
+  notes: string;
 }
 
 export const requisitions = collection<Requisition>('pur.requisitions');
 export const purchaseOrders = collection<PurchaseOrder>('pur.orders');
+export const supplierProfiles = collection<SupplierProfile>('pur.suppliers');
+export const rfqs = collection<Rfq>('pur.rfqs');
+export const supplierInvoices = collection<SupplierInvoice>('pur.invoices');
+export const negotiatedPrices = collection<NegotiatedPrice>('pur.prices');
 
 export const REQ_STATUS: { key: ReqStatus; label: L; tone: 'neutral' | 'info' | 'ok' | 'err' | 'accent' }[] = [
   { key: 'draft', label: { fr: 'Brouillon', en: 'Draft' }, tone: 'neutral' },
@@ -94,6 +201,9 @@ export async function nextReqNo() {
 }
 export async function nextPoNo() {
   return nextNo('PO', (await purchaseOrders.list()).map((r) => r.no));
+}
+export async function nextRfqNo() {
+  return nextNo('RFQ', (await rfqs.list()).map((r) => r.no));
 }
 
 const day = (n: number) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);

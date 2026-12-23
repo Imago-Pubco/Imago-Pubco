@@ -17,6 +17,8 @@ import {
   type PoStatus, type PurLine, type PurchaseOrder, type Priority, type ReqStatus, type Requisition,
 } from './store';
 import { PurchaseTracker } from './PurchaseTracker';
+import { DEFAULT_TAX, PoCard, blankPoLine } from './PoCard';
+import { BcPoCard } from './BcPoCard';
 import { PurchasingDashboard } from './PurchasingDashboard';
 import { BcItemInput, BcVendorInput } from '@/components/BcCombo';
 
@@ -392,7 +394,7 @@ function BcStatusBadge({ status }: { status: string }) {
 
 /** Purchase orders read from Business Central: read-only, Business Central stays the official record. */
 function BcOrders() {
-  const { t, fmtDate, fmtMoney, fmtNum } = useI18n();
+  const { t, fmtDate, fmtMoney } = useI18n();
   const { rows, loading } = useCollection(bcPurchaseOrders);
   const [q, setQ] = useState('');
   const [state, setState] = useState('');
@@ -409,7 +411,6 @@ function BcOrders() {
   }, [rows, q, state, buyer]);
   const money = (p: BcPurchaseOrder, n: number) => `${fmtMoney(n)}${p.currency && p.currency !== 'CAD' ? ` ${p.currency}` : ''}`;
   const exTax = (p: BcPurchaseOrder) => p.amount ?? bcTotal(p);
-  const date = (d?: string) => (d ? fmtDate(d) : '—');
 
   return (
     <>
@@ -438,33 +439,35 @@ function BcOrders() {
             <table className="table">
               <thead>
                 <tr>
-                  <th>{t('No BC', 'BC no.')}</th>
-                  <th>{t('Fournisseur', 'Vendor')}</th>
-                  <th>{t('Acheteur', 'Buyer')}</th>
-                  <th>{t('Empl.', 'Loc.')}</th>
-                  <th>{t('Date doc.', 'Doc. date')}</th>
-                  <th>{t('Compta.', 'Posting')}</th>
-                  <th>{t('Réception dem.', 'Requested receipt')}</th>
-                  <th>{t('Statut', 'Status')}</th>
-                  <th>{t('Reçu', 'Received')}</th>
+                  <th>{t('N°', 'No.')}</th>
+                  <th>{t('N° fournisseur', 'Vendor no.')}</th>
+                  <th>{t('Nom du fournisseur', 'Vendor name')}</th>
+                  <th>{t('Code acheteur', 'Purchaser code')}</th>
                   <th className="num">{t('Montant', 'Amount')}</th>
-                  <th className="num">{t('Taxes incl.', 'Incl. tax')}</th>
+                  <th className="num">{t('Montant taxes incluses', 'Amount incl. tax')}</th>
+                  <th>{t('Code emplacement', 'Location code')}</th>
+                  <th>{t('Date du document', 'Document date')}</th>
+                  <th>{t('Date de comptabilisation', 'Posting date')}</th>
+                  <th>{t('Statut', 'Status')}</th>
+                  <th>{t('Date de réception demandée', 'Requested receipt date')}</th>
+                  <th>{t('Reçu', 'Received')}</th>
                 </tr>
               </thead>
               <tbody>
                 {shown.map((p) => (
                   <tr key={p.id} className="clickable" onClick={() => setOpen(p)}>
-                    <td className="mono">{p.no}</td>
-                    <td>{p.vendorName}<div className="faint small mono">{p.vendorNo}</div></td>
-                    <td className="mono muted">{p.purchaser ?? '—'}</td>
-                    <td className="mono muted">{p.locationCode ?? '—'}</td>
-                    <td className="muted nowrap">{date(p.orderDate)}</td>
-                    <td className="muted nowrap">{date(p.postingDate)}</td>
-                    <td className="muted nowrap">{date(p.requestedReceiptDate)}</td>
-                    <td><BcStatusBadge status={bcState(p)} /></td>
+                    <td className="pcu-bc-link mono">{p.no}</td>
+                    <td className="mono muted">{p.vendorNo}</td>
+                    <td>{p.vendorName}</td>
+                    <td className="mono muted">{p.purchaser ?? ''}</td>
+                    <td className="num pcu-bc-amt">{money(p, exTax(p))}</td>
+                    <td className="num pcu-bc-amt">{p.amountInclTax != null ? money(p, p.amountInclTax) : ''}</td>
+                    <td className="mono muted">{p.locationCode ?? ''}</td>
+                    <td className="muted nowrap">{p.orderDate ? fmtDate(p.orderDate) : ''}</td>
+                    <td className="muted nowrap">{p.postingDate ? fmtDate(p.postingDate) : ''}</td>
+                    <td className={`pcu-bc-st pcu-bc-st-${bcState(p).toLowerCase()}`}>{t(BC_STATUS[bcState(p)]?.fr ?? bcState(p), BC_STATUS[bcState(p)]?.en ?? bcState(p))}</td>
+                    <td className="muted nowrap">{p.requestedReceiptDate ? fmtDate(p.requestedReceiptDate) : ''}</td>
                     <td className="muted">{bcReceivedPct(p)} %{p.fullyReceived ? ' ✓' : ''}</td>
-                    <td className="num">{money(p, exTax(p))}</td>
-                    <td className="num">{p.amountInclTax != null ? money(p, p.amountInclTax) : '—'}</td>
                   </tr>
                 ))}
               </tbody>
@@ -474,52 +477,13 @@ function BcOrders() {
           <Empty icon={<FileText size={36} />} title={loading ? t('Chargement…', 'Loading…') : t('Aucun bon de commande Business Central', 'No Business Central purchase order')} />
         )}
       </div>
-      <Modal open={!!open} onClose={() => setOpen(null)} wide title={open ? `${open.no} — ${open.vendorName}` : ''} footer={<button className="btn" onClick={() => setOpen(null)}>{t('Fermer', 'Close')}</button>}>
+      <Modal open={!!open} onClose={() => setOpen(null)} full backLabel={t('Business Central', 'Business Central')} title={open ? `${open.no} — ${open.vendorName}` : ''} footer={<button className="btn" onClick={() => setOpen(null)}>{t('Fermer', 'Close')}</button>}>
         {open && (
           <>
             <p className="small muted" style={{ marginTop: 0 }}>
               <BcStatusBadge status={bcState(open)} /> {t('Lecture seule : modifier la commande dans Business Central.', 'Read only: edit the order in Business Central.')}
             </p>
-            <div className="form-grid" style={{ marginBottom: 14 }}>
-              {([
-                [t('Fournisseur', 'Vendor'), `${open.vendorNo} · ${open.vendorName}`],
-                [t('Acheteur', 'Buyer'), open.purchaser],
-                [t('Emplacement', 'Location'), open.locationCode],
-                [t('Date du document', 'Document date'), open.orderDate ? fmtDate(open.orderDate) : undefined],
-                [t('Date de comptabilisation', 'Posting date'), open.postingDate ? fmtDate(open.postingDate) : undefined],
-                [t('Réception demandée', 'Requested receipt'), open.requestedReceiptDate ? fmtDate(open.requestedReceiptDate) : undefined],
-                [t('Livrer à', 'Ship to'), open.shipToName],
-                [t('No de facture du fournisseur', 'Vendor invoice no.'), open.vendorInvoiceNo],
-                [t('Devise', 'Currency'), open.currency],
-                [t('Statut Business Central', 'Business Central status'), open.bcStatus],
-                [t('Montant', 'Amount'), money(open, exTax(open))],
-                [t('Montant taxes incluses', 'Amount incl. tax'), open.amountInclTax != null ? money(open, open.amountInclTax) : undefined],
-              ] as [string, string | undefined][]).filter(([, v]) => v).map(([k, v]) => (
-                <div key={k} className="field">
-                  <span>{k}</span>
-                  <div>{v}</div>
-                </div>
-              ))}
-            </div>
-            <div className="table-wrap">
-              <table className="table">
-                <thead><tr><th>{t('Article', 'Item')}</th><th>{t('Description', 'Description')}</th><th className="num">{t('Qté', 'Qty')}</th><th className="num">{t('Reçu', 'Received')}</th><th className="num">{t('Facturé', 'Invoiced')}</th><th className="num">{t('Coût unitaire', 'Unit cost')}</th><th className="num">{t('Total', 'Total')}</th></tr></thead>
-                <tbody>
-                  {open.lines.map((l) => (
-                    <tr key={l.lineNo}>
-                      <td className="mono">{l.itemNo}</td>
-                      <td>{l.description}</td>
-                      <td className="num">{fmtNum(l.quantity)} <span className="faint small">{l.uom}</span></td>
-                      <td className="num">{fmtNum(l.quantityReceived)}</td>
-                      <td className="num">{fmtNum(l.quantityInvoiced)}</td>
-                      <td className="num">{fmtMoney(l.directUnitCost)}</td>
-                      <td className="num">{fmtMoney(l.quantity * l.directUnitCost)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-                <tfoot><tr><td colSpan={6} className="num"><strong>{t('Total des lignes', 'Lines total')}</strong></td><td className="num"><strong>{fmtMoney(bcTotal(open))}</strong></td></tr></tfoot>
-              </table>
-            </div>
+            <BcPoCard po={open} status={t(BC_STATUS[bcState(open)]?.fr ?? bcState(open), BC_STATUS[bcState(open)]?.en ?? bcState(open))} />
           </>
         )}
       </Modal>
@@ -537,31 +501,57 @@ export function Orders() {
   const { rows: reqs } = useCollection(requisitions);
   const { rows: bcRows } = useCollection(bcPurchaseOrders);
   const canBc = can('accounting.access');
+  const canEdit = can('purchasing.order');
   const [tab, setTab] = useState<'imago' | 'bc'>('imago');
-  const [open, setOpen] = useState<PurchaseOrder | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
+  /** A new order being filled in: nothing is saved until "Créer la commande". */
+  const [draft, setDraft] = useState<PurchaseOrder | null>(null);
+  const open: PurchaseOrder | null = draft ?? (openId ? rows.find((p) => p.id === openId) ?? null : null);
   const [bcNo, setBcNo] = useState('');
-  useEffect(() => setBcNo(open?.bcNo ?? ''), [open]);
+  useEffect(() => setBcNo(open?.bcNo ?? ''), [open?.id, open?.bcNo]);
   const bcOf = (no?: string) => (no ? bcRows.find((b) => b.no.toLowerCase() === no.toLowerCase()) : undefined);
-  const saveBcNo = async () => {
-    if (!open || (open.bcNo ?? '') === bcNo.trim()) return;
-    await purchaseOrders.update(open.id, { bcNo: bcNo.trim() || undefined });
-    setOpen({ ...open, bcNo: bcNo.trim() || undefined });
-    if (user) await logAudit(user.id, 'purchasing.order.bcLink', `${open.no} → ${bcNo.trim() || '—'}`);
-    toast(t('Lien Business Central enregistré', 'Business Central link saved'));
-  };
   const today = new Date().toISOString().slice(0, 10);
   const sorted = useMemo(() => [...rows].sort((a, b) => b.orderedAt.localeCompare(a.orderedAt)), [rows]);
 
+  const patch = (p: Partial<PurchaseOrder>) => {
+    if (draft) setDraft({ ...draft, ...p });
+    else if (open) void purchaseOrders.update(open.id, p);
+  };
+  const saveBcNo = async () => {
+    if (!open || draft || (open.bcNo ?? '') === bcNo.trim()) return;
+    await purchaseOrders.update(open.id, { bcNo: bcNo.trim() || undefined });
+    if (user) await logAudit(user.id, 'purchasing.order.bcLink', `${open.no} → ${bcNo.trim() || '—'}`);
+    toast(t('Lien Business Central enregistré', 'Business Central link saved'));
+  };
   const setStatus = async (po: PurchaseOrder, status: PoStatus) => {
-    await purchaseOrders.update(po.id, { status });
+    await purchaseOrders.update(po.id, { status, ...(status === 'received' ? { receivedAt: new Date().toISOString() } : {}) });
     if (user) await logAudit(user.id, `purchasing.order.${status}`, `${po.no} ${po.supplier}`);
     toast(t('Commande mise à jour', 'Order updated'));
-    setOpen(null);
+    setOpenId(null);
   };
+  const startNew = async () => {
+    const now = new Date().toISOString();
+    setDraft({
+      id: uid('po'), no: await nextPoNo(), supplier: '', status: 'open', lines: [blankPoLine()], orderedAt: now,
+      expectedAt: new Date(Date.now() + 7 * 864e5).toISOString(), notes: '', createdBy: user?.id ?? '',
+      documentDate: today, postingDate: today, currency: 'CAD', taxPct: DEFAULT_TAX, purchaser: (user?.username ?? '').toUpperCase(),
+    });
+  };
+  const draftReady = !!draft && draft.supplier.trim() !== '' && draft.lines.some((l) => l.description.trim() && Number(l.qty) > 0);
+  const createDraft = async () => {
+    if (!draft || !draftReady) return;
+    const po = { ...draft, lines: draft.lines.filter((l) => l.description.trim() || l.code) };
+    await purchaseOrders.insert(po);
+    if (user) await logAudit(user.id, 'purchasing.order.create', `${po.no} ${po.supplier}`);
+    toast(t(`Commande ${po.no} créée`, `Order ${po.no} created`));
+    setDraft(null);
+  };
+  const close = () => { setDraft(null); setOpenId(null); };
 
   return (
     <Page wide>
-      <PageHeader eyebrow={t('Achats', 'Purchasing')} title={t('Commandes d’achat', 'Purchase orders')} subtitle={t('Les commandes se créent à partir d’une réquisition approuvée.', 'Orders are created from an approved requisition.')} />
+      <PageHeader eyebrow={t('Achats', 'Purchasing')} title={t('Commandes d’achat', 'Purchase orders')} subtitle={t('Créez une commande directement, ou à partir d’une réquisition approuvée.', 'Create an order directly, or from an approved requisition.')}
+        actions={canEdit && tab === 'imago' ? <button className="btn btn-primary" onClick={() => void startNew()}><Plus size={15} /> {t('Nouvelle commande', 'New order')}</button> : undefined} />
       {canBc && (
         <div className="pl-views" role="group" aria-label={t('Source', 'Source')} style={{ marginBottom: 14 }}>
           <button type="button" className={tab === 'imago' ? 'on' : ''} aria-pressed={tab === 'imago'} onClick={() => setTab('imago')}>{t('Commandes Imago', 'Imago orders')}</button>
@@ -573,12 +563,12 @@ export function Orders() {
         {sorted.length ? (
           <div className="table-wrap">
             <table className="table">
-              <thead><tr><th>No</th><th>{t('Fournisseur', 'Supplier')}</th><th>{t('Réquisition', 'Requisition')}</th><th>{t('No BC', 'BC no.')}</th><th>{t('Commandée le', 'Ordered')}</th><th>{t('Livraison prévue', 'Expected')}</th><th>{t('Statut', 'Status')}</th><th className="num">{t('Total', 'Total')}</th></tr></thead>
+              <thead><tr><th>No</th><th>{t('Fournisseur', 'Supplier')}</th><th>{t('Réquisition', 'Requisition')}</th><th>{t('Commandée le', 'Ordered')}</th><th>{t('Livraison prévue', 'Expected')}</th><th>{t('Statut', 'Status')}</th><th className="num">{t('Total', 'Total')}</th></tr></thead>
               <tbody>
                 {sorted.map((p) => {
                   const late = p.status === 'open' && p.expectedAt.slice(0, 10) < today;
                   return (
-                    <tr key={p.id} className="clickable" onClick={() => setOpen(p)}>
+                    <tr key={p.id} className="clickable" onClick={() => setOpenId(p.id)}>
                       <td className="mono">{p.no}</td>
                       <td>{p.supplier}</td>
                       <td className="mono muted">{reqs.find((r) => r.id === p.requisitionId)?.no ?? '—'}</td>
@@ -599,13 +589,15 @@ export function Orders() {
       )}
       <Modal
         open={!!open}
-        onClose={() => setOpen(null)}
-        wide
-        title={open ? `${open.no} — ${open.supplier}` : ''}
+        onClose={close}
+        full
+        backLabel={t('Commandes d’achat', 'Purchase orders')}
+        title={open ? (draft ? `${open.no} — ${t('Nouvelle commande', 'New order')}` : `${open.no}${open.supplier ? ' — ' + open.supplier : ''}`) : ''}
         footer={open && (
           <>
-            <button className="btn" onClick={() => setOpen(null)}>{t('Fermer', 'Close')}</button>
-            {open.status === 'open' && can('purchasing.order') && (
+            <button className="btn" onClick={close}>{draft ? t('Annuler', 'Cancel') : t('Fermer', 'Close')}</button>
+            {draft && <button className="btn btn-primary" disabled={!draftReady} title={draftReady ? undefined : t('Choisissez un fournisseur et au moins une ligne', 'Choose a supplier and at least one line')} onClick={() => void createDraft()}><Plus size={15} /> {t('Créer la commande', 'Create order')}</button>}
+            {!draft && open.status === 'open' && canEdit && (
               <>
                 <button className="btn" onClick={() => void setStatus(open, 'cancelled')}>{t('Annuler la commande', 'Cancel order')}</button>
                 <button className="btn btn-primary" onClick={() => void setStatus(open, 'received')}><PackageCheck size={15} /> {t('Marquer comme reçue', 'Mark as received')}</button>
@@ -616,23 +608,17 @@ export function Orders() {
       >
         {open && (
           <>
-            <div className="table-wrap">
-              <table className="table">
-                <thead><tr><th>{t('Code d’item', 'Item code')}</th><th>{t('Description', 'Description')}</th><th className="num">{t('Qté', 'Qty')}</th><th>{t('Unité', 'Unit')}</th><th className="num">{t('Prix', 'Price')}</th><th className="num">{t('Total', 'Total')}</th></tr></thead>
-                <tbody>
-                  {open.lines.map((l) => (
-                    <tr key={l.id}><td className="mono">{l.code ?? ''}</td><td>{l.description}</td><td className="num">{l.qty}</td><td>{l.unit}</td><td className="num">{fmtMoney(l.unitPrice)}</td><td className="num">{fmtMoney(lineTotal(l))}</td></tr>
-                  ))}
-                </tbody>
-                <tfoot><tr><td colSpan={5} className="num"><strong>{t('Total', 'Total')}</strong></td><td className="num"><strong>{fmtMoney(linesTotal(open.lines))}</strong></td></tr></tfoot>
-              </table>
-            </div>
-            {open.notes && <p className="small muted" style={{ marginTop: 10 }}>{open.notes}</p>}
-            {canBc && (
-              <div style={{ marginTop: 14 }}>
+            <p className="faint small" style={{ margin: '0 0 12px' }}>
+              {draft ? t('Rien n’est enregistré tant que vous n’avez pas cliqué sur « Créer la commande ».', 'Nothing is saved until you click “Create order”.')
+                : open.status === 'open' && canEdit ? t('Chaque modification s’enregistre automatiquement.', 'Every change saves automatically.')
+                : t('Lecture seule.', 'Read only.')}
+            </p>
+            <PoCard po={open} onPatch={patch} readOnly={!canEdit || (!draft && open.status !== 'open')} />
+            {canBc && !draft && (
+              <div style={{ marginTop: 18 }}>
                 <label className="label" htmlFor="po-bcno">{t('No de commande dans Business Central', 'Business Central order no.')}</label>
                 <div className="row" style={{ gap: 8 }}>
-                  <input id="po-bcno" className="input mono" style={{ maxWidth: 240 }} list="po-bc-list" value={bcNo} disabled={!can('purchasing.order')} onChange={(e) => setBcNo(e.target.value)} onBlur={() => void saveBcNo()} placeholder="PO-…" />
+                  <input id="po-bcno" className="input mono" style={{ maxWidth: 240 }} list="po-bc-list" value={bcNo} disabled={!canEdit} onChange={(e) => setBcNo(e.target.value)} onBlur={() => void saveBcNo()} placeholder="PO-…" />
                   <datalist id="po-bc-list">{bcRows.map((b) => <option key={b.id} value={b.no}>{b.vendorName}</option>)}</datalist>
                   {bcOf(bcNo.trim()) ? (
                     <span className="small">
