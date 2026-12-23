@@ -11,7 +11,7 @@ import type { IdentityRow, SharedMailbox } from '@/modules/workspace/model';
 import '@/modules/workspace/workspace.css';
 
 interface People {
-  mode: 'off' | 'demo' | 'live'; today: string; rows: IdentityRow[]; shared: SharedMailbox[];
+  mode: 'off' | 'demo' | 'live' | 'app'; today: string; rows: IdentityRow[]; shared: SharedMailbox[];
   staff: { id: string; name: string; department: string }[]; reps: { code: string; name: string }[]; directory: { objectId: string; name: string; address: string }[];
 }
 const at = (id: string) => `/workspace/admin/people/${encodeURIComponent(id)}`;
@@ -135,7 +135,7 @@ export function People() {
     <Page wide>
       <PageHeader title={t('Identités', 'Identities')} subtitle={t('Qui est chaque utilisateur : fiche RH, gestionnaire, code de vendeur et compte Microsoft 365.', 'Who each user is: HR record, manager, salesperson code and Microsoft 365 account.')}
         actions={waiting.length > 0 ? <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void confirm()}><CheckCheck size={16} aria-hidden="true" /> {t(`Confirmer les propositions (${waiting.length})`, `Confirm the proposals (${waiting.length})`)}</button> : undefined} />
-      {d.mode !== 'live' && <p className="ws-result">{d.mode === 'demo' ? t('Démonstration : les comptes et les boîtes Microsoft sont fictifs.', 'Demonstration: the Microsoft accounts and mailboxes are fictitious.') : t('Les boîtes Outlook personnelles ne sont pas activées sur ce serveur (M365_MODE). Le reste de cette page fonctionne.', 'Personal Outlook mailboxes are not turned on for this server (M365_MODE). The rest of this page works.')}</p>}
+      {d.mode !== 'live' && d.mode !== 'app' && <p className="ws-result">{d.mode === 'demo' ? t('Démonstration : les comptes et les boîtes Microsoft sont fictifs.', 'Demonstration: the Microsoft accounts and mailboxes are fictitious.') : t('Les boîtes Outlook personnelles ne sont pas activées sur ce serveur (M365_MODE). Le reste de cette page fonctionne.', 'Personal Outlook mailboxes are not turned on for this server (M365_MODE). The rest of this page works.')}</p>}
       <div className="table-wrap"><table className="table ws-people">
         <thead><tr><th>{t('Utilisateur', 'User')}</th><th>{t('Fiche RH', 'HR record')}</th><th>{t('Relève de', 'Reports to')}</th><th>{t('Code BC', 'BC code')}</th><th>Microsoft 365</th><th><span className="tk-sr">{t('Actions', 'Actions')}</span></th></tr></thead>
         <tbody>{d.rows.map((r) => {

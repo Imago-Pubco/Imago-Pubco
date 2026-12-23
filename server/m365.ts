@@ -5,7 +5,8 @@
  *  - Read only: no permission to write, send or delete is asked for, and only GET requests exist here.
  *  - Nothing read is stored. Messages stay a minute in memory; what a person turns into a task keeps its address in Outlook.
  *  - Only the refresh token is kept, encrypted (secretBox.ts), in `m365.grants`. Access tokens stay in memory.
- *  - M365_MODE: `off` (default), `demo` (fictitious mailboxes, refused in production) or `live`.
+ *  - M365_MODE: `off` (default), `demo` (fictitious mailboxes, refused in production), `live` (each person signs in and consents)
+ *    or `app` (the application of the shared mailboxes reads the own mailbox of the few people listed in M365_APP_USERS; nobody else).
  */
 import { createHash, randomBytes } from 'node:crypto';
 import { TIME_ZONE, addDays, todayIn } from '../src/modules/tasks/model.ts';
@@ -17,7 +18,7 @@ import * as db from './db.ts';
 import { broadcast } from './events.ts';
 import { GUID, hasLeft, IDENTITIES, identityOf, listStaff, saveIdentity } from './identity.ts';
 import { DEMO_TENANT, demoAccount, demoGraph } from './m365Demo.ts';
-import { HttpError } from './ms.ts';
+import { HttpError, msToken } from './ms.ts';
 import { seal, unseal, type SealedSecret } from './secretBox.ts';
 
 export const GRANTS = 'm365.grants';
@@ -27,6 +28,12 @@ interface Grant { id: string; refresh: SealedSecret | null; scope: string; at: s
 
 const cfg = () => config.m365;
 export const demo = () => cfg().mode === 'demo';
+const app = () => cfg().mode === 'app';
+/** The mailbox a person may open in `app` mode: their own address, and only when it is on the list. */
+const appAddress = (u: Pick<User, 'email'> | null | undefined) => {
+  const a = (u?.email ?? '').trim().toLowerCase();
+  return a && cfg().appUsers.includes(a) ? a : '';
+};
 const boxName = (userId: string) => `m365.refresh:${userId}`;
 
 /* ---------- consent ---------- */
@@ -39,6 +46,7 @@ const redirectUri = () => `${config.appUrl}/api/workspace/microsoft/callback`;
 /** Where to send the person's browser; '' when the demonstration mailbox is connected at once. */
 export async function startConsent(a: AuthInfo): Promise<string> {
   if (cfg().mode === 'off') throw new HttpError(503, 'microsoft_off');
+  if (app()) return '';
   const i = await identityOf(a.user.id);
   if (i?.noMailbox) throw new HttpError(409, 'no_mailbox');
   if (demo()) {
@@ -135,7 +143,9 @@ export async function revokeAccess(userId: string, by: string): Promise<void> {
   await db.pool.query(`update docs set updated_at = now(), data = jsonb_set(data, '{memberIds}', (data->'memberIds') - $2::text) where collection = $1 and data->'memberIds' ? $2`, [SHARED, userId]);
   if (await identityOf(userId)) await saveIdentity(userId, {}, by, 'access:revoked');
 }
-export const connectedUsers = async () => new Set((await db.pool.query('select id from docs where collection = $1', [GRANTS])).rows.map((r) => r.id as string));
+export const connectedUsers = async () => app()
+  ? new Set((await db.listDocs<User & db.Doc>('users')).filter((u) => u.active && appAddress(u)).map((u) => u.id))
+  : new Set((await db.pool.query('select id from docs where collection = $1', [GRANTS])).rows.map((r) => r.id as string));
 
 /* ---------- reading ---------- */
 
@@ -190,7 +200,12 @@ async function read<T>(userId: string, path: string, keep = 60_000): Promise<T> 
   const key = `${userId}|${path}`, hit = memory.get(key);
   if (hit && Date.now() - hit.at < keep) return hit.data as T;
   let data: unknown;
-  if (demo()) {
+  if (app()) {
+    // The application reads one address at a time: the person's own (or a shared mailbox they belong to), never anything else.
+    const u = await db.getDoc<User>('users', userId);
+    if (!appAddress(u)) throw new HttpError(403, 'mailbox_refused');
+    data = await fetchGraph(await msToken('https://graph.microsoft.com/.default', config.ms), path.replace(/^\/me(?=[/?]|$)/, `/users/${encodeURIComponent(appAddress(u))}`));
+  } else if (demo()) {
     const u = await db.getDoc<User>('users', userId);
     data = await demoGraph(await demoAccount(u!), path);
   } else {
@@ -208,6 +223,7 @@ async function read<T>(userId: string, path: string, keep = 60_000): Promise<T> 
 /** Whether this person's mailbox may be read now. Somebody viewing Imago as them never reads it. */
 export async function mailState(a: Pick<AuthInfo, 'user' | 'can' | 'impersonatorId'>): Promise<{ state: MailState; identity?: Identity }> {
   if (cfg().mode === 'off' || a.impersonatorId || !a.can('tasks.mail')) return { state: 'off' };
+  if (app()) return appAddress(a.user) ? { state: 'connected', identity: await identityOf(a.user.id) } : { state: 'off' };
   const identity = await identityOf(a.user.id);
   if (identity?.employeeId && hasLeft((await listStaff()).find((e) => e.id === identity.employeeId), todayIn())) return { state: 'off', identity };
   if (identity?.noMailbox) return { state: 'none', identity };
