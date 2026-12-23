@@ -12,8 +12,31 @@ export interface RegisterFilter {
   customer: string;
   carrier: string;
   billing: BillingMode | '';
+  /** A quick "what is wrong / what is special" filter ('' = none). */
+  flag?: RegisterFlag | '';
 }
-export const NO_FILTER: RegisterFilter = { from: '', to: '', customer: '', carrier: '', billing: '' };
+export const NO_FILTER: RegisterFilter = { from: '', to: '', customer: '', carrier: '', billing: '', flag: '' };
+
+/** Quick filters: lines that need a second look. */
+export type RegisterFlag = 'notracking' | 'costmissing' | 'skids' | 'overdue';
+export const REGISTER_FLAGS: { id: RegisterFlag; fr: string; en: string; hintFr: string; hintEn: string }[] = [
+  { id: 'notracking', fr: 'Sans numéro de suivi', en: 'No tracking number', hintFr: 'Expédiées ou livrées sans numéro de suivi', hintEn: 'Shipped or delivered with no tracking number' },
+  { id: 'costmissing', fr: 'Coût manquant', en: 'Cost missing', hintFr: 'Refacturées sans coût de transport écrit', hintEn: 'Rebilled with no freight cost written' },
+  { id: 'skids', fr: 'Palettes', en: 'Skids', hintFr: 'Envois avec au moins une palette', hintEn: 'Shipments with at least one skid' },
+  { id: 'overdue', fr: 'Prévues en retard', en: 'Overdue planned', hintFr: 'Prévues dont la date est passée', hintEn: 'Planned lines whose date has passed' },
+];
+const localToday = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+export function matchesFlag(e: ShipmentEntry, flag: RegisterFlag): boolean {
+  switch (flag) {
+    case 'notracking': return (e.status === 'shipped' || e.status === 'delivered') && !e.trackingNo;
+    case 'costmissing': return e.billing === 'rebill' && !(e.freightCost && e.freightCost > 0);
+    case 'skids': return (e.skids ?? 0) > 0 || e.packageType === 'skid';
+    case 'overdue': return e.status === 'planned' && e.shipDate < localToday();
+  }
+}
 
 const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 
@@ -26,6 +49,7 @@ export function matchesFilter(e: ShipmentEntry, f: RegisterFilter): boolean {
   if (f.customer && !fold(e.customer).includes(fold(f.customer))) return false;
   if (f.carrier && e.carrier !== f.carrier) return false;
   if (f.billing && e.billing !== f.billing) return false;
+  if (f.flag && !matchesFlag(e, f.flag)) return false;
   return true;
 }
 

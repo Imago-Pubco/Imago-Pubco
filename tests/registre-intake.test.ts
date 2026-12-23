@@ -123,6 +123,11 @@ test('register filters, totals and Excel export', async () => {
   assert.deepEqual(pick({ from: '2026-12-01', to: '2026-12-31' }), ['EXP-2', 'EXP-3']);
   assert.deepEqual(pick({ customer: 'copyco' }), ['EXP-1', 'EXP-3']); // case-insensitive
   assert.deepEqual(pick({ carrier: 'UPS', from: '2026-12-01' }), ['EXP-3']);
+  // quick "to review" filters: no tracking number on a shipped line, rebilled without a cost, skids
+  assert.deepEqual(pick({ flag: 'notracking' }), ['EXP-1', 'EXP-2', 'EXP-3']);
+  assert.deepEqual(pick({ flag: 'costmissing' }), []);
+  assert.deepEqual(pick({ flag: 'skids' }), ['EXP-2']);
+  assert.deepEqual(pick({ flag: 'overdue' }), []);
   assert.deepEqual(customerList(rows), ['CopyCo (VMX)', 'Copyco (VMX)', 'Royal Canadian Mint'].sort((a, b) => (a.startsWith('Royal') ? 1 : b.startsWith('Royal') ? -1 : a.localeCompare(b))));
   assert.deepEqual(totals(rows, 25), { count: 3, boxes: 4, skids: 2, freightCost: 50, rebilled: 62.5 });
   const x = registerXlsx(rows, 25);

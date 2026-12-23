@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type MouseEvent } from 'react';
-import { AlertTriangle, CalendarClock, ClipboardCheck, ClipboardList, ExternalLink, FileSpreadsheet, History, Inbox, PackageCheck, Plus, RefreshCw, Search, Settings, Trash2, Truck, Upload, X } from 'lucide-react';
+import { AlertTriangle, ArrowDown, ArrowUp, ArrowUpDown, CalendarClock, ClipboardCheck, ClipboardList, ExternalLink, FileSpreadsheet, History, Inbox, PackageCheck, Plus, RefreshCw, Search, Settings, Trash2, Truck, Upload, X } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { API_MODE, useCollection } from '@/data/db';
 import { useUserName } from '@/data/hooks';
@@ -11,7 +11,7 @@ import { Kpi, KpiGrid } from '@/components/Kpi';
 import { rebillAmount } from './billing';
 import { BILLING, EntryEditor, type Draft } from './EntryEditor';
 import { GuidedEntry } from './GuidedEntry';
-import { NO_FILTER, customerList, exportName, matchesFilter, registerXlsx, totals, type RegisterFilter } from './registerExport';
+import { NO_FILTER, REGISTER_FLAGS, customerList, customerOf, exportName, matchesFilter, registerXlsx, totals, type RegisterFilter } from './registerExport';
 import { downloadXlsx } from './xlsx';
 import { saveRegisterSettings, syncMailbox, uploadScan, useIntakeSetup, useRegisterSettings } from './intakeClient';
 import { shipmentRegister } from './stores';
@@ -226,17 +226,53 @@ function periods(): [string, string, string, string][] {
   ];
 }
 
-/** Period, customer, carrier and billing filters, with the totals of what is shown and the Excel export. */
+/** A chip that filters, with the number of lines it would show. */
+function Chip({ on, count, onClick, children, title }: { on: boolean; count?: number; onClick: () => void; children: React.ReactNode; title?: string }) {
+  return (
+    <button type="button" className={`btn btn-sm ${on ? 'btn-primary' : ''}`} aria-pressed={on} title={title} onClick={onClick} disabled={!on && count === 0}>
+      {children}
+      {count !== undefined && <span style={{ opacity: 0.7, marginLeft: 6 }}>{count}</span>}
+    </button>
+  );
+}
+
+/**
+ * Filters, always in view: customer (the most frequent ones as chips), carrier, billing, period and "needs a second look" chips,
+ * each with the number of lines it would show given the other filters; plus the totals of what is shown and the Excel export.
+ */
 function FilterBar({ f, onChange, all, shown, markupPct, onExport }: { f: RegisterFilter; onChange: (f: RegisterFilter) => void; all: ShipmentEntry[]; shown: ShipmentEntry[]; markupPct: number; onExport: () => void }) {
   const { t, fmtMoney } = useI18n();
   const customers = useMemo(() => customerList(all), [all]);
-  const carriers = useMemo(() => [...new Set(all.map((e) => e.carrier).filter(Boolean))].sort(), [all]);
   const sum = totals(shown, markupPct);
-  const active = f.from || f.to || f.customer || f.carrier || f.billing;
+  const active = f.from || f.to || f.customer || f.carrier || f.billing || f.flag;
   const set = (p: Partial<RegisterFilter>) => onChange({ ...f, ...p });
+  /** How many lines a chip of one filter shows, the other filters kept. */
+  const count = (without: Partial<RegisterFilter>, test: (e: ShipmentEntry) => boolean) => all.filter((e) => matchesFilter(e, { ...f, ...without }) && test(e)).length;
+  const carriers = useMemo(() => {
+    const n = new Map<string, number>();
+    for (const e of all) if (e.carrier) n.set(e.carrier, (n.get(e.carrier) ?? 0) + 1);
+    return [...n].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([c]) => c);
+  }, [all]);
+  const top = customers.slice(0, 6);
+  const pers = periods();
+  const d = today();
+  const addDays = (n: number) => { const x = new Date(); x.setDate(x.getDate() + n); return ymd(x); };
+  const quick: [string, string, string, string][] = [
+    ['Aujourd’hui', 'Today', d, d],
+    ['7 jours', '7 days', addDays(-6), d],
+    ['30 jours', '30 days', addDays(-29), d],
+    ...pers.slice(0, 3),
+    pers[3],
+  ];
+  const inPeriod = (from: string, to: string) => (e: ShipmentEntry) => e.shipDate >= from && e.shipDate <= to;
   return (
-    <div className="card card-pad" style={{ marginBottom: 12, display: 'grid', gap: 10 }}>
+    <div className="card card-pad" style={{ marginBottom: 12, display: 'grid', gap: 12 }}>
       <div className="row row-wrap" style={{ gap: 10, alignItems: 'end' }}>
+        <label className="field" style={{ margin: 0, minWidth: 260, flex: '1 1 260px' }}>
+          <span>{t('Client', 'Customer')}</span>
+          <input className="input" list="registre-customers" placeholder={t('Tous les clients', 'All customers')} value={f.customer} onChange={(e) => set({ customer: e.target.value })} />
+          <datalist id="registre-customers">{customers.map((c) => <option key={c} value={c} />)}</datalist>
+        </label>
         <label className="field" style={{ margin: 0 }}>
           <span>{t('Du', 'From')}</span>
           <input className="input" type="date" value={f.from} onChange={(e) => set({ from: e.target.value })} />
@@ -245,41 +281,95 @@ function FilterBar({ f, onChange, all, shown, markupPct, onExport }: { f: Regist
           <span>{t('Au', 'To')}</span>
           <input className="input" type="date" value={f.to} onChange={(e) => set({ to: e.target.value })} />
         </label>
-        <label className="field" style={{ margin: 0, minWidth: 220, flex: '1 1 220px' }}>
-          <span>{t('Client', 'Customer')}</span>
-          <input className="input" list="registre-customers" placeholder={t('Tous les clients', 'All customers')} value={f.customer} onChange={(e) => set({ customer: e.target.value })} />
-          <datalist id="registre-customers">{customers.map((c) => <option key={c} value={c} />)}</datalist>
-        </label>
-        <label className="field" style={{ margin: 0 }}>
-          <span>{t('Transporteur', 'Carrier')}</span>
-          <select className="input" value={f.carrier} onChange={(e) => set({ carrier: e.target.value })}>
-            <option value="">{t('Tous', 'All')}</option>
-            {carriers.map((c) => <option key={c} value={c}>{c}</option>)}
-          </select>
-        </label>
-        <label className="field" style={{ margin: 0 }}>
-          <span>{t('Facturation', 'Billing')}</span>
-          <select className="input" value={f.billing} onChange={(e) => set({ billing: e.target.value as BillingMode | '' })}>
-            <option value="">{t('Toutes', 'All')}</option>
-            {(Object.keys(BILLING) as BillingMode[]).map((b) => <option key={b} value={b}>{t(BILLING[b][0], BILLING[b][1])}</option>)}
-          </select>
-        </label>
-        {active && <button className="btn btn-ghost" onClick={() => onChange(NO_FILTER)}><X size={14} /> {t('Effacer', 'Clear')}</button>}
+        {active && <button className="btn btn-ghost" onClick={() => onChange(NO_FILTER)}><X size={14} /> {t('Tout effacer', 'Clear all')}</button>}
       </div>
+
+      {top.length > 1 && (
+        <div className="row row-wrap" style={{ gap: 6 }}>
+          <span className="small muted" style={{ minWidth: 92 }}>{t('Clients actifs', 'Top customers')}</span>
+          {top.map((c) => (
+            <Chip key={c} on={f.customer === c} count={count({ customer: '' }, (e) => customerOf(e) === c)} onClick={() => set({ customer: f.customer === c ? '' : c })}>{c}</Chip>
+          ))}
+        </div>
+      )}
+
       <div className="row row-wrap" style={{ gap: 6 }}>
-        {periods().map(([fr, en, from, to]) => (
-          <button key={fr} className={`btn btn-sm ${f.from === from && f.to === to ? 'btn-primary' : ''}`} onClick={() => set(f.from === from && f.to === to ? { from: '', to: '' } : { from, to })}>{t(fr, en)}</button>
+        <span className="small muted" style={{ minWidth: 92 }}>{t('Transporteur', 'Carrier')}</span>
+        <Chip on={!f.carrier} onClick={() => set({ carrier: '' })}>{t('Tous', 'All')}</Chip>
+        {carriers.map((c) => (
+          <Chip key={c} on={f.carrier === c} count={count({ carrier: '' }, (e) => e.carrier === c)} onClick={() => set({ carrier: f.carrier === c ? '' : c })}>
+            <Truck size={12} aria-hidden="true" style={{ marginRight: 4, verticalAlign: '-1px' }} />{c}
+          </Chip>
         ))}
-        <span className="spacer" />
+      </div>
+
+      <div className="row row-wrap" style={{ gap: 6 }}>
+        <span className="small muted" style={{ minWidth: 92 }}>{t('Facturation', 'Billing')}</span>
+        {(Object.keys(BILLING) as BillingMode[]).map((b) => (
+          <Chip key={b} on={f.billing === b} count={count({ billing: '' }, (e) => e.billing === b)} onClick={() => set({ billing: f.billing === b ? '' : b })}>{t(BILLING[b][0], BILLING[b][1])}</Chip>
+        ))}
+      </div>
+
+      <div className="row row-wrap" style={{ gap: 6 }}>
+        <span className="small muted" style={{ minWidth: 92 }}>{t('Période', 'Period')}</span>
+        {quick.map(([fr, en, from, to]) => (
+          <Chip key={fr} on={f.from === from && f.to === to} count={count({ from: '', to: '' }, inPeriod(from, to))} onClick={() => set(f.from === from && f.to === to ? { from: '', to: '' } : { from, to })}>{t(fr, en)}</Chip>
+        ))}
+      </div>
+
+      <div className="row row-wrap" style={{ gap: 6 }}>
+        <span className="small muted" style={{ minWidth: 92 }}>{t('À revoir', 'To review')}</span>
+        {REGISTER_FLAGS.map((g) => {
+          const n = count({ flag: '' }, (e) => matchesFilter(e, { ...NO_FILTER, flag: g.id }));
+          return (
+            <Chip key={g.id} on={f.flag === g.id} count={n} title={t(g.hintFr, g.hintEn)} onClick={() => set({ flag: f.flag === g.id ? '' : g.id })}>
+              {n > 0 && f.flag !== g.id && <AlertTriangle size={12} aria-hidden="true" style={{ marginRight: 4, verticalAlign: '-1px', color: 'var(--warn, #b45309)' }} />}
+              {t(g.fr, g.en)}
+            </Chip>
+          );
+        })}
+      </div>
+
+      <div className="row row-wrap" style={{ gap: 10, borderTop: '1px solid var(--border)', paddingTop: 10 }}>
         <span className="small muted" style={{ whiteSpace: 'nowrap' }}>
           <strong>{sum.count}</strong> {t('expédition(s)', 'shipment(s)')} · {sum.boxes} {t('boîte(s)', 'box(es)')} · {sum.skids} {t('palette(s)', 'skid(s)')}
           {sum.rebilled > 0 && <> · {t('refacturé', 'rebilled')} <strong>{fmtMoney(sum.rebilled)}</strong> <span className="faint">({t('coût', 'cost')} {fmtMoney(sum.freightCost)})</span></>}
         </span>
+        <span className="spacer" />
         <button className="btn btn-sm" onClick={onExport} disabled={!shown.length} title={t('Exporter les lignes affichées vers Excel', 'Export the lines shown to Excel')}>
           <FileSpreadsheet size={15} /> {t('Exporter Excel', 'Export to Excel')}
         </button>
       </div>
     </div>
+  );
+}
+
+/** Columns the table can be sorted on, and what each one sorts by. */
+type SortKey = 'no' | 'date' | 'customer' | 'order' | 'carrier' | 'tracking' | 'pkgs' | 'billing' | 'status';
+const SORT_VALUE: Record<SortKey, (e: ShipmentEntry) => string | number> = {
+  no: (e) => e.no,
+  date: (e) => e.shipDate,
+  customer: (e) => customerOf(e).toLowerCase(),
+  order: (e) => ((e.bcShipments ?? [])[0]?.no ?? e.jobNo ?? '').toLowerCase(),
+  carrier: (e) => `${e.carrier} ${e.service ?? ''}`.trim().toLowerCase(),
+  tracking: (e) => currentTracking(e)?.state ?? '~',
+  pkgs: (e) => (e.packages || 0) + (e.skids || 0),
+  billing: (e) => e.billing ?? '~',
+  status: (e) => STATUSES.indexOf(e.status),
+};
+
+/** A column header that sorts: click for ascending, again for descending, a third time to go back to the default order. */
+function SortTh({ id, sort, onSort, children, num }: { id: SortKey; sort: { key: SortKey; dir: 1 | -1 } | null; onSort: (k: SortKey) => void; children: React.ReactNode; num?: boolean }) {
+  const { t } = useI18n();
+  const on = sort?.key === id;
+  const Icon = !on ? ArrowUpDown : sort.dir === 1 ? ArrowUp : ArrowDown;
+  return (
+    <th className={num ? 'num' : undefined} aria-sort={on ? (sort.dir === 1 ? 'ascending' : 'descending') : 'none'}>
+      <button type="button" onClick={() => onSort(id)} title={t('Trier cette colonne', 'Sort this column')} style={{ all: 'unset', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5, color: on ? 'var(--text)' : undefined }}>
+        {children}
+        <Icon size={13} aria-hidden="true" style={{ opacity: on ? 1 : 0.4 }} />
+      </button>
+    </th>
   );
 }
 
@@ -294,10 +384,14 @@ export function RegisterPage() {
   const { rows } = useCollection(shipmentRegister);
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState<RegisterFilter>(NO_FILTER);
-  // The history tools (period, customer, totals, Excel) stay hidden until asked for; closing them clears the filters.
-  const [history, setHistory] = useState(false);
+  // null = the default order: newest first.
+  const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 } | null>(null);
+  const onSort = (key: SortKey) => setSort((s) => (s?.key !== key ? { key, dir: 1 } : s.dir === 1 ? { key, dir: -1 } : null));
+  // The filters (customer, carrier, billing, period, totals, Excel) are in view by default; hiding them clears them.
+  const [history, setHistory] = useState(() => localStorage.getItem('imago:registre:filters') !== 'off');
   const toggleHistory = () => {
     if (history) setFilter(NO_FILTER);
+    localStorage.setItem('imago:registre:filters', history ? 'off' : 'on');
     setHistory(!history);
   };
   // The tab lives in the address (?tab=pending), so the KPI tiles and the dashboard widget can open one.
@@ -361,15 +455,26 @@ export function RegisterPage() {
     }
   };
 
+  /** The lines of the open tab: what the filters work on (and count). */
+  const byTab = useMemo(() => rows
+    .filter((r) => (current === 'pending' ? isPending(r) : !isPending(r)))
+    .filter((r) => current === 'all' || current === 'pending' || (current === 'attention' ? needsAttention(r) : r.status === current)), [rows, current]);
+
   const filtered = useMemo(() => {
     const s = q.toLowerCase();
-    return rows
-      .filter((r) => (current === 'pending' ? isPending(r) : !isPending(r)))
-      .filter((r) => current === 'all' || current === 'pending' || (current === 'attention' ? needsAttention(r) : r.status === current))
+    return byTab
       .filter((r) => current === 'pending' || !history || matchesFilter(r, filter))
       .filter((r) => !s || [r.no, r.customer, r.destination, r.jobNo, r.customerPo, r.trackingNo, r.carrier, ...(r.bcShipments ?? []).map((b) => b.no)].some((v) => v.toLowerCase().includes(s)))
-      .sort((a, b) => (current === 'pending' ? a.no.localeCompare(b.no) : b.shipDate.localeCompare(a.shipDate) || b.no.localeCompare(a.no)));
-  }, [rows, q, current, filter, history]);
+      .sort((a, b) => {
+        if (sort) {
+          const x = SORT_VALUE[sort.key](a);
+          const y = SORT_VALUE[sort.key](b);
+          const c = typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), undefined, { numeric: true });
+          if (c) return c * sort.dir;
+        }
+        return current === 'pending' ? a.no.localeCompare(b.no) : b.shipDate.localeCompare(a.shipDate) || b.no.localeCompare(a.no);
+      });
+  }, [byTab, q, current, filter, history, sort]);
 
   const exportExcel = () => {
     downloadXlsx(exportName(filter), registerXlsx(filtered, settings.markupPct));
@@ -438,7 +543,7 @@ export function RegisterPage() {
         <span className="spacer" />
         {current !== 'pending' && (
           <button className={`btn ${history ? 'btn-primary' : 'btn-ghost'}`} onClick={toggleHistory} aria-expanded={history} title={t('Historique : filtrer par période, client ou transporteur, totaux et export Excel', 'History: filter by period, customer or carrier, totals and Excel export')}>
-            <History size={16} /> {t('Historique', 'History')}
+            <History size={16} /> {t('Filtres', 'Filters')}{(filter.from || filter.to || filter.customer || filter.carrier || filter.billing || filter.flag) ? ' •' : ''}
           </button>
         )}
         <div style={{ position: 'relative', width: 300 }}>
@@ -446,22 +551,22 @@ export function RegisterPage() {
           <input className="input" style={{ paddingLeft: 34 }} placeholder={t('No L, client, commande, PO, suivi…', 'L no., customer, order, PO, tracking…')} value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
       </div>
-      {current !== 'pending' && history && <FilterBar f={filter} onChange={setFilter} all={rows.filter((r) => !isPending(r))} shown={filtered} markupPct={settings.markupPct} onExport={exportExcel} />}
+      {current !== 'pending' && history && <FilterBar f={filter} onChange={setFilter} all={byTab} shown={filtered} markupPct={settings.markupPct} onExport={exportExcel} />}
       <div className="card">
         {filtered.length ? (
           <div className="table-wrap">
             <table className="table">
               <thead>
                 <tr>
-                  <th>No</th>
-                  <th>{t('Date d’expédition', 'Shipped date')}</th>
-                  <th>{t('Client', 'Customer')}</th>
-                  <th>{t('Envoi / commande', 'Shipment / order')}</th>
-                  <th>{t('Transporteur', 'Carrier')}</th>
-                  {current === 'pending' ? <th>{t('À vérifier', 'To check')}</th> : <th>{t('Suivi', 'Tracking')}</th>}
-                  <th className="num">{t('Colis', 'Pkgs')}</th>
-                  <th>{t('Frais', 'Freight')}</th>
-                  <th>{t('Statut', 'Status')}</th>
+                  <SortTh id="no" sort={sort} onSort={onSort}>No</SortTh>
+                  <SortTh id="date" sort={sort} onSort={onSort}>{t('Date d’expédition', 'Shipped date')}</SortTh>
+                  <SortTh id="customer" sort={sort} onSort={onSort}>{t('Client', 'Customer')}</SortTh>
+                  <SortTh id="order" sort={sort} onSort={onSort}>{t('Envoi / commande', 'Shipment / order')}</SortTh>
+                  <SortTh id="carrier" sort={sort} onSort={onSort}>{t('Transporteur', 'Carrier')}</SortTh>
+                  {current === 'pending' ? <th>{t('À vérifier', 'To check')}</th> : <SortTh id="tracking" sort={sort} onSort={onSort}>{t('Suivi', 'Tracking')}</SortTh>}
+                  <SortTh id="pkgs" sort={sort} onSort={onSort} num>{t('Colis', 'Pkgs')}</SortTh>
+                  <SortTh id="billing" sort={sort} onSort={onSort}>{t('Frais', 'Freight')}</SortTh>
+                  <SortTh id="status" sort={sort} onSort={onSort}>{t('Statut', 'Status')}</SortTh>
                 </tr>
               </thead>
               <tbody>
