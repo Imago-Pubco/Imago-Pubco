@@ -574,6 +574,10 @@ a.kpi:hover {
   gap: 10px;
   align-items: center;
 }
+/* The icon keeps its size when the message wraps. */
+.toast > svg {
+  flex-shrink: 0;
+}
 
 @media (max-width: 720px) {
   .page {

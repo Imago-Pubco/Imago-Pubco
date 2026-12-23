@@ -432,7 +432,7 @@ export function RegisterPage() {
     let total = 0;
     try {
       for (const f of Array.from(files)) total += await uploadScan(f, user.id);
-      toast(total ? (API_MODE ? t(`${total} bordereau(x) lu(s) — à valider`, `${total} slip(s) read — to confirm`) : t(`${total} bordereau(x) ajouté(s) — à valider. Le texte imprimé est lu; l’écriture à la main (transporteur, suivi, boîtes, coût) est à compléter en développement.`, `${total} slip(s) added — to confirm. The printed text is read; handwriting (carrier, tracking, boxes, cost) is to fill in, in development.`)) : t('Aucun bordereau trouvé dans ce fichier', 'No slip found in this file'), total ? 'ok' : 'err');
+      toast(total ? (API_MODE ? t(`${total} bordereau(x) lu(s) — à valider`, `${total} slip(s) read — to confirm`) : t(`${total === 1 ? '1 bordereau ajouté' : `${total} bordereaux ajoutés`}, à valider. Démo : l’écriture à la main n’est pas lue. Vérifiez transporteur, suivi, boîtes et coût.`, `${total === 1 ? '1 slip' : `${total} slips`} added, to confirm. Demo: handwriting is not read. Check carrier, tracking, boxes and cost.`)) : t('Aucun bordereau trouvé dans ce fichier', 'No slip found in this file'), total ? 'ok' : 'err');
       if (total) setTab('pending');
     } catch (e) {
       toast(e instanceof Error ? e.message : String(e), 'err');
