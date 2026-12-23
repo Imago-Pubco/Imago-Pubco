@@ -178,7 +178,25 @@ body.v3 .grid3 { flex: 1 1 auto; } body.v3 .side3 { align-self: stretch; display
 body.v3 .side3 small { font-weight: 800; color: #3527c4; } body.v2 .card2 small { font-weight: 800; color: #111; }
 body.v4 .no4 { font-weight: 700; } body.v4 .for4 { font-size: 13.5px; } body.v4 .for4 b { font-weight: 800; }
 body.v4 .chip4 { font-weight: 700; font-size: 12px; }
-@media print { body:not(.v1) .page { height: 10.05in; } }
+/* full bleed: no white border; the header is edge to edge, the rest keeps a 0.5in inner margin */
+@page { size: letter; margin: 0; }
+@media screen { body:not(.v1) .page { padding: 0; } }
+@media print { body:not(.v1) .page { width: 8.5in; height: 11in; min-height: 0; } }
+body:not(.v1) .page > * { margin-left: .5in; margin-right: .5in; }
+body:not(.v1) .page > table.p { width: calc(100% - 1in); }
+body:not(.v1) .page > .head2, body:not(.v1) .page > .hero4, body:not(.v1) .page > .band3, body:not(.v1) .page > .red3, body:not(.v1) .page > .gold4 { margin-left: 0; margin-right: 0; border-radius: 0; }
+body:not(.v1) .page > .foot { margin-bottom: .3in; }
+body:not(.v1) .page::after { content: ""; flex: none; height: .2in; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body.v2 .page::after { background: #2a7f55; }
+body.v3 .page::after { background: linear-gradient(90deg, #22d3ee, #7c5cff); }
+body.v4 .page::after { background: linear-gradient(90deg, #8f6a22, #f3dc9a 50%, #8f6a22); }
+body.v2 .head2 { padding: .42in .5in 16px; background: #f1f8f4; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body.v3 .band3 { padding: .42in .5in; }
+body.v4 .hero4 { padding: .45in .5in 18px; min-height: 2.5in; }
+body.v4 .hero4 .ico4 { right: .55in; top: .3in; }
+body.v4 .hero4 .dots { inset: 0; }
+body.v4 .gold4 { margin-bottom: 16px; }
+@media print { body.v4 .hero4 { min-height: 2.45in; } }
 `;
 
 export function proposalHtml(d: ProposalDocData): string {

@@ -8,7 +8,7 @@ import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 import { z } from 'zod';
 import { FINISHES, OPTIONS, PACKAGING_TYPES, STYLES } from '../src/modules/estimating/catalog.ts';
 import type { Material } from '../src/modules/estimating/types.ts';
-import { assertAiQuota, recordClaudeUsage } from './aiUsage.ts';
+import { assertAiQuota, recordAiUsage, recordClaudeUsage } from './aiUsage.ts';
 import { config } from './config.ts';
 import { openaiStructured } from './openai.ts';
 
@@ -239,6 +239,46 @@ const failureOf = (e: unknown): AiChatFailure => {
   return e instanceof Error && /zod|schema|json|parse/i.test(e.message + e.name) ? 'invalid' : 'busy';
 };
 
+/** IA Quote through Google Gemini (REST, no SDK): the answer is constrained to the same JSON schema. */
+async function chatWithGemini(system: string, text: string): Promise<AiChatTurn> {
+  const { $schema: _s, ...schema } = z.toJSONSchema(ChatSchema) as Record<string, unknown>;
+  let res: Response;
+  try {
+    res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(config.ai.model)}:generateContent`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': config.ai.geminiKey },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: system }] },
+        contents: [{ role: 'user', parts: [{ text }] }],
+        generationConfig: { responseMimeType: 'application/json', responseJsonSchema: schema, temperature: 0.2 },
+      }),
+    });
+  } catch (e) {
+    console.error('[quote-chat] Gemini unreachable', e);
+    throw new AiChatError('busy', 'gemini unreachable');
+  }
+  const body = await res.text();
+  if (!res.ok) {
+    console.error(`[quote-chat] Gemini error ${res.status}, model ${config.ai.model}: ${body.slice(0, 300)}`);
+    const reason: AiChatFailure = res.status === 401 || res.status === 403 || (res.status === 400 && /api key/i.test(body)) ? 'auth' : res.status === 404 ? 'model' : res.status === 400 ? 'invalid' : 'busy';
+    throw new AiChatError(reason, `gemini ${res.status}`);
+  }
+  const json = JSON.parse(body) as { candidates?: { content?: { parts?: { text?: string }[] } }[]; usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number } };
+  await recordAiUsage('estimating.chat', config.ai.model, json.usageMetadata?.promptTokenCount, json.usageMetadata?.candidatesTokenCount);
+  const raw = json.candidates?.[0]?.content?.parts?.[0]?.text;
+  let parsed: z.ZodSafeParseResult<AiChatTurn>;
+  try {
+    parsed = ChatSchema.safeParse(raw ? JSON.parse(raw) : undefined);
+  } catch {
+    throw new AiChatError('invalid', 'gemini json');
+  }
+  if (!parsed.success) {
+    console.warn('[quote-chat] Gemini returned no valid result');
+    throw new AiChatError('invalid', 'gemini schema');
+  }
+  return parsed.data;
+}
+
 /** One turn of IA Quote. Returns undefined when AI is off. Throws AiChatError when the AI fails (with the reason), AiQuotaError over the allowance. */
 export async function chatQuote(input: ChatQuoteInput): Promise<AiChatTurn | undefined> {
   if (!config.ai.enabled) return undefined;
@@ -251,6 +291,7 @@ export async function chatQuote(input: ChatQuoteInput): Promise<AiChatTurn | und
     if (!out) throw new AiChatError('other', 'openai');
     return out;
   }
+  if (config.ai.provider === 'gemini') return chatWithGemini(system, text);
   if (config.ai.provider !== 'anthropic') throw new AiChatError('other', `provider ${config.ai.provider || 'none'} is not supported by IA Quote`);
   client ??= new Anthropic();
   // A busy or dropped connection is tried once more; a refused key, an unknown model or an exhausted balance is not.

@@ -15,7 +15,8 @@ export const chosenFirst = (it: EstimateItem): number[] => [chosenQty(it), ...it
 
 /** The items of an estimate; an estimate saved before items existed gets one built from its own spec. */
 export function itemsOf(e: Estimate): EstimateItem[] {
-  if (e.items?.length) return e.items;
+  // Only records saved before items existed have no list at all; a new or emptied quote has an empty list and stays empty.
+  if (e.items) return e.items;
   return [{
     id: `${e.id}_1`, name: e.project, spec: e.spec, quantity: e.quantities[0], quantities: e.quantities, marginPct: e.marginPct, photo: e.photo,
     dielineFileIds: e.dielineFileIds, studioNotes: e.studioNotes,

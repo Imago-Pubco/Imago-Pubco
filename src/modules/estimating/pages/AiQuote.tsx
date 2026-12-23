@@ -82,7 +82,12 @@ export function AiQuote() {
         : s === 502 && e instanceof Error && /ai_failed:credit/.test(e.message) ? t('Le crédit du compte d’IA est épuisé. Un administrateur doit le recharger.', 'The AI account has no credit left. An administrator must top it up.')
         : s === 502 && e instanceof Error && /ai_failed:busy/.test(e.message) ? t('Le service d’IA est surchargé ou injoignable. Réessaie dans un moment.', 'The AI service is overloaded or unreachable. Try again in a moment.')
         : s === 502 && e instanceof Error && /ai_failed:(invalid|refused)/.test(e.message) ? t('L’IA a renvoyé une réponse inutilisable. Réessaie, ou reformule en une phrase.', 'The AI returned an unusable answer. Try again, or rephrase in one sentence.')
-        : t('L’IA n’a pas pu répondre. Réessaie, ou utilise le configurateur de produits.', 'The AI could not answer. Try again, or use the product configurator.');
+        : s === 401 ? t('Ta session a expiré. Reconnecte-toi puis réessaie.', 'Your session has expired. Sign in again, then try again.')
+        : s === 403 ? t('Tu n’as pas le droit d’utiliser l’IA Quote (droit « Estimation : modifier »). Demande-le à un administrateur.', 'You are not allowed to use IA Quote (the “Estimating: edit” right). Ask an administrator.')
+        : s === 404 ? t('Le serveur ne connaît pas encore l’IA Quote : il faut le mettre à jour (déployer la dernière version) puis le redémarrer.', 'The server does not know IA Quote yet: it must be updated (deploy the latest version) and restarted.')
+        : s >= 500 ? t(`Le serveur a rencontré une erreur (${s}${e instanceof Error && e.message ? ' · ' + e.message : ''}). Consulte les journaux du serveur.`, `The server hit an error (${s}${e instanceof Error && e.message ? ' · ' + e.message : ''}). Check the server logs.`)
+        : s === 0 || e instanceof TypeError ? t('Le serveur est injoignable. Vérifie ta connexion, puis réessaie.', 'The server cannot be reached. Check your connection, then try again.')
+        : t(`L’IA n’a pas pu répondre${e instanceof Error && e.message ? ' (' + e.message + ')' : ''}. Réessaie, ou utilise le configurateur de produits.`, `The AI could not answer${e instanceof Error && e.message ? ' (' + e.message + ')' : ''}. Try again, or use the product configurator.`);
   };
 
   /** Sends `history` (ending with the user's message) and adds the AI's answer. */
