@@ -556,6 +556,8 @@
 /* The sidebar must never scroll itself (focus could scroll a hidden-overflow box); the nav scrolls instead. */
 .sidebar {
   overflow: clip;
+  /* Without it, a menu longer than the window makes the sidebar taller than the screen: its end is cut off and nothing scrolls. */
+  min-height: 0;
 }
 .sidebar-nav {
   min-height: 0;
@@ -898,6 +900,27 @@ html:has(.shell) body {
   .main {
     height: 100dvh;
   }
+}
+
+/* Open sidebar: its scroll bar always shows, beside the edge that adjusts the width. */
+.shell:not(.collapsed) .sidebar-nav {
+  overflow-y: scroll;
+  margin-right: 6px;
+  padding-right: 6px;
+}
+.shell:not(.collapsed) .sidebar-nav::-webkit-scrollbar {
+  width: 10px;
+}
+.shell:not(.collapsed) .sidebar-nav::-webkit-scrollbar-track {
+  background: color-mix(in srgb, var(--text-3) 16%, transparent);
+  border-radius: 5px;
+}
+.shell:not(.collapsed) .sidebar-nav::-webkit-scrollbar-thumb {
+  background: var(--text-3);
+  border-radius: 5px;
+}
+.shell:not(.collapsed) .sidebar-nav::-webkit-scrollbar-thumb:hover {
+  background: var(--accent);
 }
 
 /* Right edge of the open sidebar: drag to adjust its width (double-click: standard width). */

@@ -6,7 +6,7 @@ import { useMemo } from 'react';
 import { useCollection } from '@/data/db';
 import { appSettings } from '@/data/stores';
 import { canAccessModule, modules } from '@/modules/registry';
-import { DEFAULT_NAMES, DEFAULT_SECTIONS, RENAMED_SECTIONS } from './menuDefaults';
+import { DEFAULT_NAMES, DEFAULT_SECTIONS, RENAMED_SECTIONS, withQuality } from './menuDefaults';
 import type { ModuleDef } from '@/modules/types';
 import { MENU_LAYOUT_ID, MenuLayoutSchema, type MenuLayout } from './menuSchema';
 
@@ -20,8 +20,14 @@ export const DEFAULT_MENU: MenuLayout = {
   names: { ...DEFAULT_NAMES },
 };
 
-/** Modules the administrator arranges (Administration lives in the user menu; Support TI is pinned at the bottom). */
-export const menuModules = () => modules.filter((m) => m.placement !== 'userMenu' && ![...PINNED_BOTTOM, ...PINNED_TOP].includes(m.id));
+/**
+ * Modules the administrator arranges (Administration lives in the user menu; Support TI is pinned at the bottom; a module with
+ * a `parent` follows it).
+ */
+export const menuModules = () => modules.filter((m) => m.placement !== 'userMenu' && !m.parent && ![...PINNED_BOTTOM, ...PINNED_TOP].includes(m.id));
+
+/** The modules shown inside this one's submenu that the user may open. */
+export const childModules = (id: string, can: (p: string) => boolean) => modules.filter((m) => m.parent === id && canAccessModule(m, can));
 
 export const pinnedTopModules = (can: (p: string) => boolean) => modules.filter((m) => PINNED_TOP.includes(m.id) && canAccessModule(m, can));
 /** The pinned bottom modules the user may open. */
@@ -36,7 +42,7 @@ export function normalizeMenu(saved: MenuLayout | null | undefined): MenuLayout 
   const base = parsed?.success ? parsed.data : DEFAULT_MENU;
   const known = new Set(menuModules().map((m) => m.id));
   const seen = new Set<string>();
-  const sections = base.sections
+  const sections = withQuality(base.sections)
     .map((s) => ({
       ...s,
       label: s.label && RENAMED_SECTIONS[s.id] === s.label.fr ? (DEFAULT_SECTIONS.find((d) => d.id === s.id)?.label ?? s.label) : s.label,
@@ -80,11 +86,14 @@ export function useMenuLayout() {
 /** A module with its display name replaced by the administrator's override, if any. */
 export const withMenuName = (m: ModuleDef, layout: MenuLayout): ModuleDef => (layout.names[m.id] ? { ...m, name: layout.names[m.id] } : m);
 
-/** The sidebar sections with the modules the user may open, in the administrator's order and names. */
-export function resolveSections(layout: MenuLayout, visible: ModuleDef[]) {
-  const byId = new Map(visible.map((m) => [m.id, m]));
+/**
+ * The sidebar sections with the modules the user may open, in the administrator's order and names. Someone who may open a
+ * submenu's module but not the one holding it sees it in that place.
+ */
+export function resolveSections(layout: MenuLayout, can: (p: string) => boolean) {
+  const byId = new Map(menuModules().filter((m) => canAccessModule(m, can)).map((m) => [m.id, m]));
   return layout.sections
-    .map((s) => ({ ...s, modules: s.moduleIds.map((id) => byId.get(id)).filter((m): m is ModuleDef => !!m).map((m) => withMenuName(m, layout)) }))
+    .map((s) => ({ ...s, modules: s.moduleIds.flatMap((id) => byId.get(id) ?? childModules(id, can)).map((m) => withMenuName(m, layout)) }))
     .filter((s) => s.modules.length);
 }
 

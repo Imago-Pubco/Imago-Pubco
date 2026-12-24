@@ -56,6 +56,8 @@ export interface ModuleDef {
    * expand/collapse arrow. For a module whose section already carries its name. Add more nav items later and drop the flag.
    */
   flat?: boolean;
+  /** Id of the module whose submenu shows this one (e.g. Registre Expéditions inside Expédition). It keeps its own address and permissions. */
+  parent?: string;
   /** 'topnav' = full-screen module: no top bar, modules shown as a thin horizontal bar on top. */
   chrome?: 'standard' | 'topnav';
   /** Extra controls rendered in the app top bar while this module is open. */

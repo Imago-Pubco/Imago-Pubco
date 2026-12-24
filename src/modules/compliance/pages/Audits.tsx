@@ -31,7 +31,7 @@ export function Audits() {
   const [edit, setEdit] = useState<Audit | null>(null);
   const manage = can('compliance.audits');
   const nav = useNavigate();
-  /** Those of production (Développement → Non-conformité): shown here, handled there. */
+  /** Those of production (Qualité → Non-conformité): shown here, handled there. */
   const { rows: reports } = useCollection(nonconformities);
   const production = reports.filter((n) => n.status !== 'closed');
 

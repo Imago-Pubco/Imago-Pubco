@@ -7,9 +7,8 @@ import { useAuth } from '@/auth/AuthContext';
 import { API_MODE, useCollection } from '@/data/db';
 import { audit } from '@/data/stores';
 import { useI18n } from '@/i18n';
-import { menuModules, pinnedBottomModules, resolveSections, useMenuLayout } from '@/layout/menuLayout';
+import { childModules, pinnedBottomModules, resolveSections, useMenuLayout } from '@/layout/menuLayout';
 import type { WidgetDef } from '@/modules/types';
-import { canAccessModule } from '@/modules/registry';
 import { MyDayWidget } from '@/modules/tasks/MyDay';
 import { MY_DAY } from './myDay';
 import { HeroAtmosphere, HeroButterfly } from './HeroButterfly';
@@ -87,7 +86,7 @@ function ModuleShortcuts() {
   const { can } = useAuth();
   // Same order and names as the sidebar (Administration → Menu).
   const { layout } = useMenuLayout();
-  const mine = [...resolveSections(layout, menuModules().filter((m) => canAccessModule(m, can))).flatMap((s) => s.modules), ...pinnedBottomModules(can)];
+  const mine = [...resolveSections(layout, can).flatMap((s) => s.modules).flatMap((m) => [m, ...childModules(m.id, can)]), ...pinnedBottomModules(can)];
   if (!mine.length)
     return <div className="muted small">{t('Aucun module ne vous est attribué.', 'No modules assigned to you.')}</div>;
   return (
