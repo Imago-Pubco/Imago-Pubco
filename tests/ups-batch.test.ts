@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { NEW_OPTIONS, accessLine, batchFiles, clean, columnsOf, findHeader, guess, match, serviceFits, setupFor, shipmentsOf, type Options } from '../src/modules/shipping/ups/batch.ts';
+import { NEW_OPTIONS, accessLine, batchFiles, clean, columnsOf, findHeader, guess, match, placeOf, serviceFits, setupFor, shipmentsOf, type Options } from '../src/modules/shipping/ups/batch.ts';
 import { readCsv, readXlsx } from '../src/modules/shipping/ups/xlsxRead.ts';
 import { buildXlsx } from '../src/modules/registre/xlsx.ts';
 
@@ -33,12 +33,12 @@ test('the file: 79 columns in the order of UPS, no headings, no commas inside', 
   assert.equal(lines.length, 3);
   const c = lines[1].split(',');
   assert.equal(c.length, 79);
-  assert.deepEqual(c.slice(0, 20), ["PAT O'NEIL", "PAT O'NEIL", 'CA', "12 RUE DE L'EGLISE", '', '', 'Montreal', 'QC', 'H2X1Y4', '5145550102', '', '0', "pat_o'neil@example.com", '2', '', '2.4', '30', '', '', 'KG']);
+  assert.deepEqual(c.slice(0, 20), ["PAT O'NEIL", "PAT O'NEIL", 'CA', "12 RUE DE L'EGLISE", '', '', 'Montreal', 'QC', 'H2X1Y4', '5145550102', '', '1', "pat_o'neil@example.com", '2', '', '2.4', '30', '', '', 'KG']);
   assert.deepEqual([c[24], c[32], c[35], c[36], c[37], c[38]], ['11', '50102 - SOUTH', "pat_o'neil@example.com", '1', '1', '0']);
 });
 test('a quantity over a full box makes several shipments; 250 to a file', () => {
   const m = { ...map, qty: { cols: ['# of signs'], fixed: '' } };
-  assert.deepEqual(shipmentsOf(LIST, h, m, { ...o, perBox: 20 }).list.map((s) => s.boxes), [1, 3, 1]);
+  assert.deepEqual(shipmentsOf(LIST, h, m, { ...o, boxMode: 'qty', perBox: 20 }).list.map((s) => s.boxes), [1, 3, 1]);
   const { list } = shipmentsOf(LIST, h, map, o);
   const many = Array.from({ length: 251 }, () => list[0]);
   assert.deepEqual(batchFiles(many, o).map((f) => f.trimEnd().split('\r\n').length), [250, 1]);
@@ -101,4 +101,25 @@ test('a worldwide service is refused between Canadian addresses, as UPS does', (
   assert.deepEqual(['11', '02', '13', '01', '14', '65', '08', '07', '03', ''].map((c) => serviceFits(c, ['CA', 'CA'])), [true, true, true, true, true, false, false, false, false, false]);
   assert.deepEqual(['11', '13', '65'].map((c) => serviceFits(c, ['US'])), [true, false, true]);
   assert.deepEqual(['11', '13', '65'].map((c) => serviceFits(c, ['CA', 'US'])), [true, false, false]);
+});
+test('homes and businesses: read from the address, from the list, and shown when they disagree', () => {
+  const p = (contact: string, company: string, address1: string, address2 = '') => placeOf({ contact, company, address1, address2, address3: '' } as never);
+  assert.deepEqual([p('ANNE ROY', '501 - NORTH', '10 WHITE COURT'), p('ANNE ROY', '', '1 MAIN'), p('ANNE ROY', 'X', 'p-ENT ANNE ROY', '27 RUE CITADEL'), p('A', 'X', '1 MAIN', 'APP 2')], ['home', 'home', 'home', 'home']);
+  assert.deepEqual([p('ANNE ROY', '501 - NORTH', 'CITY STORAGE - UNIT 3'), p('A', 'EXAMPLE CO. LTD', '1 MAIN'), p('A', '', 'ENTREPÔT PUBLIC', 'PORTE #4'), p('A', '', 'INSTORAGE LP')], ['business', 'business', 'business', 'business']);
+  assert.equal(p('ANNE ROY', 'SUNSET', '1 MAIN'), 'unsure');
+  const rows = [['Name', 'Address', 'City', 'Province', 'Postal code', 'Res Ind'], ['ANNE ROY', '1 MAIN ST', 'TORONTO', 'ON', 'M5V2T6', '0'], ['SAM LEE', 'CITY STORAGE', 'TORONTO', 'ON', 'M5V2T6', 'Storage Unit'], ['PAT LEE', '2 MAIN ST', 'TORONTO', 'ON', 'M5V2T6', 'Residential'], ['JO LEE', '3 MAIN ST', 'TORONTO', 'ON', 'M5V2T6', '']];
+  const m = guess(rows, 0);
+  assert.deepEqual(m.residential?.cols, ['Res Ind']);
+  const run = (x: Partial<Options>, f = {}) => shipmentsOf(rows, 0, m, { ...o, packaging: '1', ...x }, f).list.map((s) => s.values.residential + (s.place ? '?' : '')).join(' ');
+  assert.equal(run({}), '0? 0 1 1');
+  assert.equal(run({ homes: 'auto' }), '1 0 1 1');
+  assert.equal(run({ homes: 'no' }), '0 0 0 0');
+  assert.equal(run({}, { 2: { residential: '1' } }), '1 0 1 1');
+  assert.equal(batchFiles(shipmentsOf(rows, 0, m, { ...o, homes: 'auto' }).list, o)[0].split('\r\n')[0].split(',')[11], '1');
+});
+test('a fixed number of boxes ignores the quantity; a missing quantity is asked for', () => {
+  const m = { ...map, qty: { cols: ['# of signs'], fixed: '' } };
+  assert.deepEqual(shipmentsOf(LIST, h, m, { ...o, boxes: 2, perBox: 20 }).list.map((s) => s.boxes), [2, 2, 2]);
+  const { list } = shipmentsOf(LIST, h, { ...m, qty: { cols: ['adress3'], fixed: '' } }, { ...o, boxMode: 'qty', perBox: 20 });
+  assert.deepEqual(list[0].problems, [{ field: 'qty', code: 'missing', level: 'error' }]);
 });

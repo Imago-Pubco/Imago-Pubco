@@ -13,6 +13,8 @@ import { UpsLabel } from '../ups/UpsLabel';
 
 const fileName = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '') || 'liste';
 
+const whole = (s: string) => Math.max(0, Math.floor(Number(s)) || 0);
+
 function saveText(name: string, text: string) {
   const url = URL.createObjectURL(new Blob([text], { type: 'text/csv' }));
   const a = document.createElement('a');
@@ -55,7 +57,7 @@ export function UpsBatch() {
 
   /** Anything that changes the list makes the files already made out of date. */
   const edit = (fn: () => void) => { setSaved(undefined); fn(); };
-  const useSetup = (s: Setup) => edit(() => { setMap(s.map); setOptions({ ...NEW_OPTIONS, ...s.options }); setSetupName(s.name); });
+  const useSetup = (s: Setup) => edit(() => { setMap(s.map); setOptions({ ...NEW_OPTIONS, ...s.options, boxMode: (s.options as Partial<Options>).boxMode ?? (s.options.perBox && s.map.qty?.cols.length ? 'qty' : 'fixed') }); setSetupName(s.name); });
   const openTab = (sheets: Sheet[], i: number, at = findHeader(sheets[i].rows)) => {
     setTab(i);
     setHeader(at);
@@ -91,7 +93,13 @@ export function UpsBatch() {
   const fixed = (id: FieldId, v: string) => edit(() => setMap((m) => ({ ...m, [id]: { cols: [], fixed: v } })));
   const opt = (p: Partial<Options>) => edit(() => setOptions((o) => ({ ...o, ...p })));
 
+  const inList = (id: FieldId) => !!map[id]?.cols.length;
   const fix = (r: number, id: FieldId, v: string) => edit(() => setFixes((f) => ({ ...f, [r]: { ...f[r], [id]: v } })));
+  const byList = options.homes === 'list' && inList('residential');
+  const homes = list.filter((s) => s.values.residential === '1').length;
+  const byQty = options.boxMode === 'qty';
+  const pieces = list.reduce((n, s) => n + (Number(s.values.qty) || 0), 0);
+  const doubts = list.filter((s) => s.place);
   const codes = list.flatMap((s) => { const id = accessLine(s.values); return id ? [{ s, id }] : []; });
 
   const saveSetup = async () => {
@@ -117,14 +125,13 @@ export function UpsBatch() {
     setBusy(false);
   };
 
-  const inList = (id: FieldId) => !!map[id]?.cols.length;
   const has = (id: FieldId) => inList(id) || !!map[id]?.fixed;
   const own = options.packaging === '2';
   const abroad = list.some((s) => s.values.country !== 'CA');
   const dims = (['length', 'width', 'height'] as const).filter((id) => has(id)).length;
   const countries = list.map((s) => s.values.country);
   const serviceOk = serviceFits(options.service, countries);
-  const ready = !blocked && serviceOk && !!options.account.trim() && !(own && dims > 0 && dims < 3);
+  const ready = !blocked && (options.boxMode === 'qty' ? options.perBox > 0 : options.boxes > 0) && serviceOk && !!options.account.trim() && !(own && dims > 0 && dims < 3);
   type State = 'list' | 'all' | 'todo' | 'optional';
   const row = (key: string, label: string, state: State, control: ReactNode, note?: string) => (
     <li key={key} className={`is-${state}`}>
@@ -174,12 +181,21 @@ export function UpsBatch() {
               {row('packaging', t('Emballage', 'Packaging'), 'all', <select className="select" aria-label={t('Emballage', 'Packaging')} value={options.packaging} onChange={(e) => opt({ packaging: e.target.value })}>{PACKAGING.map(([c, fr, en]) => <option key={c} value={c}>{t(fr, en)}</option>)}</select>)}
               {row('weight', t('Poids d’une boîte', 'Weight of a box'), need('weight', own), <>{typed('weight', { numeric: true })}<select className="select" aria-label={t('Unités', 'Units')} value={options.units} onChange={(e) => opt({ units: e.target.value as Options['units'] })}><option value="KG">kg / cm</option><option value="LB">lb / {t('po', 'in')}</option></select></>)}
               {own && row('dims', t('Dimensions de la boîte', 'Box dimensions'), dims === 3 ? (inList('length') ? 'list' : 'all') : dims ? 'todo' : 'optional', <>{typed('length', { numeric: true })}×{typed('width', { numeric: true })}×{typed('height', { numeric: true, unit: cm })}</>, dims ? undefined : t('Facultatif pour UPS, mais recommandé : UPS facture selon le volume', 'Optional for UPS, but recommended: UPS bills by volume'))}
-              {row('qty', t('Quantité par envoi', 'Quantity per shipment'), inList('qty') ? 'list' : 'optional', <><select className="select" aria-label={t('Colonne de la quantité', 'Quantity column')} value={map.qty?.cols[0] ?? ''} onChange={(e) => (e.target.value ? assign('qty', e.target.value, false) : fixed('qty', ''))}><option value="">{t('Pas de colonne', 'No column')}</option>{cols.map((c) => <option key={c.key}>{c.key}</option>)}</select>{inList('qty') && <label className="ub-in"><input className="input" style={{ width: 80 }} inputMode="numeric" value={options.perBox || ''} placeholder="—" onChange={(e) => opt({ perBox: Math.max(0, Math.floor(Number(e.target.value)) || 0) })} /> {t('par boîte', 'per box')}</label>}</>, inList('qty') && !options.perBox ? t('Une boîte par ligne. Indiquez combien vont dans une boîte pour en faire plusieurs.', 'One box per line. Say how many fit in a box to make several.') : undefined)}
+              {row('qty', t('Nombre de boîtes', 'Number of boxes'), byQty ? (inList('qty') && options.perBox ? 'list' : 'todo') : options.boxes ? 'all' : 'todo', <span className="ub-opts">
+                <span className="ub-in"><label><input type="radio" name="ub-boxes" checked={!byQty} onChange={() => opt({ boxMode: 'fixed' })} /> {t('Nombre fixe', 'Fixed number')}</label>
+                  {!byQty && <label className="ub-in"><input className="input" style={{ width: 80 }} inputMode="numeric" aria-label={t('Boîtes par destinataire', 'Boxes per recipient')} value={options.boxes || ''} onChange={(e) => opt({ boxes: Math.min(250, whole(e.target.value)) })} /> {t('par destinataire', 'per recipient')}</label>}</span>
+                <span className="ub-in"><label><input type="radio" name="ub-boxes" checked={byQty} onChange={() => opt({ boxMode: 'qty' })} /> {t('Selon la quantité', 'From the quantity')}</label>
+                  {byQty && <><select className="select" aria-label={t('Colonne de la quantité', 'Quantity column')} value={map.qty?.cols[0] ?? ''} onChange={(e) => (e.target.value ? assign('qty', e.target.value, false) : fixed('qty', ''))}><option value="">{t('Choisir la colonne…', 'Choose the column…')}</option>{cols.map((c) => <option key={c.key}>{c.key}</option>)}</select>
+                    <label className="ub-in">÷ <input className="input" style={{ width: 80 }} inputMode="numeric" value={options.perBox || ''} onChange={(e) => opt({ perBox: whole(e.target.value) })} /> {t('par boîte', 'per box')}</label></>}</span>
+              </span>, !byQty ? (options.boxes ? t(`${boxesOf(list)} boîtes en tout`, `${boxesOf(list)} boxes in all`) : t('Entrez le nombre de boîtes', 'Enter the number of boxes')) : !inList('qty') ? t('Choisissez la colonne de la quantité', 'Choose the quantity column') : !options.perBox ? t('Entrez combien de pièces entrent dans une boîte', 'Enter how many pieces fit in a box') : t(`${pieces} pièces ÷ ${options.perBox} = ${boxesOf(list)} boîtes, arrondi au haut pour chaque destinataire`, `${pieces} pieces ÷ ${options.perBox} = ${boxesOf(list)} boxes, rounded up for each recipient`))}
               {row('ref1', t('Référence 1 (no de docket, magasin…)', 'Reference 1 (docket no., store…)'), need('ref1', false), typed('ref1', { wide: true }))}
               {row('ref2', t('Référence 2', 'Reference 2'), need('ref2', false), typed('ref2', { wide: true }))}
               {(abroad || has('goods')) && row('goods', t('Description du contenu', 'Description of goods'), need('goods', abroad), typed('goods', { wide: true }))}
+              {row('homes', t('Résidence ou commerce', 'Home or business'), byList ? 'list' : 'all', <select className="select" aria-label={t('Résidence ou commerce', 'Home or business')} value={byList ? `col:${map.residential!.cols[0]}` : options.homes === 'list' ? 'auto' : options.homes} onChange={(e) => { const v = e.target.value; if (v.startsWith('col:')) assign('residential', v.slice(4), false); opt({ homes: v.startsWith('col:') ? 'list' : (v as Options['homes']) }); }}>
+                <option value="auto">{t('Détecter selon l’adresse', 'Detect from the address')}</option><option value="yes">{t('Toutes des résidences', 'All homes')}</option><option value="no">{t('Tous des commerces', 'All businesses')}</option>
+                <optgroup label={t('Selon une colonne de la liste', 'From a column of the list')}>{cols.map((c) => <option key={c.key} value={`col:${c.key}`}>{c.key}</option>)}</optgroup>
+              </select>, `${t(`${homes} résidences, ${list.length - homes} commerces`, `${homes} homes, ${list.length - homes} businesses`)}${doubts.length ? t(` · ${doubts.length} à confirmer plus bas`, ` · ${doubts.length} to confirm below`) : ''}`)}
               {row('more', t('Options', 'Options'), 'optional', <span className="ub-opts">
-                <label><input type="checkbox" checked={options.residential} onChange={(e) => opt({ residential: e.target.checked })} /> {t('Adresses résidentielles', 'Residential addresses')}</label>
                 <label><input type="checkbox" checked={options.signature === 'S'} onChange={(e) => opt({ signature: e.target.checked ? 'S' : '' })} /> {t('Signature requise', 'Signature required')}</label>
                 <label><input type="checkbox" checked={options.notify} onChange={(e) => opt({ notify: e.target.checked })} /> {t('UPS avise le destinataire par courriel', 'UPS emails the recipient')}</label>
               </span>)}
@@ -202,6 +218,19 @@ export function UpsBatch() {
             </div>
             {all.ignored.length > 0 && <p className="small muted">{t('Lignes sans adresse, laissées de côté', 'Rows without an address, set aside')} : {all.ignored.slice(0, 8).map((x) => `${x.row} (${x.text})`).join(' ; ')}{all.ignored.length > 8 && ` … +${all.ignored.length - 8}`}</p>}
             <ProblemList list={[...errors, ...warned]} onFix={fix} onSkip={(r) => edit(() => setSkipped((s) => [...s, r]))} />
+            {doubts.length > 0 && (
+              <details className="ub-codes" open>
+                <summary>{t(`Résidence ou commerce ? (${doubts.length} à confirmer)`, `Home or business? (${doubts.length} to confirm)`)}</summary>
+                <p className="small muted">{byList ? t('La liste dit une chose, l’adresse en suggère une autre. Sans réponse, la liste l’emporte.', 'The list says one thing, the address suggests another. Without an answer, the list wins.') : t('Rien ne permet de trancher. Sans réponse, UPS reçoit « commerce ».', 'Nothing settles it. Without an answer, UPS receives “business”.')}{byList && <> <button type="button" className="ub-undo" onClick={() => opt({ homes: 'auto' })}>{t('Suivre plutôt l’adresse pour tous', 'Follow the address for all instead')}</button></>}</p>
+                <div className="ub-fix">{doubts.slice(0, 80).map((s) => (
+                  <div key={s.row}>
+                    <div><b>{s.values.contact || s.values.company}</b><small>{t('Ligne', 'Row')} {s.row}</small></div>
+                    <span className="small">{[s.values.address1, s.values.address2, s.values.address3].filter(Boolean).join(', ')}</span>
+                    <span className="row" style={{ gap: 6 }}>{(['1', '0'] as const).map((v) => <button key={v} type="button" className={`btn btn-sm${s.place === (v === '1' ? 'home' : 'business') ? ' btn-primary' : ''}`} onClick={() => fix(s.row, 'residential', v)}>{v === '1' ? t('Résidence', 'Home') : t('Commerce', 'Business')}</button>)}</span>
+                  </div>
+                ))}</div>
+              </details>
+            )}
             {codes.length > 0 && (
               <details className="ub-codes" open>
                 <summary>{t(`Codes d’accès imprimés sur l’étiquette (${codes.length})`, `Entry codes printed on the label (${codes.length})`)}</summary>
