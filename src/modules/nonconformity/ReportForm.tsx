@@ -1,9 +1,10 @@
 /** The report's form: opening one by hand, completing one raised by production, correcting, closing, reopening, deleting. */
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { Camera, RotateCcw, Trash2, X } from 'lucide-react';
+import { Camera, ImagePlus, RotateCcw, Trash2, X } from 'lucide-react';
 import { useAuth } from '@/auth/AuthContext';
 import { effectivePermissions, hasPermission } from '@/auth/permissions';
+import { LiveCamera, hasCamera } from '@/components/LiveCamera';
 import { Modal, useToast } from '@/components/ui';
 import { useCollection } from '@/data/db';
 import { groups } from '@/data/stores';
@@ -11,6 +12,7 @@ import { useI18n } from '@/i18n';
 import { workOrders } from '@/modules/workorders/stores';
 import { useUsers } from '@/modules/workorders/ui';
 import { STEPS, canClose, changedDetails, cleanJobNo, isReady, jobNoOf, lossOf, lostUnits, ncCheck, sameOpen, type NcAct, type NcCosts, type NcDetails, type NcPatch, type Nonconformity, type Tick, type TrackedField } from './model';
+import { FloorFacts, useFloorFacts } from './FloorFacts';
 import { createReport, deleteReport, photoUrl, updateReport, uploadPhoto } from './stores';
 
 /** Who can follow a report: active people allowed to handle nonconformities. */
@@ -58,9 +60,13 @@ function Photos({ d, patch, locked, onBusy }: { d: Draft; patch: (f: (d: Draft) 
   const toast = useToast();
   const input = useRef<HTMLInputElement>(null);
   const [sending, setSending] = useState(false);
+  const [camera, setCamera] = useState(false);
+  /** Photos can be taken faster than they are sent: the form waits for the last one. */
+  const pending = useRef(0);
   const photos = d.photos ?? [];
-  const add = async (files: FileList | null) => {
+  const add = async (files: ArrayLike<File> | null) => {
     if (!files?.length) return;
+    pending.current++;
     setSending(true);
     onBusy(true);
     try {
@@ -73,8 +79,10 @@ function Photos({ d, patch, locked, onBusy }: { d: Draft; patch: (f: (d: Draft) 
         }
       }
     } finally {
-      setSending(false);
-      onBusy(false);
+      if (--pending.current === 0) {
+        setSending(false);
+        onBusy(false);
+      }
       if (input.current) input.current.value = '';
     }
   };
@@ -96,11 +104,17 @@ function Photos({ d, patch, locked, onBusy }: { d: Draft; patch: (f: (d: Draft) 
             )}
           </div>
         ))}
+        {!locked && camera && <LiveCamera onShot={(f) => void add([f])} onClose={() => setCamera(false)} />}
         {!locked && (
           <>
+            {hasCamera() && !camera && (
+              <button type="button" className="btn btn-sm" onClick={() => setCamera(true)}>
+                <Camera size={14} /> {t('Prendre une photo', 'Take a picture')}
+              </button>
+            )}
             <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" multiple hidden onChange={(e) => void add(e.target.files)} />
             <button type="button" className="btn btn-sm" disabled={sending} onClick={() => input.current?.click()}>
-              <Camera size={14} /> {sending ? t('Envoi…', 'Uploading…') : t('Ajouter des photos', 'Add photos')}
+              <ImagePlus size={14} /> {sending ? t('Envoi…', 'Uploading…') : t('Choisir des photos', 'Choose photos')}
             </button>
           </>
         )}
@@ -129,7 +143,7 @@ function Details({ d, patch, all, selfId, locked, onBusy }: { d: Draft; patch: (
           <datalist id="nc-jobs">{jobs.filter((w) => w.status !== 'cancelled').map((w) => <option key={w.id} value={jobNoOf(w)}>{[w.no, w.customer, w.project].filter(Boolean).join(' · ')}</option>)}</datalist>
           {job && (
             <small className="faint">
-              {can('workorders.access') ? <Link to={`/workorders/dossier/${job.id}`}>{t('Dossier', 'File')} {job.no}</Link> : job.no} · {job.customer}
+              {can('workorders.access') ? <Link className="nc-file" to={`/workorders/dossier/${job.id}`}>{t('Dossier', 'Docket')} {job.no}</Link> : job.no} · {job.customer}
             </small>
           )}
         </label>
@@ -252,6 +266,21 @@ export function ReportModal({ nc, all, onClose }: { nc: Nonconformity; all: Nonc
   const locked = !canEdit || nc.status === 'closed';
   const patch = (f: (d: Draft) => Partial<Draft>) => setD((x) => ({ ...x, ...f(x) }));
 
+  // To complete: what the operator recorded fills in the form, until someone types their own words.
+  const facts = useFloorFacts(nc);
+  const filled = useRef('');
+  useEffect(() => {
+    if (!draft || !facts.description) return;
+    const last = filled.current;
+    filled.current = facts.description;
+    const total = nc.scrap + nc.rejects;
+    setD((x) => ({
+      ...x,
+      ...(x.description === last ? { description: facts.description } : {}),
+      ...(facts.scrap + facts.rejects === total && x.scrap === nc.scrap && x.rejects === nc.rejects ? { scrap: facts.scrap, rejects: facts.rejects } : {}),
+    }));
+  }, [draft, facts, nc.scrap, nc.rejects]);
+
   const run = async (fn: () => Promise<string>) => {
     setBusy(true);
     try {
@@ -319,7 +348,7 @@ export function ReportModal({ nc, all, onClose }: { nc: Nonconformity; all: Nonc
     >
       {draft && (
         <p className="alert alert-warn" style={{ marginTop: 0 }}>
-          {t(`La perte inscrite sur « ${nc.opLabel} » dépasse l’extra prévu de plus de 5 %. Décrivez ce qui s’est passé.`, `The waste recorded on "${nc.opLabel}" exceeds the planned extra by more than 5%. Describe what happened.`)}
+          {t(`La perte inscrite sur « ${nc.opLabel} » dépasse l’extra prévu de plus de 5 %. ${facts.description ? 'Vérifiez ce que l’opérateur a inscrit et complétez.' : 'Décrivez ce qui s’est passé.'}`, `The waste recorded on "${nc.opLabel}" exceeds the planned extra by more than 5%. ${facts.description ? 'Check what the operator recorded and complete it.' : 'Describe what happened.'}`)}
         </p>
       )}
       {!draft && (
@@ -335,6 +364,7 @@ export function ReportModal({ nc, all, onClose }: { nc: Nonconformity; all: Nonc
         </label>
       )}
       <Details d={d} patch={patch} all={all} selfId={nc.id} locked={locked} onBusy={setBusy} />
+      <FloorFacts facts={facts} />
       {!draft && (
         <>
           <hr style={{ border: 0, borderTop: '1px solid var(--border)', margin: '18px 0' }} />

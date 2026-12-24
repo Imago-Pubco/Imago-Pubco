@@ -12,6 +12,10 @@ export interface DocketCheck {
   done: boolean;
   /** Free text: the day it was done. */
   date: string;
+  /** Not needed for this job: it holds nothing back. */
+  na?: boolean;
+  /** Who ticked it, when it was ticked on the production file. */
+  by?: string;
 }
 
 export interface DocketMaterialRow {
@@ -118,7 +122,7 @@ export function newDocket(wo: WorkOrder): Docket {
     repetition: [],
     blanket: [],
     prepCommercial: checks(['Liste des matières premières', 'Estimation', 'PO client reçu', 'Formulaire d’achat complété', 'Modèle client (référence)']),
-    prepStudio: checks(['Die line pour prototype', 'Prototype', 'Approbation couleur', 'Présentation 3D', 'PPS approuvé', 'PDF approuvé']),
+    prepStudio: checks(['Die line pour prototype', 'Prototype', 'Approbation couleur', 'Présentation 3D', 'PPS approuvé', 'PDF approuvé', 'Die line finale approuvée']),
     prepProduction: checks(['Matrice : existante / nouvelle', 'Guide de production', 'Guide de tolérance qualité', '']),
     materials: [emptyMaterial(), emptyMaterial(), emptyMaterial(), emptyMaterial()],
     production: [emptyProd(), emptyProd(), emptyProd(), emptyProd()],

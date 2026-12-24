@@ -19,6 +19,10 @@ import { useEstimateFile } from '../useEstimateFile';
 import { rebuildEstimate } from '../rebuildEstimate';
 import { applyOpWork, opFlags, OperationsTable } from '../OperationsTable';
 import { linkOf, purchaseRows } from '../purchaseRows';
+import { PrepressCard } from '../PrepressCard';
+import { JobAnalysis } from '../JobAnalysis';
+import { MachinePlan } from '../MachinePlan';
+import { PullSheetCard } from '../PullSheetCard';
 import { favKey, loadFavs } from './ProductionFiles';
 import type { FileSheet, OpWork, PurchaseForm, PurchaseLine, WorkOrder } from '../types';
 
@@ -598,6 +602,10 @@ function FileScreen({ wo }: { wo: WorkOrder }) {
             </div>
           </aside>
 
+          <PrepressCard wo={wo} me={me} canWork={canWork} canManage={canManage} />
+          <MachinePlan woId={wo.id} canManage={canManage} />
+          {item && <PullSheetCard wo={wo} item={item} me={me} canManage={canManage} />}
+
           <div className="fl-bottom">
             <div className="fl-nbox">
               <span className="fl-nlabel">{t('Notes sur le formulaire', 'Form notes')}</span>
@@ -867,7 +875,7 @@ function DetailsTab({ file, item, setItemId, state, flip, onOrder, client, onWor
             </>
           }
         >
-          <OperationsTable workOrderId={wo.id} item={item} ops={item.ops} state={state} fileNo={wo.no} client={client} project={item?.name ?? ''} canWork={canWork} flip={flip} onOrder={onOrder} onWork={onWork} />
+          <OperationsTable workOrderId={wo.id} gate={wo} item={item} ops={item.ops} state={state} fileNo={wo.no} client={client} project={item?.name ?? ''} canWork={canWork} flip={flip} onOrder={onOrder} onWork={onWork} />
           <div className="fl-totals">
             <span>
               {t('Total', 'Total')} : <b>{hms(totalH)}</b>
@@ -877,6 +885,7 @@ function DetailsTab({ file, item, setItemId, state, flip, onOrder, client, onWor
             </span>
           </div>
         </Card>
+      <JobAnalysis woId={wo.id} />
       {can('estimating.pricing.view') && (
         <Card title={t('Coût du projet', 'Project cost')} className="fl-wide">
           <CostSummary cost={fileCost(wo, file, reports)} />

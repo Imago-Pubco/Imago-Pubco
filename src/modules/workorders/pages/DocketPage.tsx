@@ -101,7 +101,7 @@ function Checklist({ title, items, onChange, disabled }: { title: string; items:
       <h3>{title}</h3>
       {items.map((c, i) => (
         <div key={i} className="dk-ck">
-          <button type="button" disabled={disabled} className={`dk-box ${c.done ? 'on' : ''}`} aria-pressed={c.done} aria-label={c.label || title} onClick={() => patch(i, { done: !c.done })} />
+          <button type="button" disabled={disabled} className={`dk-box ${c.done ? 'on' : ''}`} aria-pressed={c.done} aria-label={c.label || title} onClick={() => patch(i, { done: !c.done, na: undefined, by: undefined, ...(c.na ? { date: '' } : {}) })} />
           <Cell value={c.label} onChange={(v) => patch(i, { label: v })} readOnly={disabled} />
           <input className="dk-in dk-date" value={c.date} readOnly={disabled} placeholder="date" aria-label="Date" onChange={(e) => patch(i, { date: e.target.value })} />
         </div>

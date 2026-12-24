@@ -135,7 +135,7 @@ export function registerNcRoutes(r: express.Router, { wrap, me, forbid, audit }:
     const { workOrderId, ...op } = read(Check, req.body);
     const report = await exclusive(async () => {
       const job = await db.getDoc<Job & db.Doc>(JOBS, workOrderId);
-      if (!job) throw new HttpError(404, 'Dossier introuvable / File not found');
+      if (!job) throw new HttpError(404, 'Dossier introuvable / Docket not found');
       const all = await db.listDocs<Nonconformity>(NCS);
       const out = checkJob(all, job, op, a.user.displayName, new Date().toISOString());
       if (out.removeId) {

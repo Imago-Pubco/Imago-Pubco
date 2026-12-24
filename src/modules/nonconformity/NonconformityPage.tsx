@@ -56,7 +56,7 @@ export function NonconformityPage() {
       <PageHeader
         eyebrow={t('Développement — Qualité', 'Development — Quality')}
         title={t('Non-conformités', 'Nonconformities')}
-        subtitle={t('Requise quand la gâche et les rejets dépassent l’extra prévu de plus de 5 %. La production les ouvre depuis ses dossiers ; celles des audits de conformité sont dans la même liste.', 'Required when scrap and rejects exceed the planned extra by more than 5%. Production raises them from its files; those of the compliance audits are in the same list.')}
+        subtitle={t('Requise quand la gâche et les rejets dépassent l’extra prévu de plus de 5 %. La production les ouvre depuis ses dossiers ; celles des audits de conformité sont dans la même liste.', 'Required when scrap and rejects exceed the planned extra by more than 5%. Production raises them from its dockets; those of the compliance audits are in the same list.')}
         actions={
           <>
             <button className="btn" onClick={exportExcel} disabled={!shown.length}><Download size={16} /> Excel</button>

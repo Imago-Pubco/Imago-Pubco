@@ -1114,3 +1114,50 @@
 @media print { .dk-in.dk-auto::placeholder { color: inherit; } }
 .pf-nc { white-space: nowrap; }
 .pf-nc.is-open { color: var(--err); }
+
+/* Prepress checks of a production file, and the operations they hold */
+.pg-card { grid-column: 1 / -1; }
+.pg-card ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 8px; }
+.pg-card li { display: flex; align-items: center; gap: 8px; border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; min-height: 58px; }
+.pg-card li.is-done { background: var(--ok-bg); border-color: transparent; }
+.pg-card li.is-na { opacity: .7; }
+.pg-tick { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; border: 0; background: none; padding: 4px 0; text-align: left; color: inherit; font: inherit; cursor: pointer; }
+.pg-tick:disabled { cursor: default; }
+.pg-tick i { flex: none; width: 22px; height: 22px; border: 2px solid var(--text-3); border-radius: 6px; display: grid; place-items: center; }
+.is-done .pg-tick i { background: var(--ok); border-color: var(--ok); color: #fff; }
+.pg-tick b { display: block; font-size: 14px; font-weight: 600; }
+.pg-tick small { color: var(--text-2); font-size: 12px; }
+.pg-sum { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; padding: 3px 10px; border-radius: 99px; }
+.pg-sum.is-open { background: var(--warn-bg); color: var(--warn); }
+.pg-sum.is-ok { background: var(--ok-bg); color: var(--ok); }
+.fl-opname > span:has(.pg-held) { flex-wrap: wrap; }
+.pg-held { flex: 1 0 100%; order: 9; display: flex; align-items: center; gap: 5px; font-style: normal; font-size: 12px; color: var(--warn); }
+.pg-stop { display: flex; gap: 10px; align-items: flex-start; margin: 10px 0; padding: 10px 12px; border-radius: 10px; background: var(--warn-bg); color: var(--warn); }
+.pg-stop svg { flex: none; margin-top: 2px; }
+.pg-stop b { display: block; }
+/* Pull Sheets of each operation. */
+.pg-card li.ps-row { flex-wrap: wrap; justify-content: space-between; }
+.ps-row b { display: block; font-size: 14px; font-weight: 600; }
+.ps-row small { color: var(--text-2); font-size: 12px; }
+.ps-inputs { display: flex; gap: 8px; }
+.ps-field { display: grid; gap: 2px; font-size: 12px; color: var(--text-2); }
+.ps-field .input { width: 104px; }
+/* Machine of each step, set by the planner. */
+.mp-card { margin-bottom: 16px; }
+.mp-card header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.mp-card header h2 { font-size: 16px; margin: 0; }
+.mp-card ul { margin-top: 10px; }
+.mp-pick { display: grid; gap: 6px; min-width: 190px; }
+/* Estimated against actual, at the end of a job. */
+.ja-sums { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
+.ja-sums > div { display: grid; gap: 2px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; }
+.ja-sums b { font-size: 20px; }
+.ja small { color: var(--text-2); font-size: 12px; font-weight: 400; }
+.ja .is-bad { color: var(--err); font-weight: 700; }
+.ja-step { margin-top: 18px; overflow-x: auto; }
+.ja-step h3 { margin: 0 0 6px; font-size: 15px; }
+.ja-step .num { text-align: right; }
+.ja-step dl { margin: 8px 0 0; display: grid; gap: 4px; font-size: 13px; }
+.ja-step dl > div { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 8px; }
+.ja-step dt { color: var(--text-2); }
+.ja-step dd { margin: 0; white-space: pre-line; }

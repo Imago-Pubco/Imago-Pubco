@@ -70,6 +70,7 @@ export function buildEntries(open: WorkOrder[], ctx: PlanContext): PlanEntry[] {
     if (!fromEstimate) continue;
     for (const s of steps) {
       const w = wo.fileState?.opWork?.[s.key];
+      const planned = wo.fileState?.opMachines?.[s.key]?.machine;
       const started = !!w?.startedAt || (w?.spentH ?? 0) > 0;
       const task: WorkOrderTask = {
         id: `op:${s.key}`,
@@ -80,7 +81,7 @@ export function buildEntries(open: WorkOrder[], ctx: PlanContext): PlanEntry[] {
         dueAt: wo.fileState?.opDates?.[s.key],
         hours: s.hours,
       };
-      out.push({ wo, task, centre: ctx.centreOf(s.label, s.defId), dept: task.department, hours: s.hours ?? 0, isStep: true });
+      out.push({ wo, task, centre: (planned && ctx.centreOf(planned)) || ctx.centreOf(s.label, s.defId), dept: task.department, hours: s.hours ?? 0, isStep: true });
     }
   }
   return out;

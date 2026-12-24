@@ -26,6 +26,15 @@ export const WO_STATUS_LABEL: Record<WorkOrderStatus, L> = {
   cancelled: { fr: 'Annulé', en: 'Cancelled' },
 };
 
+/** The planner's choice of machine for an operation. `reason`: why it is not the estimate's. */
+export interface PlannedMachine {
+  center: string;
+  machine: string;
+  by: string;
+  at: string;
+  reason?: string;
+}
+
 export type Department = 'prepress' | 'printing' | 'diecutting' | 'finishing' | 'assembly' | 'shipping' | 'other';
 
 export const DEPARTMENTS: Department[] = ['prepress', 'printing', 'diecutting', 'finishing', 'assembly', 'shipping', 'other'];
@@ -127,6 +136,8 @@ export interface OpWork {
   startedAt?: string;
   finishedAt?: string;
   note?: string;
+  /** What Prod Floor recorded; while its state is not 'stop', its timer is the one that counts. */
+  floor?: { state: string; machine: string; by: string; good: number; hours: number };
 }
 
 export interface WorkOrder {
@@ -163,7 +174,7 @@ export interface WorkOrder {
   /** Production docket (v2): the editable production file of this order; absent until it is first opened. */
   docket?: Docket;
   /** What people tick on the production file: operations printed / done and purchases ordered (keys come from the estimate). */
-  fileState?: { printed: string[]; done: string[]; ordered: string[]; /** What the shop floor records on each operation's job card, by operation key. */ opWork?: Record<string, OpWork>; /** The order people gave the operations (keys); empty = the estimate's order. */ opOrder?: string[]; /** The day each operation of the estimate is planned (YYYY-MM-DD), by operation key: set from the planning calendar. */ opDates?: Record<string, string>; /** Requisitions made from this file's purchases. */ requisitionIds?: string[] };
+  fileState?: { printed: string[]; done: string[]; ordered: string[]; /** What the shop floor records on each operation's job card, by operation key. */ opWork?: Record<string, OpWork>; /** The order people gave the operations (keys); empty = the estimate's order. */ opOrder?: string[]; /** The day each operation of the estimate is planned (YYYY-MM-DD), by operation key: set from the planning calendar. */ opDates?: Record<string, string>; /** Requisitions made from this file's purchases. */ requisitionIds?: string[]; /** Pull Sheets asked for, by operation key; none for an operation not listed. */ pullSheets?: Record<string, import('./pullSheets').PullRule>; /** Machine the planner chose, by operation key; the estimate's own stays in the estimate. */ opMachines?: Record<string, PlannedMachine> };
   /** Basic information of the production file: what people type next to what the estimate gives. */
   sheet?: FileSheet;
   /** Purchasing form of the file (materials to buy, supplier, dates, purchase order, balance). */
