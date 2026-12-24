@@ -145,6 +145,8 @@ const RULES: Record<string, Rule> = {
 
   'ship.labels': { read: any('shipping.access'), write: any('shipping.labels.create', 'shipping.labels.print', 'shipping.labels.void') },
   'ship.addresses': { read: any('shipping.access'), write: any('shipping.addresses.manage', 'shipping.labels.create') },
+  'ship.upsSetups': { read: any('shipping.access'), write: any('shipping.labels.create') },
+  'ship.upsBatches': { read: any('shipping.labels.create'), write: any('shipping.labels.create') },
   'ship.origins': { read: any('shipping.access'), write: any('shipping.settings') },
 
   // Development -> Registre Expéditions.
