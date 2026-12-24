@@ -13,6 +13,8 @@ interface Props {
   setOpen: (id: string, open: boolean) => void;
   onModuleClick: (e: MouseEvent, m: ModuleDef) => void;
   can: (p: string) => boolean;
+  /** Modules shown at the end of this one's submenu. */
+  childrenOf: (id: string) => ModuleDef[];
   /** Called once a drag ends with the new module order. */
   onReorder: (ids: string[]) => void;
   /** Show the drag handles (menu administrators only). */
@@ -22,7 +24,7 @@ interface Props {
 const subPath = (m: ModuleDef, path: string) => `${m.path}${path ? '/' + path : ''}`;
 
 /** Sidebar module list — each user can drag modules (by the grip) into their preferred order. */
-export function SideModules({ modules, currentId, collapsed, isOpen, setOpen, onModuleClick, can, onReorder, reorderable = false }: Props) {
+export function SideModules({ modules, currentId, collapsed, isOpen, setOpen, onModuleClick, can, childrenOf, onReorder, reorderable = false }: Props) {
   const incoming = modules.map((m) => m.id).join();
   const [order, setOrder] = useState(() => modules.map((m) => m.id));
   useEffect(() => setOrder(modules.map((m) => m.id)), [incoming]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -46,6 +48,7 @@ export function SideModules({ modules, currentId, collapsed, isOpen, setOpen, on
             onToggle={() => setOpen(id, !isOpen(id))}
             onModuleClick={onModuleClick}
             can={can}
+            subModules={childrenOf(id)}
             onDragEnd={() => onReorder(orderRef.current)}
             reorderable={reorderable}
           />
@@ -144,7 +147,7 @@ function SubSection({ id, path, header, children }: { id: string; path: string; 
 }
 
 function SideModule({
-  m, active, open, collapsed, onToggle, onModuleClick, can, onDragEnd, reorderable,
+  m, active, open, collapsed, onToggle, onModuleClick, can, subModules, onDragEnd, reorderable,
 }: {
   m: ModuleDef;
   active: boolean;
@@ -153,6 +156,7 @@ function SideModule({
   onToggle: () => void;
   onModuleClick: (e: MouseEvent, m: ModuleDef) => void;
   can: (p: string) => boolean;
+  subModules: ModuleDef[];
   onDragEnd: () => void;
   reorderable: boolean;
 }) {
@@ -209,6 +213,12 @@ function SideModule({
             transition={{ duration: 0.28, ease: [0.2, 0.7, 0.2, 1] }}
           >
             <SubLinks m={m} items={m.nav} can={can} />
+            {subModules.map((c) => (
+              <NavLink key={c.id} to={c.path} className="side-sublink" data-module={c.id} draggable={false}>
+                <c.icon size={15} />
+                {t(c.name)}
+              </NavLink>
+            ))}
           </motion.div>
         )}
       </AnimatePresence>

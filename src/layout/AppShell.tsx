@@ -17,7 +17,7 @@ import { SideModules } from './SideModules';
 import { HowItWorks } from '@/assistant/HowItWorks';
 import { BusyIndicator } from '@/components/BusyIndicator';
 import { FloatingHelper } from '@/assistant/FloatingHelper';
-import { menuModules, pinnedBottomModules, pinnedTopModules, resolveSections, saveMenuLayout, useMenuLayout } from './menuLayout';
+import { childModules, pinnedBottomModules, pinnedTopModules, resolveSections, saveMenuLayout, useMenuLayout } from './menuLayout';
 import { applyTheme, useTheme } from './theme';
 import { TaskProvider } from '@/modules/tasks/TaskProvider';
 import { TaskTopBar } from '@/modules/tasks/TopBar';
@@ -80,11 +80,13 @@ export function AppShell() {
   const { layout } = useMenuLayout();
   const sections = [
     { id: 'pinned-top', label: null, moduleIds: [] as string[], modules: pinnedTopModules(can) },
-    ...resolveSections(layout, menuModules().filter((m) => canAccessModule(m, can))),
+    ...resolveSections(layout, can),
     // Support TI: always last, never in the editable menu.
     { id: 'pinned-bottom', label: null, moduleIds: [] as string[], modules: pinnedBottomModules(can) },
   ].filter((s) => s.modules.length);
   const sidebarModules = sections.flatMap((s) => s.modules);
+  // The menu entry of the open page: a module shown inside another's submenu lights up that one.
+  const menuId = current?.parent && sidebarModules.some((m) => m.id === current.parent) ? current.parent : current?.id;
   const canEditMenu = can('admin.menu');
   const currentName = current ? (layout.names[current.id] ?? current.name) : null;
   // Sections start folded, except the one holding the current module; what a person opens or closes is
@@ -113,7 +115,7 @@ export function AppShell() {
   // `manual` holds explicit toggles made while inside the current module; it resets on every module change.
   const [manual, setManual] = useState<Record<string, boolean>>({});
   useEffect(() => setManual({}), [moduleKey]);
-  const isOpen = (id: string) => manual[id] ?? current?.id === id;
+  const isOpen = (id: string) => manual[id] ?? menuId === id;
   const setOpen = (id: string, open: boolean) => setManual((m) => ({ ...m, [id]: open }));
   const onModuleClick = (e: MouseEvent, m: ModuleDef) => {
     if (current?.id === m.id) {
@@ -258,7 +260,7 @@ export function AppShell() {
 
           {sections.map((s) => {
             // A folded section still shows when the sidebar is reduced to icons.
-            const hasCurrent = !!current && s.modules.some((m) => m.id === current.id);
+            const hasCurrent = !!menuId && s.modules.some((m) => m.id === menuId);
             const folded = !collapsed && !!s.label && !groupOpen(s.id, hasCurrent);
             return (
               <div key={s.id} className={`side-group ${folded ? 'folded' : ''}`}>
@@ -273,7 +275,8 @@ export function AppShell() {
                 {!folded && (
                   <SideModules
                     modules={s.modules}
-                    currentId={current?.id}
+                    currentId={menuId}
+                    childrenOf={(id) => childModules(id, can)}
                     collapsed={collapsed}
                     isOpen={isOpen}
                     setOpen={setOpen}
@@ -281,7 +284,9 @@ export function AppShell() {
                     can={can}
                     // Only menu administrators reorder, for everyone; modules this person cannot see keep their place.
                     reorderable={canEditMenu && !s.id.startsWith('pinned-')}
-                    onReorder={(ids) => {
+                    onReorder={(shown) => {
+                      // A submenu's module shown alone stands for the one holding it.
+                      const ids = shown.map((id) => s.modules.find((m) => m.id === id)?.parent ?? id);
                       const next = layout.sections.map((sec) => {
                         if (sec.id !== s.id) return sec;
                         const order = [...sec.moduleIds];

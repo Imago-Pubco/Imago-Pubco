@@ -11,9 +11,10 @@ function RegistrePage() {
   );
 }
 
-/** Registre Expéditions: the log of every shipment leaving the plant. Lives in the sidebar's Development section. */
+/** Registre Expéditions: the log of every shipment leaving the plant. Shown inside Expédition's submenu. */
 export const registreModule: ModuleDef = {
   id: 'registre',
+  parent: 'shipping',
   path: '/registre-expeditions',
   name: { fr: 'Registre Expéditions', en: 'Shipment register' },
   tagline: { fr: 'Journal des expéditions', en: 'Shipment log' },

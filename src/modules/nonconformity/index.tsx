@@ -12,7 +12,7 @@ function NonconformityRoute() {
   );
 }
 
-/** Non-conformité: quality reports tied to an order (C number) and a step. Lives in the sidebar's Development section. */
+/** Non-conformité: quality reports tied to an order (C number) and a step. Lives in the sidebar's Qualité section. */
 export const nonconformityModule: ModuleDef = {
   id: 'nonconformity',
   path: '/non-conformites',

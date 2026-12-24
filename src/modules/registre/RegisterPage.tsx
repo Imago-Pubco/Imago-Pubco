@@ -484,7 +484,7 @@ export function RegisterPage() {
   return (
     <Page wide>
       <PageHeader
-        eyebrow={t('Développement', 'Development')}
+        eyebrow={t('Expédition', 'Shipping')}
         title={t('Registre des expéditions', 'Shipment register')}
         subtitle={t('Tout ce qui sort de l’usine : client, transporteur, suivi, frais et contrôle qualité (F-5.10 D.1).', 'Everything that leaves the plant: customer, carrier, tracking, freight and quality check (F-5.10 D.1).')}
         actions={
