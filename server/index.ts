@@ -71,7 +71,8 @@ app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   if (!addin) res.setHeader('X-Frame-Options', 'SAMEORIGIN');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  // Camera: Imago's own pages only (photos in Prod Floor and nonconformities); the browser still asks each person.
+  res.setHeader('Permissions-Policy', `camera=(${addin ? '' : 'self'}), microphone=(), geolocation=()`);
   if (config.cookieSecure) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
   next();
 });

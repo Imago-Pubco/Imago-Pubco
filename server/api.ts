@@ -151,6 +151,11 @@ const RULES: Record<string, Rule> = {
   'dev.shipRegister': { read: any('registre.access'), write: any('registre.edit') },
   'dev.shipRegisterSettings': { read: any('registre.access'), write: any('registre.edit') },
   // Development -> Non-conformité: written by server/nonconformity.ts only (number, trace, link with the production file).
+  // Development -> Prod Floor: time cards, counts, machine changes; who works where is the supervisor's.
+  'dev.floorCards': { read: any('floor.access', 'nc.access', 'workorders.access'), write: any('floor.access') },
+  'dev.floorEntries': { read: any('floor.access', 'nc.access', 'workorders.access'), write: any('floor.access') },
+  'dev.floorSteps': { read: any('floor.access', 'workorders.access'), write: any('floor.access') },
+  'dev.floorPeople': { read: any('floor.access', 'workorders.access'), write: any('floor.supervise') },
   'dev.nonconformities': { read: any('nc.access'), write: () => false },
 
   'o365.tenants': { read: any('o365.access'), write: any('o365.tenants.manage') },

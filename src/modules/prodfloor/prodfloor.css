@@ -1,0 +1,93 @@
+/* Each state has one colour, everywhere: --pf is the strong tone, --pfl-bg its background. */
+.pfl-makeready { --pf: var(--warn); --pfl-bg: var(--warn-bg); }
+.pfl-run { --pf: var(--ok); --pfl-bg: var(--ok-bg); }
+.pfl-break, .pfl-wait { --pf: var(--info); --pfl-bg: var(--info-bg); }
+.pfl-down { --pf: var(--err); --pfl-bg: var(--err-bg); }
+.pfl-stop { --pf: var(--text-2); --pfl-bg: var(--bg-sunken); }
+.badge[class*='pfl-'] { background: var(--pfl-bg); color: var(--pf); }
+
+.pfl-h { margin: 20px 0 10px; font-size: 18px; }
+.pfl-now, .card.pfl-live-card { background: var(--pfl-bg); border: 2px solid var(--pf); color: var(--text); text-decoration: none; }
+.pfl-now { display: flex; align-items: center; gap: 14px; padding: 14px 18px; border-radius: var(--radius-lg); margin-bottom: 14px; }
+.pfl-now > span:first-child { flex: 1; }
+.pfl-now-time { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.pfl-place-name { font-size: 26px; font-weight: 700; line-height: 1.2; }
+.pfl-picks { display: grid; gap: 8px; margin-top: 14px; }
+.pfl-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.pfl-chips .btn { height: auto; min-height: 44px; padding: 6px 14px; white-space: normal; text-align: left; }
+.pfl-chips-sm .btn { min-height: 34px; padding: 4px 10px; }
+.pfl-chips .btn[aria-pressed='true'] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+
+.pfl-queue { display: grid; gap: 10px; }
+.card.pfl-item { display: flex; align-items: center; gap: 14px; padding: 14px 16px; text-decoration: none; color: inherit; }
+.pfl-item:hover { border-color: var(--accent); }
+.pfl-item-main { flex: 1; min-width: 0; display: grid; gap: 4px; overflow-wrap: anywhere; }
+.pfl-rank { width: 40px; height: 40px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--bg-sunken); font-weight: 700; font-size: 18px; }
+.pfl-item:first-child .pfl-rank { background: var(--accent); color: var(--on-accent); }
+.pfl-bar { display: block; height: 10px; border-radius: 5px; background: var(--bg-sunken); overflow: hidden; }
+.pfl-bar i { display: block; height: 100%; border-radius: 0 4px 4px 0; background: var(--ok); }
+
+.pfl-title { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 14px; }
+.pfl-title h1 { font-size: 26px; margin: 2px 0; }
+.pfl-card { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.pfl-col { display: grid; gap: 14px; min-width: 0; }
+.pfl-col h3 { font-size: 16px; margin-bottom: 10px; }
+.card.pfl-timer { padding: 16px 18px; display: grid; gap: 6px; background: var(--pfl-bg); border: 2px solid var(--pf); }
+.pfl-timer-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 19px; font-weight: 700; color: var(--pf); flex-wrap: wrap; }
+.pfl-timer-top > span:first-child { display: flex; align-items: center; gap: 8px; }
+.pfl-clock { font-size: 42px; line-height: 1; font-variant-numeric: tabular-nums; }
+.pfl-states { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.pfl-states:has(> :nth-child(2):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.btn.pfl-state { height: 78px; flex-direction: column; gap: 6px; padding: 6px; font-size: 15px; font-weight: 600; white-space: normal; line-height: 1.15; border: 2px solid var(--pf); color: var(--pf); }
+.btn.pfl-state[aria-pressed='true'] { background: var(--pf); color: var(--bg-elev); opacity: 1; }
+.pfl-crew { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.pfl-crew .btn { min-height: 44px; min-width: 44px; }
+.btn.pfl-big { height: 58px; width: 100%; font-size: 18px; font-weight: 600; }
+.pfl-alert { display: flex; align-items: center; gap: 10px; margin: 0; padding: 12px 14px; border-radius: var(--radius-sm); background: var(--pfl-bg); color: var(--pf); font-weight: 500; }
+.pfl-alert svg { flex: none; }
+.pfl-progress { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.pfl-qty { font-size: 34px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.pfl-add { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; margin-top: 14px; }
+.pfl-add .btn { height: 72px; flex-direction: column; gap: 6px; padding: 6px; white-space: normal; line-height: 1.15; }
+.pfl-entry, .pfl-line { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--border); }
+.pfl-entry > div:first-child, .pfl-line > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.pfl-photo { width: 72px; height: 72px; object-fit: cover; border-radius: var(--radius-sm); display: block; }
+.pfl-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 14px; margin: 0; }
+.pfl-facts dt { font-size: 13px; color: var(--text-2); }
+.pfl-facts dd { margin: 0; font-size: 18px; font-weight: 700; }
+.pfl-facts dd .small { display: block; font-weight: 400; }
+.pfl-handoff { border-left: 5px solid var(--accent); }
+.pfl-handoff p { margin: 0 0 6px; white-space: pre-wrap; }
+.pfl-handoff h3 { display: flex; gap: 8px; align-items: center; }
+.pfl-form { display: grid; gap: 14px; }
+.pfl-form .input, .pfl-form .textarea { font-size: 16px; min-height: 46px; }
+.pfl-form .input.pfl-num { font-size: 28px; height: 60px; font-weight: 700; }
+.btn.pfl-cam { height: 52px; }
+.pfl-live { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); gap: 12px; }
+.pfl-live-card { display: grid; gap: 4px; padding: 14px 16px; }
+.pfl-person { display: grid; grid-template-columns: 160px minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+
+@media (max-width: 900px) {
+  .pfl-card, .pfl-person { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 720px) {
+  .pfl-title h1 { font-size: 21px; }
+  .pfl-item .input, .pfl-person .select, .pfl-alert .input { font-size: 16px; }
+}
+
+/* Imago keeps pages at least 760px wide; these ones are made for tablets and phones. */
+.module-frame:has(.pfl-place, .pfl-card, .pfl-person) { min-width: 0; }
+.pfl-notices { display: grid; gap: 10px; margin-bottom: 14px; }
+.pfl-notices:empty { display: none; }
+.pfl-notices h3 { font-size: 16px; margin-bottom: 6px; }
+.pfl-photos { display: grid; gap: 10px; }
+.pfl-shots { display: flex; flex-wrap: wrap; gap: 8px; }
+.pfl-shots > span { position: relative; }
+.pfl-shots .btn { position: absolute; top: 2px; right: 2px; }
+
+/* The production file is made for a computer: no way into it from a phone, held upright or sideways. */
+@media (max-width: 720px), (max-height: 500px) and (pointer: coarse) { .btn.pfl-file { display: none; } }
+
+.pfl-pull { display: flex; align-items: center; gap: 8px; margin: 12px 0 0; }
+.pfl-pull svg { flex: none; }
+.pfl-pull.is-late { padding: 10px 12px; border-radius: var(--radius-sm); background: var(--err-bg); color: var(--err); }

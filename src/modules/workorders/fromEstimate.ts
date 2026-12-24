@@ -29,6 +29,9 @@ export interface OpDetail {
   total: number;
   speed?: number;
   speedUnit?: 'unit' | 'sheet' | 'sqft' | 'm';
+  /** Counted on press sheets or on finished pieces, and the pieces on a sheet. */
+  basis?: 'finished' | 'sheets';
+  ups?: number;
   efficiency?: number;
   crew?: number;
   makeReadyMin?: number;
@@ -45,6 +48,8 @@ function opDetail(o: ItemOperation, q: number): OpDetail {
     total: r2(opTotalQty(o, q)),
     speed: o.speed && o.speed > 0 ? o.speed : undefined,
     speedUnit: o.speedUnit,
+    basis: o.basis,
+    ups: o.ups && o.ups > 0 ? o.ups : undefined,
     efficiency: o.efficiency && o.efficiency > 0 && o.efficiency !== 100 ? o.efficiency : undefined,
     crew: o.crew && o.crew > 0 ? o.crew : undefined,
     makeReadyMin: o.makeReadyMin && o.makeReadyMin > 0 ? o.makeReadyMin : undefined,

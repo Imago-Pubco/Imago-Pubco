@@ -13,6 +13,7 @@ import { changeWorkOrder, workOrders } from '../stores';
 import { DEPARTMENTS, DEPARTMENT_LABEL, isOpen, todayIso, type Department, type WorkOrder } from '../types';
 import { estimateFile, type EstimateFile } from '../fromEstimate';
 import { buildEntries, centreFinder, isStepId, type PlanEntry } from '../planEntries';
+import { MachinePlan } from '../MachinePlan';
 import { fileCustomer, fileNo, fileTitle } from './ProductionFiles';
 
 const DAY = 86_400_000;
@@ -470,6 +471,8 @@ export function Planning() {
             <input type="checkbox" checked={hideDone} onChange={(e) => setHideDone(e.target.checked)} /> {t('Masquer les tâches faites', 'Hide done tasks')}
           </label>
         </div>
+
+        <MachinePlan canManage={canManage} />
 
         {!open.length ? (
           <div className="card"><Empty icon={<CalendarClock size={36} />} title={loading ? t('Chargement…', 'Loading…') : t('Aucun ordre de travail à planifier', 'No work order to plan')} /></div>

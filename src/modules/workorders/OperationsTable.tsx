@@ -1,10 +1,12 @@
 import { Fragment, useState } from 'react';
-import { ChevronRight, GripVertical, HandCoins } from 'lucide-react';
+import { ChevronRight, GripVertical, HandCoins, Lock } from 'lucide-react';
 import { useI18n } from '@/i18n';
 import { hhmm, orderOps, type FileOp } from './fromEstimate';
 import { JobReports, useJobNc } from '@/modules/nonconformity/JobReports';
 import type { JobItem } from '@/modules/nonconformity/stores';
 import { OperationCard, NumField } from './OperationCard';
+import { missingFor } from './prepressGate';
+import type { Docket } from './docket';
 import type { OpWork, WorkOrder } from './types';
 
 export type FileState = NonNullable<WorkOrder['fileState']>;
@@ -32,8 +34,10 @@ export function applyOpWork(state: FileState, key: string, patch: Partial<OpWork
  * waste really made, speed, crew, planned and spent time, print and done ticks, the order; a click opens the operation's job card.
  * What people record is kept in the file, so every screen shows the same figures; figures over the plan are red.
  */
-export function OperationsTable({ workOrderId, item, ops, state, fileNo, client, project, canWork, flip, onOrder, onWork: saveWork }: {
+export function OperationsTable({ workOrderId, docket, item, ops, state, fileNo, client, project, canWork, flip, onOrder, onWork: saveWork }: {
   workOrderId: string;
+  /** The file's docket: its prepress checks hold operations back. */
+  docket?: Docket;
   /** The item made: its quantity and what its operations cost. */
   item: JobItem;
   ops: FileOp[];
@@ -50,8 +54,9 @@ export function OperationsTable({ workOrderId, item, ops, state, fileNo, client,
   const nc = useJobNc(workOrderId);
   /** A waste past the 5% limit leads to its nonconformity, whichever screen it is typed on. */
   const onWork = (key: string, patch: Partial<OpWork>, done?: boolean) => {
-    saveWork(key, patch, done);
     const op = ops.find((o) => o.key === key);
+    if (op && (patch.startedAt || done) && missingFor(docket, op, state.opWork?.[key], state.done.includes(key)).length) return;
+    saveWork(key, patch, done);
     if (op && 'rejects' in patch) void nc.check(op, { qty: item.qty, plans: orderOps(item.plans, state.opOrder) }, patch.rejects);
   };
   const [openOp, setOpenOp] = useState<string | null>(null);
@@ -92,6 +97,8 @@ export function OperationsTable({ workOrderId, item, ops, state, fileNo, client,
               const work = state.opWork?.[o.key];
               const crew = work?.crew ?? d?.crew;
                 const flag = opFlags(o, work);
+              const held = missingFor(docket, o, work, state.done.includes(o.key));
+              const heldText = held.length ? `${t('En attente', 'Waiting for')} : ${held.map((c) => t(c.fr, c.en)).join(', ')}` : undefined;
               return (
                 <Fragment key={o.key}>
                   <div
@@ -104,6 +111,7 @@ export function OperationsTable({ workOrderId, item, ops, state, fileNo, client,
                       <b><ChevronRight size={14} aria-hidden="true" /> {o.group}</b>
                       <span>
                         {o.label}
+                        {heldText && <em className="pg-held" title={heldText}><Lock size={12} aria-hidden="true" /> {t(`${held.length} approbation${held.length > 1 ? 's' : ''} à venir`, `${held.length} approval${held.length > 1 ? 's' : ''} pending`)}</em>}
                         {o.external && <HandCoins size={14} className="fl-opext" aria-label={t('Sous-traitance', 'Subcontract')} />}
                       </span>
                     </button>
@@ -120,7 +128,7 @@ export function OperationsTable({ workOrderId, item, ops, state, fileNo, client,
                       <input type="checkbox" className="fl-box" aria-label={`${t('Imprimer', 'Print')} — ${o.label}`} checked={state.printed.includes(o.key)} disabled={!canWork} onChange={() => flip('printed', o.key)} />
                     </span>
                     <span className="c">
-                      <input type="checkbox" className="fl-box" aria-label={`${t('Complété', 'Done')} — ${o.label}`} checked={state.done.includes(o.key)} disabled={!canWork} onChange={() => flip('done', o.key)} />
+                      <input type="checkbox" className="fl-box" aria-label={`${t('Complété', 'Done')} — ${o.label}`} checked={state.done.includes(o.key)} disabled={!canWork || held.length > 0} title={heldText} onChange={() => flip('done', o.key)} />
                     </span>
                     <span className="c">
                       {canWork && (
@@ -146,7 +154,7 @@ export function OperationsTable({ workOrderId, item, ops, state, fileNo, client,
                       )}
                     </span>
                   </div>
-                  {openOp === o.key && <OperationCard op={o} fileNo={fileNo} client={client} project={project} work={work ?? {}} done={state.done.includes(o.key)} canWork={canWork} onWork={(patch, done) => onWork(o.key, patch, done)} onClose={() => setOpenOp(null)} reports={nc.reports.filter((n) => n.opKey === o.key)} onReport={nc.open} />}
+                  {openOp === o.key && <OperationCard op={o} held={held} fileNo={fileNo} client={client} project={project} work={work ?? {}} done={state.done.includes(o.key)} canWork={canWork} onWork={(patch, done) => onWork(o.key, patch, done)} onClose={() => setOpenOp(null)} reports={nc.reports.filter((n) => n.opKey === o.key)} onReport={nc.open} />}
                 </Fragment>
               );
             })

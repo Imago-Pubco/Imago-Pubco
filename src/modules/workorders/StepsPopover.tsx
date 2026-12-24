@@ -149,6 +149,7 @@ export function StepsPopover({ wo, anchor, fileNo, onClose }: { wo: WorkOrder; a
           {fromEstimate && fileItem ? (
             <OperationsTable
               workOrderId={wo.id}
+              docket={wo.docket}
               item={fileItem}
               ops={fileItem.ops}
               state={{ ...state, opOrder: state.opOrder }}

@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, Flag, HandCoins, Pause, Play, RotateCcw, X } from 'lucide-react';
+import { Check, Flag, HandCoins, Lock, Pause, Play, RotateCcw, X } from 'lucide-react';
 import { useI18n } from '@/i18n';
 import { JobReports } from '@/modules/nonconformity/JobReports';
 import type { Nonconformity } from '@/modules/nonconformity/model';
 import { hhmm, type FileOp } from './fromEstimate';
+import type { CheckState } from './prepressGate';
 import type { OpWork } from './types';
 
 const SPEED_UNIT: Record<string, [string, string]> = { unit: ['unités/h', 'units/h'], sheet: ['feuilles/h', 'sheets/h'], sqft: ['pi²/h', 'sq ft/h'], m: ['m/h', 'm/h'] };
@@ -78,8 +79,10 @@ function NoteField({ value, onSave, disabled, label }: { value: string; onSave: 
  * component, how long it should take and how long it took, the rejects, the material, the notes. What people type is saved by
  * itself in the file; a figure that differs from the estimate is shown in another colour. No prices.
  */
-export function OperationCard({ op, fileNo, client, project, work, done, canWork, onWork, onClose, reports, onReport }: {
+export function OperationCard({ op, held, fileNo, client, project, work, done, canWork, onWork, onClose, reports, onReport }: {
   op: FileOp;
+  /** Prepress checks this operation still waits for: it cannot start or finish before them. */
+  held: CheckState[];
   fileNo: string;
   client: string;
   project: string;
@@ -97,6 +100,8 @@ export function OperationCard({ op, fileNo, client, project, work, done, canWork
   const d = op.detail;
   const [now, setNow] = useState(() => Date.now());
   const running = !!work.startedAt;
+  /** Someone is on it in Prod Floor: the time is kept there, so two timers never run on one operation. */
+  const onFloor = !!work.floor && work.floor.state !== 'stop';
   useEffect(() => {
     if (!running) return;
     const id = setInterval(() => setNow(Date.now()), 1000);
@@ -139,6 +144,12 @@ export function OperationCard({ op, fileNo, client, project, work, done, canWork
         </header>
 
         <div className="oc-body">
+          {held.length > 0 && (
+            <p className="pg-stop" role="status">
+              <Lock size={16} aria-hidden="true" />
+              <span><b>{t('Pas encore disponible à l’atelier', 'Not available on the shop floor yet')}</b> {t('En attente', 'Waiting for')} : {held.map((c) => t(c.fr, c.en)).join(', ')}</span>
+            </p>
+          )}
           <Card title={t('Informations générales', 'General information')}>
             <dl>
               <Row label={t('Client', 'Client')}>{client || '—'}</Row>
@@ -167,6 +178,11 @@ export function OperationCard({ op, fileNo, client, project, work, done, canWork
                 {d && d.waste > 0 && work.rejects !== undefined && <small className={`oc-was ${work.rejects > d.waste ? 'bad' : ''}`}>{t('perte prévue', 'planned waste')} {fmtNum(d.waste)}</small>}
               </Row>
             </dl>
+            {work.floor && (
+              <p className="oc-hint">
+                {t('Prod Floor', 'Prod Floor')} : {fmtNum(work.floor.good)} {t('bonnes', 'good')}{work.floor.machine && ` · ${work.floor.machine}`}{onFloor && ` · ${t('en cours', 'in progress')} (${work.floor.by})`}
+              </p>
+            )}
             <JobReports reports={reports} onOpen={onReport} />
           </Card>
 
@@ -179,7 +195,7 @@ export function OperationCard({ op, fileNo, client, project, work, done, canWork
             </div>
             {canWork && (
               <div className="oc-actions">
-                {!done && (
+                {!done && !held.length && !onFloor && (
                   <button type="button" className="btn" onClick={() => (running ? onWork(stop()) : onWork({ startedAt: new Date().toISOString() }))}>
                     {running ? <><Pause size={15} aria-hidden="true" /> {t('Pause', 'Pause')}</> : <><Play size={15} aria-hidden="true" /> {t('Démarrer', 'Start')}</>}
                   </button>
@@ -194,7 +210,7 @@ export function OperationCard({ op, fileNo, client, project, work, done, canWork
                 {done ? (
                   <button type="button" className="btn" onClick={() => onWork({ finishedAt: undefined }, false)}><RotateCcw size={15} aria-hidden="true" /> {t('Rouvrir l’opération', 'Reopen')}</button>
                 ) : (
-                  <button type="button" className="btn btn-primary" onClick={() => onWork({ ...stop(), finishedAt: new Date().toISOString() }, true)}><Check size={15} aria-hidden="true" /> {t('Terminer opération', 'Finish operation')}</button>
+                  <button type="button" className="btn btn-primary" disabled={held.length > 0 || onFloor} onClick={() => onWork({ ...stop(), finishedAt: new Date().toISOString() }, true)}><Check size={15} aria-hidden="true" /> {t('Terminer opération', 'Finish operation')}</button>
                 )}
               </div>
             )}
