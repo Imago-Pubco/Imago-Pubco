@@ -105,7 +105,7 @@ export function UpsLabel({ rows, header, cols, map, list, options, onAssign, onR
           <div className="ub-from-box"><small>{t('EXPÉDITEUR', 'SHIP FROM')}</small> {t('Choisi sur UPS', 'Chosen on UPS')}</div>
           <div className="ub-box">{slot('weight')}<div className="ub-dims">{slot('length')}{slot('width')}{slot('height')}</div></div>
           <div className="ub-to">
-            <strong>{t('LIVRER À', 'SHIP TO')}</strong>
+            <strong>{t('LIVRER À', 'SHIP TO')}{cur && <em>{cur.values.residential === '1' ? t('Résidence', 'Residence') : t('Commerce', 'Business')}</em>}</strong>
             {slot('contact')}{slot('company')}
             {slot('address1', true)}{slot('address2')}{slot('address3')}
             <div className="ub-line">{slot('city', true)}{slot('province', true)}{slot('postal', true)}</div>

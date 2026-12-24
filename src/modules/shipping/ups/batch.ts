@@ -4,7 +4,7 @@
  * shipments, one package per shipment, same origin and payment for the whole file (both picked on ups.com, not in it).
  */
 
-export type FieldId = 'contact' | 'company' | 'address1' | 'address2' | 'address3' | 'city' | 'province' | 'postal' | 'country' | 'phone' | 'email' | 'ref1' | 'ref2' | 'qty' | 'weight' | 'length' | 'width' | 'height' | 'goods';
+export type FieldId = 'contact' | 'company' | 'address1' | 'address2' | 'address3' | 'city' | 'province' | 'postal' | 'country' | 'phone' | 'email' | 'ref1' | 'ref2' | 'qty' | 'weight' | 'length' | 'width' | 'height' | 'goods' | 'residential';
 
 export interface Field {
   id: FieldId;
@@ -37,6 +37,7 @@ export const FIELDS: Field[] = [
   { id: 'qty', fr: 'Quantité', en: 'Quantity', max: 9, names: /\bqty\b|quantit|\bqte\b|pieces/ },
   { id: 'ref1', fr: 'Référence 1', en: 'Reference 1', max: 35, at: 33, names: /^ref|\bpo\b|store (no|number|#)|no\.? magasin|territor/ },
   { id: 'ref2', fr: 'Référence 2', en: 'Reference 2', max: 35, at: 34, names: /(?!)/ },
+  { id: 'residential', fr: 'Résidence', en: 'Residence', max: 1, at: 12, names: /resid|^res\b/ },
   { id: 'goods', fr: 'Description du contenu', en: 'Description of goods', max: 35, at: 21, names: /description of goods/ },
 ];
 export const fieldOf = (id: FieldId) => FIELDS.find((f) => f.id === id)!;
@@ -74,16 +75,19 @@ export interface Options {
   service: string;
   packaging: string;
   units: 'KG' | 'LB';
-  /** Pieces in a full box: a larger quantity makes several shipments. 0: one box for each line. */
+  /** Boxes for each recipient: the same number for all, or their quantity divided by what fits in a box, rounded up. */
+  boxMode: 'fixed' | 'qty';
+  boxes: number;
   perBox: number;
-  residential: boolean;
+  /** Which addresses are homes: what the list says (Imago's reading when it says nothing), Imago's reading, all, none. */
+  homes: 'list' | 'auto' | 'yes' | 'no';
   /** UPS emails the recipient when it ships and when there is a problem. */
   notify: boolean;
   signature: '' | 'S' | 'A';
   /** Name of the UPS account to bill. A reminder: UPS asks for it on its site, the file has no place for it. */
   account: string;
 }
-export const NEW_OPTIONS: Options = { service: '', packaging: '2', units: 'KG', perBox: 0, residential: false, notify: false, signature: '', account: '' };
+export const NEW_OPTIONS: Options = { service: '', packaging: '2', units: 'KG', boxMode: 'fixed', boxes: 1, perBox: 0, homes: 'list', notify: false, signature: '', account: '' };
 
 export interface Setup {
   id: string;
@@ -175,6 +179,21 @@ export function guess(rows: string[][], header: number): Mapping {
   return map;
 }
 
+/** Words of a place of business, without accents. A door number is a loading door. */
+const BUSINESS = /storage|entrepos|entrepot|warehouse|u-?haul|\bmini store|\b(mart|store|shop|magasin|boutique|depanneur|office|bureau|ltd|ltee|limited|inc|corp|co|lp|llc|enr|tobacco|tabac|transport|logisti\w+|industri\w+|mall|plaza|hotel|motel|restaurant|cafe|pharmac\w+|clini\w+|hospital|hopital|school|ecole|university|universite|college|garage|door|porte|dock|quai)\b/;
+export type Place = 'home' | 'business' | 'unsure';
+/** A home or a business, from the words of the address. Unsure when a company we cannot place is at a plain street address. */
+export function placeOf(v: Record<FieldId, string>): Place {
+  const lines = fold([v.address1, v.address2, v.address3].join(' '));
+  const company = fold(v.company);
+  if (BUSINESS.test(lines) || BUSINESS.test(company)) return 'business';
+  // Living there: the person's name is in the address, or it is an apartment.
+  const name = fold(v.contact).split(/[\s.]+/).filter((w) => w.length > 2);
+  if (/\b(app|apt|apartment|appartement|basement|sous-sol)\b/.test(lines) || (name.length > 1 && name.every((w) => lines.includes(w)))) return 'home';
+  // No company, the person's own name, or only a sales territory ("50101 - NORTH").
+  return !company || company === fold(v.contact) || /^\d+ - /.test(company) ? 'home' : 'unsure';
+}
+
 /** A value as UPS wants it. */
 export function clean(id: FieldId, raw: string): string {
   // Commas and quotes break the file; accents may, depending on how UPS reads it.
@@ -182,6 +201,10 @@ export function clean(id: FieldId, raw: string): string {
   if (id === 'postal') return s.toUpperCase().replace(/[^A-Z0-9]/g, '');
   if (id === 'province') return PROVINCE_NAMES[fold(raw).replace(/\.$/, '')] ?? s.toUpperCase().replace(/\./g, '');
   if (id === 'country') return ({ canada: 'CA', can: 'CA', 'united states': 'US', 'etats-unis': 'US', usa: 'US' } as Record<string, string>)[fold(raw)] ?? s.toUpperCase();
+  if (id === 'residential') {
+    const v = fold(raw);
+    return /^(1|y|yes|o|oui|true|vrai|x)$|^resid|maison|domicile|\bhome\b|appart/.test(v) ? '1' : /^(0|n|no|non|false|faux)$|commerc|^business/.test(v) || BUSINESS.test(v) ? '0' : '';
+  }
   if (id === 'phone') return s.replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
   if (id === 'weight' || id === 'length' || id === 'width' || id === 'height' || id === 'qty') {
     const n = parseFloat(raw.replace(/\s/g, '').replace(',', '.'));
@@ -202,6 +225,7 @@ export function fits(id: FieldId, raw: string): boolean {
     case 'country': return /^[A-Z]{2}$/.test(v);
     case 'phone': return v.length >= 10 && v.length <= 15;
     case 'email': return EMAIL.test(raw.trim());
+    case 'residential': return true;
     case 'city': return !/\d/.test(v);
     case 'contact': return /[a-z]/i.test(v) && !EMAIL.test(v);
     case 'weight': case 'length': case 'width': case 'height': case 'qty': return Number(v) > 0;
@@ -225,6 +249,8 @@ export interface Shipment {
   values: Record<FieldId, string>;
   boxes: number;
   problems: Problem[];
+  /** To confirm: a home or a business. The list says one thing and the address another, or nothing tells. */
+  place?: Place;
 }
 export type Fixes = Record<number, Partial<Record<FieldId, string>>>;
 
@@ -238,7 +264,7 @@ function check(v: Record<FieldId, string>, o: Options): Problem[] {
   const out: Problem[] = [];
   const add = (field: FieldId, code: Problem['code'], level: Level = 'error', over?: number) => out.push({ field, code, level, ...(over ? { over } : {}) });
   const abroad = v.country !== 'CA';
-  const needed: FieldId[] = ['company', 'address1', 'city', 'country', ...(['CA', 'US'].includes(v.country) ? (['province', 'postal'] as const) : []), ...(abroad ? (['contact', 'phone', 'goods'] as const) : []), ...(o.packaging === '2' ? (['weight'] as const) : []), ...(o.notify ? (['email'] as const) : [])];
+  const needed: FieldId[] = ['company', 'address1', 'city', 'country', ...(['CA', 'US'].includes(v.country) ? (['province', 'postal'] as const) : []), ...(abroad ? (['contact', 'phone', 'goods'] as const) : []), ...(o.packaging === '2' ? (['weight'] as const) : []), ...(o.notify ? (['email'] as const) : []), ...(o.boxMode === 'qty' ? (['qty'] as const) : [])];
   for (const id of needed) if (!v[id]) add(id, 'missing');
   // A person standing in for the company is corrected once, as the recipient.
   for (const f of FIELDS) if (f.at && v[f.id].length > f.max && !(f.id === 'company' && v.company === v.contact)) add(f.id, 'long', 'error', v[f.id].length - f.max);
@@ -269,8 +295,12 @@ export function shipmentsOf(rows: string[][], header: number, map: Mapping, o: O
     if (!values.address1) [values.address1 = '', values.address2 = '', values.address3 = ''] = lines;
     // UPS wants a company or a name: a person at home is both.
     if (!values.company) values.company = values.contact;
+    const place = placeOf(values);
+    const said = fixes[row]?.residential !== undefined || o.homes === 'list' ? values.residential : '';
+    values.residential = said || (o.homes === 'yes' || (o.homes !== 'no' && place === 'home') ? '1' : '0');
+    const doubt = fixes[row]?.residential === undefined && ['list', 'auto'].includes(o.homes) && (said ? place !== 'unsure' && (said === '1') !== (place === 'home') : place === 'unsure');
     const qty = Number(values.qty) || 0;
-    list.push({ row, values, boxes: o.perBox > 0 && qty > 0 ? Math.ceil(qty / o.perBox) : 1, problems: check(values, o) });
+    list.push({ row, values, boxes: o.boxMode === 'qty' ? (o.perBox > 0 && qty > 0 ? Math.ceil(qty / o.perBox) : 1) : Math.max(1, o.boxes), problems: check(values, o), ...(doubt ? { place } : {}) });
   });
   return { list, ignored };
 }
@@ -294,7 +324,7 @@ export function batchFiles(list: Shipment[], o: Options): string[] {
     const put = (at: number, v: string) => { cells[at - 1] = v; };
     for (const f of FIELDS) if (f.at) put(f.at, s.values[f.id]);
     if (o.packaging !== '2') for (const id of ['length', 'width', 'height'] as const) put(fieldOf(id).at!, '');
-    put(12, o.residential ? '1' : '0');
+    put(12, s.values.residential || '0');
     put(14, o.packaging);
     put(20, o.units);
     put(25, o.service);
@@ -340,7 +370,7 @@ export function listTable(list: Shipment[], o: Options, lang: 'fr' | 'en'): { co
       { header: 'Service UPS', width: 20 },
       { header: fr ? 'Compte UPS' : 'UPS account', width: 16 },
     ],
-    rows: list.map((s) => [s.row, ...shown.map((f) => (number(f.id) ? (s.values[f.id] ? Number(s.values[f.id]) : '') : s.values[f.id])), s.boxes, o.units === 'KG' ? 'kg / cm' : 'lb / po', service, o.account]),
+    rows: list.map((s) => [s.row, ...shown.map((f) => (number(f.id) ? (s.values[f.id] ? Number(s.values[f.id]) : '') : f.id === 'residential' ? (s.values[f.id] === '1' ? (fr ? 'Oui' : 'Yes') : (fr ? 'Non' : 'No')) : s.values[f.id])), s.boxes, o.units === 'KG' ? 'kg / cm' : 'lb / po', service, o.account]),
   };
 }
-const FIELDS_SHOWN: FieldId[] = ['contact', 'company', 'address1', 'address2', 'address3', 'city', 'province', 'postal', 'country', 'phone', 'email', 'ref1', 'ref2', 'qty', 'weight', 'length', 'width', 'height', 'goods'];
+const FIELDS_SHOWN: FieldId[] = ['contact', 'company', 'address1', 'address2', 'address3', 'city', 'province', 'postal', 'country', 'phone', 'email', 'ref1', 'ref2', 'qty', 'weight', 'length', 'width', 'height', 'goods', 'residential'];

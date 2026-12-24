@@ -221,3 +221,5 @@
 .ub-spot input { width: 100%; padding: 2px 4px; border: 1px solid #1e6fd9; border-radius: 4px; background: #fff; color: #111; font: inherit; font-size: 13px; }
 .ub-codes { margin-top: 14px; }
 .ub-codes summary { cursor: pointer; font-weight: 600; margin-bottom: 8px; }
+.ub-to strong { display: flex; justify-content: space-between; }
+.ub-to strong em { font-style: normal; font-size: 12px; border: 1.5px solid #111; border-radius: 4px; padding: 0 6px; }
