@@ -7,7 +7,7 @@ import type { L } from '@/i18n';
 
 /**
  * Pubco's standard menu, the same for everyone: Admin (Align, RH, Gestion O365), Ventes (CRM, Estimation), Studio
- * (Function Fox), Production (Achats, Projet, Expédition), Comptabilité (nouveau module), Base de données, Développement
+ * (Function Fox), Production (Achats, Projet, Prod Floor, Expédition), Comptabilité (nouveau module), Base de données, Développement
  * (Punch card, Registre Expéditions, Non-conformité, Test Dynamics), Archive (outils, ancienne Comptabilité). Support TI ('it') is not here: it is pinned at the bottom of the
  * sidebar, like "Tableau de bord" at the top.
  */
@@ -15,10 +15,10 @@ export const DEFAULT_SECTIONS: { id: string; label: L | null; moduleIds: string[
   { id: 'admin', label: { fr: 'Admin', en: 'Admin' }, moduleIds: ['align', 'rh', 'o365'] },
   { id: 'sales', label: { fr: 'Ventes', en: 'Sales' }, moduleIds: ['sales', 'estimating'] },
   { id: 'studio', label: { fr: 'Studio', en: 'Studio' }, moduleIds: ['tools.pm'] },
-  { id: 'production', label: { fr: 'Production', en: 'Production' }, moduleIds: ['purchasing', 'workorders', 'shipping'] },
+  { id: 'production', label: { fr: 'Production', en: 'Production' }, moduleIds: ['purchasing', 'workorders', 'prodfloor', 'shipping'] },
   { id: 'accounting', label: { fr: 'Comptabilité', en: 'Accounting' }, moduleIds: ['compta'] },
   { id: 'database', label: { fr: 'Base de données', en: 'Database' }, moduleIds: ['database'] },
-  { id: 'dev', label: { fr: 'Développement', en: 'Development' }, moduleIds: ['punchcard', 'registre', 'nonconformity', 'prodfloor', 'bctest'] },
+  { id: 'dev', label: { fr: 'Développement', en: 'Development' }, moduleIds: ['punchcard', 'registre', 'nonconformity', 'bctest'] },
   { id: 'archive', label: { fr: 'Archive', en: 'Archive' }, moduleIds: ['tools', 'accounting', 'devarchive'] },
 ];
 
