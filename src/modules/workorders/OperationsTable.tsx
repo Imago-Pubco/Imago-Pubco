@@ -5,8 +5,7 @@ import { hhmm, orderOps, type FileOp } from './fromEstimate';
 import { JobReports, useJobNc } from '@/modules/nonconformity/JobReports';
 import type { JobItem } from '@/modules/nonconformity/stores';
 import { OperationCard, NumField } from './OperationCard';
-import { missingFor } from './prepressGate';
-import type { Docket } from './docket';
+import { missingFor, type GateFile } from './prepressGate';
 import type { OpWork, WorkOrder } from './types';
 
 export type FileState = NonNullable<WorkOrder['fileState']>;
@@ -34,10 +33,10 @@ export function applyOpWork(state: FileState, key: string, patch: Partial<OpWork
  * waste really made, speed, crew, planned and spent time, print and done ticks, the order; a click opens the operation's job card.
  * What people record is kept in the file, so every screen shows the same figures; figures over the plan are red.
  */
-export function OperationsTable({ workOrderId, docket, item, ops, state, fileNo, client, project, canWork, flip, onOrder, onWork: saveWork }: {
+export function OperationsTable({ workOrderId, gate, item, ops, state, fileNo, client, project, canWork, flip, onOrder, onWork: saveWork }: {
   workOrderId: string;
-  /** The file's docket: its prepress checks hold operations back. */
-  docket?: Docket;
+  /** The file whose prepress checks hold operations back. */
+  gate: GateFile;
   /** The item made: its quantity and what its operations cost. */
   item: JobItem;
   ops: FileOp[];
@@ -55,7 +54,7 @@ export function OperationsTable({ workOrderId, docket, item, ops, state, fileNo,
   /** A waste past the 5% limit leads to its nonconformity, whichever screen it is typed on. */
   const onWork = (key: string, patch: Partial<OpWork>, done?: boolean) => {
     const op = ops.find((o) => o.key === key);
-    if (op && (patch.startedAt || done) && missingFor(docket, op, state.opWork?.[key], state.done.includes(key)).length) return;
+    if (op && (patch.startedAt || done) && missingFor(gate, op, state.opWork?.[key], state.done.includes(key)).length) return;
     saveWork(key, patch, done);
     if (op && 'rejects' in patch) void nc.check(op, { qty: item.qty, plans: orderOps(item.plans, state.opOrder) }, patch.rejects);
   };
@@ -97,7 +96,7 @@ export function OperationsTable({ workOrderId, docket, item, ops, state, fileNo,
               const work = state.opWork?.[o.key];
               const crew = work?.crew ?? d?.crew;
                 const flag = opFlags(o, work);
-              const held = missingFor(docket, o, work, state.done.includes(o.key));
+              const held = missingFor(gate, o, work, state.done.includes(o.key));
               const heldText = held.length ? `${t('En attente', 'Waiting for')} : ${held.map((c) => t(c.fr, c.en)).join(', ')}` : undefined;
               return (
                 <Fragment key={o.key}>

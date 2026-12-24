@@ -55,12 +55,17 @@ export const checksOf = (d: Docket | undefined): CheckState[] =>
     return { ...c, state: x?.done ? 'done' : x?.na ? 'na' : 'todo', date: x?.date ?? '', by: x?.by ?? '' };
   });
 
+/** Files made before this day keep going as they were: the checks can be ticked on them, but hold nothing back. */
+export const LOCKS_FROM = '2026-12-25';
+export type GateFile = Pick<WorkOrder, 'docket' | 'createdAt'>;
+export const locksApply = (wo: Pick<WorkOrder, 'createdAt'>) => (wo.createdAt ?? '') >= LOCKS_FROM;
+
 /** The checks an operation still waits for. One already started or done is never held: the floor must be able to finish it. */
-export function missingFor(d: Docket | undefined, op: { label: string }, work?: OpWork, done = false): CheckState[] {
-  if (done || work?.startedAt || (work?.spentH ?? 0) > 0) return [];
+export function missingFor(wo: GateFile, op: { label: string }, work?: OpWork, done = false): CheckState[] {
+  if (!locksApply(wo) || done || work?.startedAt || (work?.spentH ?? 0) > 0) return [];
   const kind = kindOfOp(op.label);
   if (kind === 'prepress' || kind === 'tooling') return [];
-  return checksOf(d).filter((c) => c.state === 'todo' && (c.scope === 'all' || c.scope === kind));
+  return checksOf(wo.docket).filter((c) => c.state === 'todo' && (c.scope === 'all' || c.scope === kind));
 }
 
 /** The docket after one check changes; a docket made before this check existed gets its line. */

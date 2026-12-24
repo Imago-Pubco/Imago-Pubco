@@ -10,7 +10,7 @@ const at = (min: number) => new Date(T0 + min * 60000).toISOString();
 const card = (events: [TimeCard['events'][number]['s'], number][], p: Partial<TimeCard> = {}): TimeCard => ({ id: 'c', woId: 'w', opKey: 'o', userId: 'u', name: 'A', center: 'Impression', machine: 'HP', crew: 1, events: events.map(([s, m]) => ({ s, at: at(m) })), ...p });
 const entry = (kind: Entry['kind'], qty: number, p: Partial<Entry> = {}): Entry => ({ id: 'e', woId: 'w', opKey: 'o', kind, qty, at: at(1), by: 'A', userId: 'u', ...p });
 const op = (key: string, label: string, p: Partial<FileOp> = {}): FileOp => ({ key, label, group: 'Globale', external: false, hours: 2, detail: { family: '', unit: 'hour', units: 500, waste: 25, total: 525 }, ...p });
-const wo = (p: Partial<WorkOrder> = {}) => ({ id: 'w', no: 'WO-1', status: 'planned', dueDate: '2027-01-10', tasks: [], history: [], ...p }) as unknown as WorkOrder;
+const wo = (p: Partial<WorkOrder> = {}) => ({ id: 'w', no: 'WO-1', createdAt: '2027-01-04T09:00:00Z', status: 'planned', dueDate: '2027-01-10', tasks: [], history: [], ...p }) as unknown as WorkOrder;
 const item = { qty: 1000, plans: [] } as unknown as FileItem;
 const read = (w: WorkOrder, ops: FileOp[], machine = '') => stepsOfFile(w, item, ops, () => machine, new Map());
 

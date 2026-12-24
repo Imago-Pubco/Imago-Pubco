@@ -101,7 +101,7 @@ export function stepsOfFile(wo: WorkOrder, item: FileItem, ops: FileOp[], machin
       unit: sheets ? 'sheets' as const : 'pieces' as const,
       qtyIn: d?.total ?? item.qty, target: d ? Math.max(0, d.total - d.waste) : item.qty, allowance: d?.waste ?? 0,
       ups: sheets ? d?.ups : undefined, perHour, makeready: d?.makeReadyMin ? d.makeReadyMin / 60 : undefined,
-      work, held: missingFor(wo.docket, op, work, isDone),
+      work, held: missingFor(wo, op, work, isDone),
       before: before[i].filter((x) => !done.includes(x.key)).map((x) => x.label),
       next: list.filter((_, k) => before[k].includes(op)).map((x) => x.label),
       state,

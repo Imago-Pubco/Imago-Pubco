@@ -875,7 +875,7 @@ function DetailsTab({ file, item, setItemId, state, flip, onOrder, client, onWor
             </>
           }
         >
-          <OperationsTable workOrderId={wo.id} docket={wo.docket} item={item} ops={item.ops} state={state} fileNo={wo.no} client={client} project={item?.name ?? ''} canWork={canWork} flip={flip} onOrder={onOrder} onWork={onWork} />
+          <OperationsTable workOrderId={wo.id} gate={wo} item={item} ops={item.ops} state={state} fileNo={wo.no} client={client} project={item?.name ?? ''} canWork={canWork} flip={flip} onOrder={onOrder} onWork={onWork} />
           <div className="fl-totals">
             <span>
               {t('Total', 'Total')} : <b>{hms(totalH)}</b>

@@ -1,7 +1,7 @@
 import { Check, Lock, LockOpen } from 'lucide-react';
 import { useI18n } from '@/i18n';
 import { longDay } from './docket';
-import { checksOf, setCheck, type CheckState, type GateScope } from './prepressGate';
+import { checksOf, locksApply, setCheck, type CheckState, type GateScope } from './prepressGate';
 import { changeWorkOrder } from './stores';
 import type { WorkOrder } from './types';
 import { useUsers } from './ui';
@@ -17,6 +17,7 @@ export function PrepressCard({ wo, me, canWork, canManage }: { wo: WorkOrder; me
   const { t } = useI18n();
   const { byId } = useUsers();
   const checks = checksOf(wo.docket);
+  const locks = locksApply(wo);
   const left = checks.filter((c) => c.state === 'todo').length;
   const set = (c: CheckState, state: CheckState['state']) => {
     const today = new Date().toLocaleDateString('en-CA');
@@ -28,9 +29,10 @@ export function PrepressCard({ wo, me, canWork, canManage }: { wo: WorkOrder; me
       <header>
         <h2>{t('Approbations prépresse', 'Prepress approvals')}</h2>
         <span className={`pg-sum ${left ? 'is-open' : 'is-ok'}`}>
-          {left ? <Lock size={14} aria-hidden="true" /> : <LockOpen size={14} aria-hidden="true" />}
+          {left && locks ? <Lock size={14} aria-hidden="true" /> : <LockOpen size={14} aria-hidden="true" />}
           {left ? t(`${left} à compléter`, `${left} to complete`) : t('Prêt pour l’atelier', 'Ready for the shop floor')}
         </span>
+        {!locks && <span className="small faint">{t('Ne bloque rien : docket créé avant ces approbations.', 'Holds nothing back: this docket was made before these approvals.')}</span>}
       </header>
       <ul>
         {checks.map((c) => (
@@ -44,7 +46,7 @@ export function PrepressCard({ wo, me, canWork, canManage }: { wo: WorkOrder; me
                     ? [c.date, byId.get(c.by)?.displayName].filter(Boolean).join(' · ') || t('Fait', 'Done')
                     : c.state === 'na'
                       ? [t('Non requis', 'Not required'), byId.get(c.by)?.displayName].filter(Boolean).join(' · ')
-                      : t(...SCOPE[c.scope])}
+                      : locks ? t(...SCOPE[c.scope]) : t('À faire', 'To do')}
                 </small>
               </span>
             </button>
